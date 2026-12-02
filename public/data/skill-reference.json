@@ -1,0 +1,189 @@
+{
+  "source": "https://github.com/sp-tarkov/server-csharp/blob/fe74b07c6361e2c6d1532dc21ba1c3b981d88d93/Libraries/SPTarkov.Server.Assets/SPT_Data/database/locales/global/en.json",
+  "note": "Qualitative summaries of game-localized skill effects. Percentages depend on skill level.",
+  "groups": {
+    "Physical": {
+      "Endurance": [
+        "Increases stamina and breath-hold time",
+        "Reduces stamina spent jumping",
+        "Speeds up breath recovery"
+      ],
+      "Health": [
+        "Reduces the chance of a fracture",
+        "Slows energy and hydration loss"
+      ],
+      "Metabolism": [
+        "Extends positive effects from food and drink",
+        "Shortens negative effects from provisions and stimulants"
+      ],
+      "Strength": [
+        "Increases carrying capacity",
+        "Increases sprint speed and jump height",
+        "Increases throw distance"
+      ],
+      "Vitality": [
+        "Reduces the chance of bleeding",
+        "Improves survival after losing a limb"
+      ],
+      "StressResistance": [
+        "Reduces the chance of pain shock",
+        "Reduces tremor intensity"
+      ],
+      "Immunity": [
+        "Reduces negative stimulant effects",
+        "Improves resistance to poisons"
+      ]
+    },
+    "Mental": {
+      "Attention": [
+        "Speeds up looting containers",
+        "Speeds up examining items"
+      ],
+      "Charisma": [
+        "Reduces the price of insurance and post-raid treatment",
+        "Reduces operational task replacement costs"
+      ],
+      "Intellect": [
+        "Improves weapon repair effectiveness",
+        "Reduces repair kit durability use"
+      ],
+      "Perception": [
+        "Extends loot detection range",
+        "Improves aiming concentration"
+      ]
+    },
+    "Practical": {
+      "CovertMovement": [
+        "Quieter movement and equipment",
+        "Increases covert movement speed"
+      ],
+      "Crafting": [
+        "Shortens individual craft time",
+        "Shortens cyclic production time outside the Bitcoin Farm"
+      ],
+      "HeavyVests": [
+        "Reduces movement penalties in heavy armor",
+        "Reduces damage from explosions"
+      ],
+      "HideoutManagement": [
+        "Slows fuel and filter consumption",
+        "Increases hideout area bonuses"
+      ],
+      "LightVests": [
+        "Reduces movement penalties in light armor",
+        "Reduces melee damage received"
+      ],
+      "MagDrills": [
+        "Loads and unloads magazines faster",
+        "Checks remaining cartridges more quickly and accurately"
+      ],
+      "Search": [
+        "Speeds up searching containers and bodies"
+      ],
+      "Surgery": [
+        "Shortens surgery time",
+        "Reduces the maximum HP lost on a restored limb"
+      ],
+      "WeaponTreatment": [
+        "Reduces durability loss when repairing weapons"
+      ]
+    },
+    "Combat": {
+      "AimDrills": [
+        "Increases aiming speed",
+        "Reduces aiming noise"
+      ],
+      "Assault": [
+        "Improves assault rifle handling",
+        "Reduces reload time and recoil"
+      ],
+      "AttachedLauncher": [
+        "Improves underbarrel launcher handling",
+        "Reduces reload time"
+      ],
+      "DMR": [
+        "Improves marksman rifle handling",
+        "Reduces reload time and recoil"
+      ],
+      "HMG": [
+        "Improves heavy machine gun handling",
+        "Reduces reload time and recoil"
+      ],
+      "LMG": [
+        "Improves light machine gun handling",
+        "Reduces reload time and recoil"
+      ],
+      "Launcher": [
+        "Improves grenade launcher handling",
+        "Reduces reload time"
+      ],
+      "Melee": [
+        "Improves melee weapon handling"
+      ],
+      "Pistol": [
+        "Improves pistol handling",
+        "Reduces reload time and recoil"
+      ],
+      "Revolver": [
+        "Improves revolver handling",
+        "Reduces reload time and recoil"
+      ],
+      "SMG": [
+        "Improves submachine gun handling",
+        "Reduces reload time and recoil"
+      ],
+      "Shotgun": [
+        "Improves shotgun handling",
+        "Reduces reload time and recoil"
+      ],
+      "Sniper": [
+        "Improves bolt-action rifle handling",
+        "Reduces reload time and recoil"
+      ],
+      "Throwing": [
+        "Increases grenade throw distance",
+        "Reduces energy spent throwing"
+      ],
+      "TroubleShooting": [
+        "Speeds up clearing weapon malfunctions"
+      ]
+    }
+  },
+  "descriptions": {
+    "Endurance": "Endurance influences the amount of stamina and the rate of exhaustion while running or jumping, as well as holding and recovering breath.",
+    "Health": "Good health speeds up the recovery from the damage sustained in the raids, decreases the probability of fractures and lowers the energy and dehydration rate.",
+    "Metabolism": "Healthy metabolism improves and extends the effects of eating and drinking, and sustains the physical skills longer.",
+    "Strength": "Increasing strength allows you to jump higher, sprint faster, hit harder, throw farther, and carry more weight.",
+    "Vitality": "Vitality improves your chances of surviving a wound by decreasing the possibility of bleeding and instant death through critical damage of a body part.",
+    "StressResistance": "Stress resistance improves the chances of withstanding injury shock, shaking hands, and tremors.",
+    "Immunity": "Immunity affects the susceptibility to illnesses and the effectiveness of their treatment.",
+    "Attention": "Attention increases the looting speed of various containers.",
+    "Charisma": "Mastering the art of charisma allows to receive discounts on various services.",
+    "Intellect": "High intellect boosts the speed of item examination, lock picking, and improves the quality of weapon repairs.",
+    "Perception": "Improves aiming concentration and makes detection of nearby loot easier.",
+    "CovertMovement": "Covert movement makes your steps quieter and reduces the sound radius.",
+    "Crafting": "Improving the crafting skill reduces the production time of items, including those produced cyclically.",
+    "HeavyVests": "Heavy body armor wearing skill reduces amount of received penetration health damage, explosive damage to health and armor and improves mobility.",
+    "HideoutManagement": "Efficient Hideout management allows you to use less fuel and filters in production, and increases bonuses from different Hideout zones.",
+    "LightVests": "Light body armor wearing skill improves mobility and reduces the amount of received penetration and melee damage to your health.",
+    "MagDrills": "Skill aimed at magazine handling - loading and unloading of ammo, checking for remaining cartridges.",
+    "Search": "The search skill mastering allows you to search bodies and containers faster and more efficiently.",
+    "Surgery": "The ability to perform field surgery may save your life in critical situations. The better you learn this skill, the faster and better you will perform combat surgeries.",
+    "WeaponTreatment": "Weapon service and maintenance skills.",
+    "AimDrills": "Aim drills will increase your aiming speed and will allow to perform aiming quieter.",
+    "Assault": "Assault Rifle handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "AttachedLauncher": "Underbarrel Launcher handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "DMR": "Designated Marksman Rifle handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "HMG": "Heavy Machine Gun handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "LMG": "Light Machine Gun handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "Launcher": "Grenade Launcher handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "Melee": "Melee weapons handling skills",
+    "Pistol": "Pistol handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "Revolver": "Revolver handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "SMG": "Submachine Gun handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "Shotgun": "Shotgun handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "Sniper": "Bolt-action Rifle handling skill improves the overall handling, reduces recoil and reload time of this weapon type.",
+    "Throwing": "The throwing weapons handling skills allow you to throw grenades farther and with less energy consumption.",
+    "TroubleShooting": "Troubleshooting skill facilitates rectification of weapon malfunctions."
+  }
+}

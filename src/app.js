@@ -2,17 +2,36 @@ import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderBuilds, bindBuilds } from './builds.js';
+import { renderMaps, bindMaps, focusMapQuest, loadMaps, hasQuestMap } from './maps.js';
 import { renderOverview } from './overview.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
 
 const shell = document.querySelector('#shell');
 const dialog = document.querySelector('#dialog');
 const storageKey = 'tarkov-buddy.profile.v1';
-const sections = {Workspace:['dashboard','quests','skills'], Intelligence:['market','items','builds'], Hideout:['crafts','cultist']};
+const navigation = [
+  ['dashboard','Journal'], ['quests','Quests'], ['maps','Quest map'], ['skills','Skills'],
+  ['market','Flea market'], ['items','Items'], ['crafts','Crafts'], ['cultist','Cultist circle'], ['builds','Weapon builds']
+];
+let questIndexReady = false;
+let questIndexRequest;
 let data, state, content, overlay = '', selectedItem = '', syncing = false, storageFailed = false;
 let currentRoute = routeFromUrl();
-const context = () => ({route: currentRoute, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem});
+const context = () => ({route: currentRoute, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, hasQuestMap, showQuestMap});
 
+function showQuestMap(id) {
+  focusMapQuest(id);
+  go('maps');
+}
+function prepareQuestIndex() {
+  if (questIndexReady || questIndexRequest) return;
+  questIndexRequest = loadMaps().then(() => {
+    questIndexReady = true;
+    if (currentRoute === 'quests') preserveInteraction(content,renderPage);
+  }).catch(() => {
+    // The tracker still works without the cartographic index; retry on the next visit.
+  }).finally(() => { questIndexRequest = undefined; });
+}
 function routeFromUrl() {
   const name = location.hash.slice(1);
   return Object.hasOwn(routes, name) ? name : 'dashboard';
@@ -78,30 +97,32 @@ function update(patch) {
   if (dialog.open && overlay === 'item') fillItem();
 }
 function renderShell() {
-  shell.innerHTML = `<button class="nav-scrim" data-nav-toggle aria-label="Close navigation" tabindex="-1"></button>
-  <aside class="sidebar" id="sidebar"><a class="brand" href="#dashboard" aria-label="Tarkov Buddy dashboard"><img src="/assets/brand.svg" alt="" width="39" height="43"><div><strong>TARKOV <em>BUDDY</em></strong><small>RAID COMPANION</small></div></a>
-  <nav aria-label="Main navigation">${Object.entries(sections).map(([name,ids]) => `<div class="nav-group"><h2>${name}</h2>${ids.map(id => `<a data-nav="${id}" href="#${id}">${icon(id,18)}<span>${routes[id]}</span></a>`).join('')}</div>`).join('')}</nav>
-  <div class="sidebar-bottom"><section class="clock-card" aria-label="Current Tarkov raid times"><h2>${icon('clock-3',13)} RAID CLOCK</h2><div id="raid-clock"></div></section>
-  <button class="source-trigger" data-overlay="source"><span class="source-indicator"></span><span>Data by <b>tarkov.dev</b></span>${icon('chevron-right',14)}</button></div></aside>
-  <div class="workspace"><header class="topbar"><button class="nav-toggle icon-btn" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">${icon('menu',22)}</button>
-  <div class="breadcrumbs"><span>Companion</span>${icon('chevron-right',14)}<strong id="crumb"></strong></div>
-  <div class="top-actions"><button class="global-search" data-overlay="search" aria-label="Search Tarkov Buddy">${icon('search',16)}<span>Search anything...</span><kbd>Ctrl K</kbd></button>
-  <span class="top-divider"></span><button class="profile-btn" data-overlay="profile" aria-label="Open local profile"><span class="avatar">${icon('user-round',18)}</span><span class="profile-name"></span>${icon('chevron-down',13)}</button></div></header>
-  <main id="content" class="page" tabindex="-1"></main><footer class="site-footer"><span>Tarkov Buddy</span><button data-overlay="source">Sources &amp; data</button></footer></div>`;
+  shell.innerHTML = `<header class="masthead">
+    <div class="masthead-inner"><a class="brand" href="#dashboard" aria-label="Tarkov Buddy raid journal">
+      <img src="/assets/brand.svg" alt="" width="34" height="38"><span>Tarkov <em>Buddy</em></span></a>
+      <div class="head-tools"><div class="raid-clock" title="Current in-game raid times"><span>Raid time</span><div class="clock-times" aria-label="Tarkov raid times"></div></div>
+      <button class="global-search" data-overlay="search" aria-label="Search Tarkov Buddy">${icon('search',17)}<span>Search</span><kbd>Ctrl K</kbd></button>
+      <button class="profile-btn" data-overlay="profile" aria-label="Open local profile">${icon('user-round',16)}<span class="profile-name"></span>${icon('chevron-down',13)}</button>
+      <button class="nav-toggle icon-btn" data-nav-toggle aria-controls="tool-nav" aria-expanded="false" aria-label="Toggle navigation">${icon('menu',22)}</button></div>
+    </div>
+    <nav id="tool-nav" aria-label="Companion tools"><div class="nav-inner">${navigation.map(([id,label]) => `<a data-nav="${id}" href="#${id}">${label}</a>`).join('')}</div><div class="mobile-clock"><span>Raid time</span><div class="clock-times" aria-label="Tarkov raid times"></div></div></nav>
+  </header>
+  <main id="content" class="page" tabindex="-1"></main>
+  <footer class="site-footer"><span>Tarkov Buddy</span><button data-overlay="source">PvP data · tarkov.dev</button></footer>`;
   shell.setAttribute('aria-busy','false');
   content = document.querySelector('#content');
   drawClock();
   setNav(false);
 }
 function drawClock() {
-  const node = document.querySelector('#raid-clock');
-  if (node) node.innerHTML = clockTimes().map(c => `<span>${icon(c.icon,15)}${c.time}</span>`).join('');
+  const times = clockTimes().map(c => `<span>${icon(c.icon,15)}${c.time}</span>`).join('');
+  for (const node of document.querySelectorAll('.clock-times')) node.innerHTML = times;
 }
 function renderPage() {
   if (!content) return;
   const ctx = context();
   document.title = routes[currentRoute] + ' · Tarkov Buddy';
-  document.querySelector('#crumb').textContent = routes[currentRoute];
+  content.classList.toggle('is-journal',currentRoute === 'dashboard');
   document.querySelector('.profile-name').textContent = state.name;
   for (const a of shell.querySelectorAll('[data-nav]')) {
     if (a.dataset.nav === currentRoute) a.setAttribute('aria-current','page');
@@ -110,13 +131,15 @@ function renderPage() {
   const prog = ['skills','quests'].includes(currentRoute);
   const economy = ['market','crafts','items','cultist'].includes(currentRoute);
   content.innerHTML = (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '') +
-    (currentRoute === 'dashboard' ? renderOverview(ctx) : prog ? renderProgress(ctx) : economy ? renderEconomy(ctx) : renderBuilds(ctx));
+    (currentRoute === 'dashboard' ? renderOverview(ctx) : prog ? renderProgress(ctx) : economy ? renderEconomy(ctx) : currentRoute === 'maps' ? renderMaps(ctx) : renderBuilds(ctx));
   if (prog) bindProgress(ctx, content);
+  if (currentRoute === 'maps') bindMaps(ctx,content);
+  if (currentRoute === 'quests') prepareQuestIndex();
   if (economy) bindEconomy(ctx, content);
   if (currentRoute === 'builds') bindBuilds(ctx, content);
 }
 function setNav(open) {
-  const sidebar = document.querySelector('#sidebar');
+  const sidebar = document.querySelector('#tool-nav');
   const toggle = document.querySelector('.nav-toggle');
   const wasOpen = shell.classList.contains('nav-open');
   shell.classList.toggle('nav-open',open);
@@ -158,7 +181,7 @@ function showOverlay(kind) {
     dialog.querySelector('input').addEventListener('input',event => { dialog.querySelector('.search-results').innerHTML = resultList(event.target.value); });
   }
   if (kind === 'profile') {
-    dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><div class="eyebrow">PMC WORKSPACE</div><h2>Local profile</h2><p>Your quest progress, skills, and watchlist are saved in this browser.</p><form id="profile-form"><label>Operator name<input name="name" value="${esc(state.name)}" required maxlength="30" autocomplete="off"></label><button class="btn primary" type="submit">Save profile</button></form></div>`;
+    dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Local profile</h2><p>Your quest progress, skills, and watchlist are saved in this browser.</p><form id="profile-form"><label>Operator name<input name="name" value="${esc(state.name)}" required maxlength="30" autocomplete="off"></label><button class="btn primary" type="submit">Save profile</button></form></div>`;
     dialog.querySelector('form').addEventListener('submit',e => {e.preventDefault(); update({name:e.target.elements.name.value.trim() || 'Operator'}); dialog.close();});
   }
   if (kind === 'source') fillSource();
@@ -170,7 +193,7 @@ function fillSource() {
   const when = new Date(source.fetchedAt || source.updatedAt);
   const time = Number.isFinite(when.getTime()) ? when.toLocaleString() : 'Unavailable';
   const labels = {snapshot:'Bundled snapshot',cached:'Browser cache',offline:'Offline snapshot or cache',live:'Live feed'};
-  dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><div class="eyebrow">INTELLIGENCE</div><h2>Sources &amp; data</h2><p>Items, prices, quests and crafts come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev PvP feed</a>. Prices are community observations and may change between scans.</p><dl class="source-details"><div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div></dl><button class="btn" id="sync-data" ${syncing ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncing ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
+  dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2><p>Items, prices, quests and crafts come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev PvP feed</a>. Prices are community observations and may change between scans.</p><dl class="source-details"><div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div></dl><button class="btn" id="sync-data" ${syncing ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncing ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
   dialog.querySelector('#sync-data').addEventListener('click',() => sync(true));
 }
 // A price refresh keeps expanded recipes, the active control and its in-progress input.

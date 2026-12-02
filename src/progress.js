@@ -81,6 +81,7 @@ function questDetails(ctx, quest, complete) {
       return `<li><label class="progress-objective"><input type="checkbox" data-objective="${esc(objective.id)}" data-quest="${esc(quest.id)}" ${isChecked ? 'checked' : ''}><span>${esc(objective.description || 'Objective')}${showQuantity ? ` <small>×${quantity}</small>` : ''}${objective.optional ? ' <small>Optional</small>' : ''}</span></label></li>`;
     }).join('')}</ul>` : '<p class="progress-hint">No objectives listed for this quest.</p>'}
     <div class="progress-detail-footer"><button type="button" class="btn${complete ? '' : ' primary'}" data-complete="${esc(quest.id)}">${complete ? 'Reopen quest' : 'Mark completed'}</button>
+    ${ctx.hasQuestMap?.(quest.id) ? `<button type="button" class="progress-map" data-show-map="${esc(quest.id)}">${ctx.icon('map-pin', 16)} Show on map</button>` : ''}
     ${quest.xp ? `<span class="progress-xp">+${Number(quest.xp).toLocaleString('en-US')} XP</span>` : ''}${sourceLink(ctx, quest.url)}</div>
   </div>`;
 }
@@ -100,7 +101,7 @@ function renderQuest(ctx, quest) {
       <span class="progress-record-copy"><strong>${esc(quest.name)}</strong><span class="progress-meta">${meta}</span></span>
       ${required.length ? `<span class="progress-counter" title="Required objectives completed">${progress} / ${required.length}</span>` : ''}
       <span aria-hidden="true" class="progress-chevron"></span></button>
-      ${complete ? `<span class="progress-finished">${ctx.icon('check', 14)} Completed</span>` : `<button type="button" aria-label="${tracked ? 'Untrack' : 'Track'} ${esc(quest.name)}" aria-pressed="${Boolean(tracked)}" class="progress-track${tracked ? ' is-tracked' : ''}" data-track="${esc(quest.id)}">${tracked ? 'Tracked' : 'Track'}</button>`}
+      ${complete ? `<span class="progress-finished">${ctx.icon('check', 14)} Completed</span>` : `<button type="button" aria-label="${tracked ? 'Untrack' : 'Track'} ${esc(quest.name)}" aria-pressed="${Boolean(tracked)}" class="progress-track${tracked ? ' is-tracked' : ''}" data-track="${esc(quest.id)}">${ctx.icon(tracked ? 'check' : 'plus', 15)} ${tracked ? 'Tracked' : 'Track'}</button>`}
     </div>${open ? questDetails(ctx, quest, complete) : ''}
   </article>`;
 }
@@ -187,11 +188,10 @@ export function renderProgress(ctx) {
   const title = isQuest ? 'Quest tracker' : 'Skills';
   const searchLabel = isQuest ? 'Search quests' : 'Search skills';
   const filterLabel = isQuest ? 'Trader' : 'Skill category';
-  return `<section class="progress-page"><div class="page-heading progress-heading"><h1>${title}</h1>
-    <p>${isQuest ? 'Track trader quests and check off objectives between raids.' : 'Record your skill levels and inspect their in-game effects.'}</p></div>
-    <div class="panel progress-panel"><div class="progress-scopes" role="group" aria-label="${title} status">${tabs.map(([key, label, count]) => actionsTab(ctx, filters, key, label, count)).join('')}</div>
+  return `<section class="progress-page"><header class="page-heading progress-heading"><h1>${title}</h1></header>
+    <div class="progress-panel"><div class="progress-controls"><div class="progress-scopes" role="group" aria-label="${title} status">${tabs.map(([key, label, count]) => actionsTab(ctx, filters, key, label, count)).join('')}</div>
     <div class="progress-toolbar"><label class="progress-search">${ctx.icon('search', 17)}<input type="search" aria-label="${searchLabel}" placeholder="${searchLabel}…" value="${esc(filters.query)}" data-search></label>
-    <label class="progress-select"><select aria-label="${filterLabel}" data-group><option value="">All ${isQuest ? 'traders' : 'categories'}</option>${groups.map(group => `<option value="${esc(group)}"${group === filters.group ? ' selected' : ''}>${esc(group)}</option>`).join('')}</select><span aria-hidden="true" class="progress-chevron"></span></label></div>
+    <label class="progress-select"><select aria-label="${filterLabel}" data-group><option value="">All ${isQuest ? 'traders' : 'categories'}</option>${groups.map(group => `<option value="${esc(group)}"${group === filters.group ? ' selected' : ''}>${esc(group)}</option>`).join('')}</select><span aria-hidden="true" class="progress-chevron"></span></label></div></div>
     <div data-progress-results>${resultMarkup(ctx, isQuest)}</div></div></section>`;
 }
 
@@ -288,6 +288,8 @@ export function bindProgress(ctx, container) {
         patch.completedObjectives = { ...state.completedObjectives, [id]: [...new Set([...(state.completedObjectives?.[id] || []), ...required])] };
       }
       ctx.update(patch);
+    } else if ('showMap' in action) {
+      ctx.showQuestMap(action.showMap);
     } else if ('req' in action) {
       focusQuest(action.req);
       ctx.rerender();

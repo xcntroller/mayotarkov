@@ -26,15 +26,14 @@ const communityGuides = [
 
 function renderCommunityGuides() {
   return `<section class="build-guides" aria-labelledby="community-builds-title">
-    <h2 class="build-section-title" id="community-builds-title">Community meta builds</h2>
-    <p>Player-submitted builds on TarkovKit. In-game stats checked 2 Dec 2026.</p>
-    <div class="build-guide-grid">${communityGuides.map(guide => `<div class="build-guide panel">
-      <div class="build-family">${guide.platform}</div><h3>${guide.title}</h3>
-      <p class="build-guide-author">${guide.author} · ${guide.date}</p>
-      <dl class="build-stats"><div><dt>Vertical recoil</dt><dd>${guide.recoil}</dd></div>
-        <div><dt>Ergonomics</dt><dd>${guide.ergo}</dd></div></dl>
-      <a href="https://tarkovkit.com/en/builds/${guide.slug}" aria-label="View ${guide.title} on TarkovKit">View on TarkovKit</a>
-    </div>`).join('')}</div>
+    <header class="build-section-head"><h2 id="community-builds-title">Community meta builds</h2>
+      <p>TarkovKit guides <span aria-hidden="true">·</span> Stats checked 2 Dec 2026</p></header>
+    <table class="build-guide-table" aria-labelledby="community-builds-title"><thead><tr>
+      <th scope="col">Build</th><th scope="col">Platform</th><th scope="col">Vertical recoil</th><th scope="col">Ergonomics</th>
+    </tr></thead><tbody>${communityGuides.map(guide => `<tr><th scope="row">
+      <a href="https://tarkovkit.com/en/builds/${guide.slug}" aria-label="View ${guide.title} on TarkovKit">${guide.title}</a>
+      <span class="build-guide-author">${guide.author} · ${guide.date}</span></th><td>${guide.platform}</td>
+      <td>${guide.recoil}</td><td>${guide.ergo}</td></tr>`).join('')}</tbody></table>
   </section>`;
 }
 
@@ -103,16 +102,16 @@ function renderFamily(ctx, { base, variants }) {
     <td>${number.format(variant.item.preset.recoilVertical)}</td><td>${number.format(variant.item.preset.ergonomics)}</td>
     <td>${esc(displayedPrice(ctx, variant.cost))}</td>
   </tr>`).join('');
-  return `<article class="build-card panel">
+  return `<article class="build-card">
     <div class="build-image">${image ? `<img loading="lazy" src="${esc(image)}" alt="${esc(item.name)} in-game render">` : ''}</div>
     <div class="build-info">
       <div class="build-family">${esc(base.shortName || base.name)}</div>
-      <h2>${esc(displayName)}</h2>
+      <h3>${esc(displayName)}</h3>
       <dl class="build-stats"><div><dt>Vertical recoil</dt><dd>${number.format(item.preset.recoilVertical)}</dd></div>
         <div><dt>Ergonomics</dt><dd>${number.format(item.preset.ergonomics)}</dd></div>
         <div><dt>Buy price</dt><dd class="build-price">${esc(displayedPrice(ctx, cost))}</dd></div></dl>
       ${ranking === 'price' && !listed ? '<p class="build-note">No purchase price reported for this platform.</p>' : ''}
-      <button type="button" class="btn build-inspect" data-build-item="${esc(item.id)}" aria-label="Inspect preset ${esc(item.name)}">Inspect preset</button>
+      <button type="button" class="build-inspect" data-build-item="${esc(item.id)}" aria-label="Inspect preset ${esc(item.name)}">Inspect preset</button>
     </div>
     <details class="build-variants" data-platform="${esc(base.id)}"${expandedPlatforms.has(base.id) ? ' open' : ''}>
       <summary aria-label="Compare ${sorted.length} presets for ${esc(base.name)}">Compare ${sorted.length} presets</summary>
@@ -129,15 +128,16 @@ export function renderBuilds(ctx) {
   const selection = byPlatform.get(selectedPlatform);
   const displayed = selection ? [selection] : featured.length ? featured : families.slice(0, 6);
   return `<section class="builds-page">
-    <header class="page-heading"><div class="eyebrow">LOADOUT TOOLS</div><h1>Weapon builds</h1><p>Compare community builds and in-game presets for your next raid.</p></header>
+    <header class="page-heading"><h1>Weapon builds</h1></header>
     ${renderCommunityGuides()}
-    <h2 class="build-section-title">Ranked game presets</h2>
+    <section aria-labelledby="ranked-builds-title"><header class="build-section-head"><h2 id="ranked-builds-title">Ranked game presets</h2></header>
     ${families.length ? `<div class="build-controls">
       <fieldset class="build-ranking"><legend>Rank each platform by</legend><div class="build-options">${Object.entries(rankings).map(([key, label]) => `<button type="button" data-build-rank="${key}" aria-pressed="${ranking === key}">${label}</button>`).join('')}</div></fieldset>
       <label class="build-select-label">Weapon platform<select class="build-select"><option value="">Featured platforms</option>${families.map(({ base }) => `<option value="${esc(base.id)}"${selection?.base.id === base.id ? ' selected' : ''}>${esc(base.name)}</option>`).join('')}</select></label>
     </div>
     <div class="build-grid">${displayed.map(family => renderFamily(ctx, family)).join('')}</div>
-    <p class="build-source">Buy prices use the lowest reported flea or trader offer for the complete preset. Trader unlocks may apply.</p>` : '<div class="build-empty panel">No comparable weapon presets are available in this data set.</div>'}
+    <p class="build-source">Buy prices use the lowest reported flea or trader offer for the complete preset. Trader unlocks may apply.</p>` : '<div class="build-empty">No comparable weapon presets are available in this data set.</div>'}
+    </section>
   </section>`;
 }
 

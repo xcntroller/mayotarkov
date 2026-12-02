@@ -78,9 +78,9 @@ function questDetails(ctx, quest, complete) {
       const isChecked = checked.includes(objective.id) || (complete && !objective.optional);
       const quantity = Number(objective.count);
       const showQuantity = quantity > 1 && !(objective.description || '').match(new RegExp(`\\b${quantity}\\b`));
-      return `<li><label class="progress-objective"><input type="checkbox" data-objective="${esc(objective.id)}" data-quest="${esc(quest.id)}" ${isChecked ? 'checked' : ''}><span>${esc(objective.description || 'Objective')}${showQuantity ? ` <small>×${quantity}</small>` : ''}${objective.optional ? ' <small>Optional</small>' : ''}</span></label></li>`;
+      return `<li><label class="progress-objective"><input type="checkbox"${ctx.readOnly ? ' disabled' : ''} data-objective="${esc(objective.id)}" data-quest="${esc(quest.id)}" ${isChecked ? 'checked' : ''}><span>${esc(objective.description || 'Objective')}${showQuantity ? ` <small>×${quantity}</small>` : ''}${objective.optional ? ' <small>Optional</small>' : ''}</span></label></li>`;
     }).join('')}</ul>` : '<p class="progress-hint">No objectives listed for this quest.</p>'}
-    <div class="progress-detail-footer"><button type="button" class="btn${complete ? '' : ' primary'}" data-complete="${esc(quest.id)}">${complete ? 'Reopen quest' : 'Mark completed'}</button>
+    <div class="progress-detail-footer"><button type="button" class="btn${complete ? '' : ' primary'}"${ctx.readOnly ? ' disabled' : ''} data-complete="${esc(quest.id)}">${complete ? 'Reopen quest' : 'Mark completed'}</button>
     ${ctx.hasQuestMap?.(quest.id) ? `<button type="button" class="progress-map" data-show-map="${esc(quest.id)}">${ctx.icon('map-pin', 16)} Show on map</button>` : ''}
     ${quest.xp ? `<span class="progress-xp">+${Number(quest.xp).toLocaleString('en-US')} XP</span>` : ''}${sourceLink(ctx, quest.url)}</div>
   </div>`;
@@ -101,7 +101,7 @@ function renderQuest(ctx, quest) {
       <span class="progress-record-copy"><strong>${esc(quest.name)}</strong><span class="progress-meta">${meta}</span></span>
       ${required.length ? `<span class="progress-counter" title="Required objectives completed">${progress} / ${required.length}</span>` : ''}
       <span aria-hidden="true" class="progress-chevron"></span></button>
-      ${complete ? `<span class="progress-finished">${ctx.icon('check', 14)} Completed</span>` : `<button type="button" aria-label="${tracked ? 'Untrack' : 'Track'} ${esc(quest.name)}" aria-pressed="${Boolean(tracked)}" class="progress-track${tracked ? ' is-tracked' : ''}" data-track="${esc(quest.id)}">${ctx.icon(tracked ? 'check' : 'plus', 15)} ${tracked ? 'Tracked' : 'Track'}</button>`}
+      ${complete ? `<span class="progress-finished">${ctx.icon('check', 14)} Completed</span>` : `<button type="button" aria-label="${tracked ? 'Untrack' : 'Track'} ${esc(quest.name)}" aria-pressed="${Boolean(tracked)}" class="progress-track${tracked ? ' is-tracked' : ''}"${ctx.readOnly ? ' disabled' : ''} data-track="${esc(quest.id)}">${ctx.icon(tracked ? 'check' : 'plus', 15)} ${tracked ? 'Tracked' : 'Track'}</button>`}
     </div>${open ? questDetails(ctx, quest, complete) : ''}
   </article>`;
 }
@@ -124,9 +124,9 @@ function renderSkill(ctx, skill) {
         ${effects.length ? `<ul class="progress-effects">${effects.map(effect => `<li>${esc(effect)}</li>`).join('')}</ul>` : '<p class="progress-hint">Effect details are unavailable in this data set.</p>'}
         ${sourceLink(ctx, skill.url)}</section>
         <div class="progress-level-editor"><label for="skill-level-${esc(skill.id)}">Current level</label>
-        <div class="progress-stepper"><button type="button" ${level === 0 ? 'disabled' : ''} aria-label="Decrease ${esc(skill.name)} level" data-step="-1" data-skill="${esc(skill.id)}">−</button>
-        <input id="skill-level-${esc(skill.id)}" type="number" inputmode="numeric" min="0" max="${ELITE_LEVEL}" step="1" value="${level}" data-skill-level="${esc(skill.id)}">
-        <button type="button" ${level === ELITE_LEVEL ? 'disabled' : ''} aria-label="Increase ${esc(skill.name)} level" data-step="1" data-skill="${esc(skill.id)}">+</button></div>
+        <div class="progress-stepper"><button type="button" ${ctx.readOnly || level === 0 ? 'disabled' : ''} aria-label="Decrease ${esc(skill.name)} level" data-step="-1" data-skill="${esc(skill.id)}">−</button>
+        <input id="skill-level-${esc(skill.id)}" type="number" inputmode="numeric" min="0" max="${ELITE_LEVEL}" step="1" value="${level}"${ctx.readOnly ? ' disabled' : ''} data-skill-level="${esc(skill.id)}">
+        <button type="button" ${ctx.readOnly || level === ELITE_LEVEL ? 'disabled' : ''} aria-label="Increase ${esc(skill.name)} level" data-step="1" data-skill="${esc(skill.id)}">+</button></div>
         <small>Elite at level ${ELITE_LEVEL}</small></div></div>
       </div>` : ''}
   </article>`;
@@ -231,6 +231,7 @@ export function bindProgress(ctx, container) {
   });
   page.addEventListener('change', event => {
     const el = event.target;
+    if (el.disabled) return;
     if (el.matches('[data-group]')) {
       filters.group = el.value;
       filters.first = '';
@@ -262,7 +263,7 @@ export function bindProgress(ctx, container) {
   });
   page.addEventListener('click', event => {
     const el = event.target.closest('button');
-    if (!el) return;
+    if (!el || el.disabled) return;
     const action = el.dataset;
     if ('expand' in action) {
       filters.expanded = filters.expanded === action.expand ? '' : action.expand;

@@ -68,7 +68,7 @@ function pageHeader(title) {
 }
 function watchButton(ctx, item) {
   const active = (ctx.state.watchlist || []).includes(item.id);
-  return `<button type="button" class="ec-watch ${active ? 'is-on' : ''}" data-econ-watch="${ctx.esc(item.id)}" aria-label="Watch ${ctx.esc(item.name)}" title="${active ? 'Remove from' : 'Add to'} watchlist" aria-pressed="${active}">${ctx.icon('star', 17)}</button>`;
+  return `<button type="button" class="ec-watch ${active ? 'is-on' : ''}"${ctx.readOnly ? ' disabled' : ''} data-econ-watch="${ctx.esc(item.id)}" aria-label="Watch ${ctx.esc(item.name)}" title="${active ? 'Remove from' : 'Add to'} watchlist" aria-pressed="${active}">${ctx.icon('star', 17)}</button>`;
 }
 function itemButton(ctx, item) {
   return `<button type="button" class="ec-item" data-ec-item="${ctx.esc(item.id)}">${image(ctx, item)}<span><strong>${ctx.esc(item.name)}</strong><small>${ctx.esc(item.category || 'Item')}</small></span></button>`;
@@ -216,7 +216,7 @@ function plannerSearch(ctx, full) {
   const rows = plannerCandidates(ctx).filter(item => `${item.name} ${item.shortName}`.toLowerCase().includes(q));
   if (!rows.length) return empty('No matching offerings', 'Try another item from the suggested offerings.');
   return `
-    <div class="ec-offering-picks">${rows.map(item => `<button type="button" class="ec-pick" data-ec-add="${ctx.esc(item.id)}">${image(ctx, item)}<span><strong>${ctx.esc(item.shortName)}</strong><small>${money(ctx, item.basePrice)} base</small></span>${ctx.icon('plus', 15)}</button>`).join('')}
+    <div class="ec-offering-picks">${rows.map(item => `<button type="button" class="ec-pick"${ctx.readOnly ? ' disabled' : ''} data-ec-add="${ctx.esc(item.id)}">${image(ctx, item)}<span><strong>${ctx.esc(item.shortName)}</strong><small>${money(ctx, item.basePrice)} base</small></span>${ctx.icon('plus', 15)}</button>`).join('')}
     </div>`;
 }
 function cultist(ctx) {
@@ -232,7 +232,7 @@ function cultist(ctx) {
     const cost = purchase(t.input), proceeds = traderReturn(t.output);
     return { ...t, cost, proceeds, margin: positive(cost) && positive(proceeds) ? proceeds - cost : null };
   }).sort((a,b) => compared(a.margin,b.margin));
-  const slot = (item, index) => item ? `<button type="button" class="ec-slot filled" data-ec-remove="${index}" aria-label="Remove ${ctx.esc(item.name)} from slot ${index + 1}"><small>Slot ${index + 1}</small>${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span aria-hidden="true">×</span></button>` : `
+  const slot = (item, index) => item ? `<button type="button" class="ec-slot filled"${ctx.readOnly ? ' disabled' : ''} data-ec-remove="${index}" aria-label="Remove ${ctx.esc(item.name)} from slot ${index + 1}"><small>Slot ${index + 1}</small>${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span aria-hidden="true">×</span></button>` : `
     <div class="ec-slot"><small>Slot ${index + 1}</small><span class="ec-slot-plus">+</span><b>Empty</b></div>`;
   return `${pageHeader('Cultist circle')}
     <div class="ec-circle-grid">
@@ -247,7 +247,7 @@ function cultist(ctx) {
           <div><dt>Acquisition cost</dt><dd>${money(ctx, cost)}</dd></div></dl><p class="ec-note">${target === 400000 ? 'At ₽400,000 base value, the 6-hour quest or hideout reward has a 25% chance. Other rolls take 14 hours.' : 'At ₽350,001 base value, a 14-hour sacrifice can return rare items.'} Estimates assume full-condition items and no amulet.</p>${search(ctx, 'Search suggested offerings…')}
         <div data-ec-results>${plannerSearch(ctx, selected.length >= 5)}</div></section>
       <section class="ec-section ec-recommendations"><h2>Low-cost offerings</h2><p class="ec-note">Lowest acquisition costs among the suggested single-item combinations that reach your target.</p>
-        <div class="ec-suggestion-list">${suggestions.length ? suggestions.map(s => `<button type="button" class="ec-suggestion" data-ec-use="${ctx.esc(s.item.id)}" data-ec-count="${s.count}" title="Use this combination in the planner">${image(ctx,s.item)}<span><strong>${s.count} × ${ctx.esc(s.item.shortName)}</strong><small>${money(ctx, s.count*s.item.basePrice)} base</small></span><b>${money(ctx,s.count*s.price)}</b></button>`).join('') : empty('No priced combinations', 'Current quotes do not cover a suggested offering.')}
+        <div class="ec-suggestion-list">${suggestions.length ? suggestions.map(s => `<button type="button" class="ec-suggestion"${ctx.readOnly ? ' disabled' : ''} data-ec-use="${ctx.esc(s.item.id)}" data-ec-count="${s.count}" title="Use this combination in the planner">${image(ctx,s.item)}<span><strong>${s.count} × ${ctx.esc(s.item.shortName)}</strong><small>${money(ctx, s.count*s.item.basePrice)} base</small></span><b>${money(ctx,s.count*s.price)}</b></button>`).join('') : empty('No priced combinations', 'Current quotes do not cover a suggested offering.')}
         </div><p class="ec-note">Random reward values vary. Compare the cost of reaching a tier before committing items.</p>
         <a class="ec-source" href="${WIKI}" target="_blank" rel="noopener noreferrer">Cultist Circle mechanics</a></section>
     </div>
@@ -295,7 +295,7 @@ export function bindEconomy(ctx, container) {
   }, opts);
   container.addEventListener('click', event => {
     const button = event.target.closest('button');
-    if (!button || !container.contains(button)) return;
+    if (!button || button.disabled || !container.contains(button)) return;
     const d = button.dataset;
     if ('econWatch' in d) {
       const watchlist = ctx.state.watchlist || [];

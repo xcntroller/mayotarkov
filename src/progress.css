@@ -1,3 +1,5 @@
+@import url("./quests.css");
+
 .progress-page { color: var(--text); }
 .progress-heading { margin-bottom: clamp(20px, 3vw, 38px); }
 .progress-controls {
@@ -92,14 +94,12 @@
   color: var(--muted);
   font: 500 .9rem var(--mono);
 }
-.progress-trader { border-radius: 2px; background: var(--panel); }
 .progress-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--bg); }
 .progress-thumb img[hidden] { display: none; }
 .progress-thumb.progress-skill img { object-fit: contain; }
 .progress-record-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 4px; }
 .progress-record-copy strong { font: 500 1.125rem/1.2 var(--body); overflow-wrap: anywhere; }
 .progress-meta { display: flex; flex-wrap: wrap; gap: 2px 6px; color: var(--muted); font-size: .875rem; line-height: 1.4; }
-.progress-meta i { font-style: normal; opacity: .7; }
 .progress-chevron {
   display: inline-block;
   flex: 0 0 7px;
@@ -111,49 +111,23 @@
   transform: rotate(45deg);
 }
 .progress-record.is-open .progress-record-toggle .progress-chevron { transform: rotate(225deg); }
-.progress-counter, .progress-skill-level { flex: none; color: var(--muted); font: .8125rem var(--mono); }
-.progress-skill-level.is-elite, .progress-xp { color: var(--accent); }
-.progress-track, .progress-finished, .progress-map {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: 500 .875rem var(--body);
-}
-.progress-track, .progress-finished { min-width: 76px; min-height: 40px; }
-.progress-track, .progress-map { cursor: pointer; }
-.progress-track:hover, .progress-track.is-tracked, .progress-map { color: var(--accent); }
-.progress-map:hover { text-decoration: underline; text-underline-offset: 3px; }
-.progress-finished { color: var(--green); }
+.progress-skill-level { flex: none; color: var(--muted); font: .8125rem var(--mono); }
+.progress-skill-level.is-elite { color: var(--accent); }
 .progress-detail { max-width: 950px; margin: 0 0 23px 59px; }
 .progress-detail h3, .progress-level-editor label {
   margin: 0 0 9px;
   color: var(--text);
   font: 500 1rem var(--body);
 }
-.progress-objectives, .progress-effects { margin: 0; padding: 0; color: var(--text); }
-.progress-objectives { display: grid; gap: 5px; list-style: none; }
-.progress-objective { display: inline-flex; align-items: baseline; gap: 10px; font-size: 1rem; line-height: 1.5; cursor: pointer; }
-.progress-objective input { align-self: flex-start; flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--accent); cursor: pointer; }
-.progress-objective input:checked + span { color: var(--muted); text-decoration: line-through; }
-.progress-objective small { margin-left: 4px; color: var(--muted); font-size: .8rem; }
-.progress-detail-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 18px; }
-.progress-xp { font: .8125rem var(--mono); }
-.progress-source, .progress-prerequisite {
+.progress-effects { margin: 0; padding: 0; color: var(--text); }
+.progress-source {
   color: var(--muted);
   font: .875rem var(--body);
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: var(--line);
 }
-.progress-source:hover, .progress-prerequisite:hover { color: var(--accent); text-decoration-color: currentColor; }
-.progress-prerequisites { margin-bottom: 18px; }
-.progress-prerequisites > div { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-.progress-prerequisite { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
-.progress-prerequisite.is-done { color: var(--green); }
+.progress-source:hover { color: var(--accent); text-decoration-color: currentColor; }
 .progress-hint, .progress-description { margin: 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; }
 .progress-hint { margin-top: 5px; }
 .progress-description { max-width: 70ch; margin-bottom: 16px; }
@@ -186,8 +160,6 @@
   .progress-record-head { gap: 12px; }
   .progress-record-toggle { gap: 10px; }
   .progress-thumb { flex-basis: 34px; width: 34px; height: 34px; }
-  .progress-counter { display: none; }
   .progress-detail { margin: 0 0 18px; }
-  .progress-track, .progress-finished { min-width: 64px; }
   .progress-stepper button, .progress-stepper input { width: 44px; height: 44px; }
 }

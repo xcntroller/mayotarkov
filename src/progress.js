@@ -1,3 +1,6 @@
+import { bindQuests, renderQuests } from './quests.js';
+export { focusQuest } from './quests.js';
+
 const PAGE_SIZE = 24;
 const ELITE_LEVEL = 51;
 
@@ -5,13 +8,7 @@ function initialFilters() {
   return { query: '', scope: 'all', group: '', expanded: '', first: '', limit: PAGE_SIZE };
 }
 
-let questFilters = initialFilters();
 const skillFilters = initialFilters();
-
-// Links from the overview or global search can reveal a quest outside the current page.
-export function focusQuest(id) {
-  questFilters = { ...initialFilters(), expanded: id, first: id };
-}
 
 export function focusSkill(id) {
   Object.assign(skillFilters, initialFilters(), { expanded: id, first: id });
@@ -51,61 +48,6 @@ function actionsTab(ctx, filters, key, label, count) {
   return `<button type="button" class="progress-tab${active ? ' is-active' : ''}" aria-pressed="${active}" data-scope="${key}">${ctx.esc(label)} <span>${count}</span></button>`;
 }
 
-function questDetails(ctx, quest, complete) {
-  const { esc, state } = ctx;
-  const checked = state.completedObjectives?.[quest.id] || [];
-  const requirements = quest.requirements ?? (quest.prerequisites || []).map(id => ({
-    id, statuses: ['complete']
-  }));
-  const prerequisites = requirements.map(({ id, statuses = [] }) => {
-    const other = ctx.data.quests.find(row => row.id === id);
-    if (!other) return '';
-    const recorded = state.completedQuests?.includes(id) ? 'complete'
-      : state.trackedQuests?.includes(id) ? 'active' : null;
-    const met = recorded !== null && statuses.includes(recorded);
-    const accepted = statuses.map(status => status === 'complete' ? 'completed' : status).join(' or ');
-    const label = accepted ? `Must be ${accepted}` : 'Check required status in-game';
-    const title = met ? 'Requirement met in your tracker' : 'Requirement unconfirmed in your tracker';
-    return `<button class="progress-prerequisite${met ? ' is-done' : ''}" data-req="${esc(id)}" title="${title}" aria-label="${esc(other.name)}. ${esc(label)}. ${title}." type="button">${met ? ctx.icon('check', 14) : ''}${esc(other.name)} · ${esc(label)}</button>`;
-  }).filter(Boolean);
-  const statusHints = [];
-  if (requirements.some(req => req.statuses?.includes('active'))) statusHints.push('Tracked quests count as active here.');
-  if (requirements.some(req => req.statuses?.includes('failed'))) statusHints.push('Confirm failed quests in-game.');
-  return `<div class="progress-detail" id="quest-detail-${esc(quest.id)}">
-    ${prerequisites.length ? `<div class="progress-prerequisites"><h3>Prerequisite quests</h3><div>${prerequisites.join('')}</div>${statusHints.length ? `<p class="progress-hint">${statusHints.join(' ')}</p>` : ''}</div>` : ''}
-    <h3>Objectives</h3>
-    ${quest.objectives?.length ? `<ul class="progress-objectives">${quest.objectives.map(objective => {
-      const isChecked = checked.includes(objective.id) || (complete && !objective.optional);
-      const quantity = Number(objective.count);
-      const showQuantity = quantity > 1 && !(objective.description || '').match(new RegExp(`\\b${quantity}\\b`));
-      return `<li><label class="progress-objective"><input type="checkbox"${ctx.readOnly ? ' disabled' : ''} data-objective="${esc(objective.id)}" data-quest="${esc(quest.id)}" ${isChecked ? 'checked' : ''}><span>${esc(objective.description || 'Objective')}${showQuantity ? ` <small>×${quantity}</small>` : ''}${objective.optional ? ' <small>Optional</small>' : ''}</span></label></li>`;
-    }).join('')}</ul>` : '<p class="progress-hint">No objectives listed for this quest.</p>'}
-    <div class="progress-detail-footer"><button type="button" class="btn${complete ? '' : ' primary'}"${ctx.readOnly ? ' disabled' : ''} data-complete="${esc(quest.id)}">${complete ? 'Reopen quest' : 'Mark completed'}</button>
-    ${ctx.hasQuestMap?.(quest.id) ? `<button type="button" class="progress-map" data-show-map="${esc(quest.id)}">${ctx.icon('map-pin', 16)} Show on map</button>` : ''}
-    ${quest.xp ? `<span class="progress-xp">+${Number(quest.xp).toLocaleString('en-US')} XP</span>` : ''}${sourceLink(ctx, quest.url)}</div>
-  </div>`;
-}
-
-function renderQuest(ctx, quest) {
-  const { state, esc } = ctx;
-  const complete = state.completedQuests?.includes(quest.id);
-  const tracked = state.trackedQuests?.includes(quest.id);
-  const open = questFilters.expanded === quest.id;
-  const required = (quest.objectives || []).filter(objective => !objective.optional);
-  const checked = state.completedObjectives?.[quest.id] || [];
-  const progress = complete ? required.length : required.filter(objective => checked.includes(objective.id)).length;
-  const meta = [quest.trader, quest.map, quest.level > 0 ? `Level ${quest.level}` : ''].filter(Boolean).map(esc).join('<i>·</i>');
-  return `<article class="progress-record${open ? ' is-open' : ''}">
-    <div class="progress-record-head"><button type="button" class="progress-record-toggle" data-expand="${esc(quest.id)}" aria-expanded="${open}"${open ? ` aria-controls="quest-detail-${esc(quest.id)}"` : ''}>
-      ${recordImage(ctx, quest.traderImage, quest.trader, 'progress-trader')}
-      <span class="progress-record-copy"><strong>${esc(quest.name)}</strong><span class="progress-meta">${meta}</span></span>
-      ${required.length ? `<span class="progress-counter" title="Required objectives completed">${progress} / ${required.length}</span>` : ''}
-      <span aria-hidden="true" class="progress-chevron"></span></button>
-      ${complete ? `<span class="progress-finished">${ctx.icon('check', 14)} Completed</span>` : `<button type="button" aria-label="${tracked ? 'Untrack' : 'Track'} ${esc(quest.name)}" aria-pressed="${Boolean(tracked)}" class="progress-track${tracked ? ' is-tracked' : ''}"${ctx.readOnly ? ' disabled' : ''} data-track="${esc(quest.id)}">${ctx.icon(tracked ? 'check' : 'plus', 15)} ${tracked ? 'Tracked' : 'Track'}</button>`}
-    </div>${open ? questDetails(ctx, quest, complete) : ''}
-  </article>`;
-}
-
 function renderSkill(ctx, skill) {
   const { esc, state } = ctx;
   const open = skillFilters.expanded === skill.id;
@@ -132,82 +74,53 @@ function renderSkill(ctx, skill) {
   </article>`;
 }
 
-function rowsFor(ctx, isQuest) {
+function rowsFor(ctx) {
   const { data, state } = ctx;
-  const filters = isQuest ? questFilters : skillFilters;
-  const query = filters.query.trim().toLowerCase();
-  const tracked = new Set(state.trackedQuests || []);
-  const completed = new Set(state.completedQuests || []);
-  const rows = (isQuest ? data.quests : data.skills) || [];
-  const matched = rows.filter(row => {
-    if (filters.group && filters.group !== (isQuest ? row.trader : row.category)) return false;
-    if (isQuest) {
-      if (filters.scope === 'tracked' && (!tracked.has(row.id) || completed.has(row.id))) return false;
-      if (filters.scope === 'completed' && !completed.has(row.id)) return false;
-      return !query || [row.name, row.trader, row.map, ...(row.objectives || []).map(objective => objective.description)].join(' ').toLowerCase().includes(query);
-    }
+  const { group, scope, query, first } = skillFilters;
+  const term = query.trim().toLowerCase();
+  return (data.skills || []).filter(row => {
+    if (group && group !== row.category) return false;
     const level = levelOf(state, row.id);
-    if (filters.scope === 'started' && (!level || level === ELITE_LEVEL)) return false;
-    if (filters.scope === 'elite' && level < ELITE_LEVEL) return false;
-    return !query || [row.name, row.category, ...(row.effects || [])].join(' ').toLowerCase().includes(query);
-  });
-  const rank = isQuest
-    ? row => completed.has(row.id) ? 2 : tracked.has(row.id) ? 0 : 1
-    : row => -levelOf(state, row.id);
-  return matched.sort((a, b) =>
-    Number(b.id === filters.first) - Number(a.id === filters.first) ||
-    rank(a) - rank(b) ||
-    (isQuest ? (a.level || 1) - (b.level || 1) : 0) ||
-    a.name.localeCompare(b.name));
+    if (scope === 'started' && (!level || level === ELITE_LEVEL)) return false;
+    if (scope === 'elite' && level < ELITE_LEVEL) return false;
+    return !term || [row.name, row.category, ...(row.effects || [])].join(' ').toLowerCase().includes(term);
+  }).sort((a, b) => Number(b.id === first) - Number(a.id === first)
+    || levelOf(state, b.id) - levelOf(state, a.id) || a.name.localeCompare(b.name));
 }
 
-function resultMarkup(ctx, isQuest) {
-  const filters = isQuest ? questFilters : skillFilters;
-  const rows = rowsFor(ctx, isQuest);
-  const itemName = isQuest ? 'quests' : 'skills';
-  const page = rows.slice(0, filters.limit);
+function resultMarkup(ctx) {
+  const rows = rowsFor(ctx);
+  const page = rows.slice(0, skillFilters.limit);
   if (!rows.length) {
-    const filtered = filters.scope !== 'all' || filters.query || filters.group;
-    return `<div class="progress-empty"><h2>${filtered ? `No matching ${itemName}` : `No ${itemName} available`}</h2>${filtered ? '<button class="btn" type="button" data-reset>Clear filters</button>' : ''}</div>`;
+    const filtered = skillFilters.scope !== 'all' || skillFilters.query || skillFilters.group;
+    return `<div class="progress-empty"><h2>${filtered ? 'No matching skills' : 'No skills available'}</h2>${filtered ? '<button class="btn" type="button" data-reset>Clear filters</button>' : ''}</div>`;
   }
-  return `<div class="progress-records">${page.map(row => isQuest ? renderQuest(ctx, row) : renderSkill(ctx, row)).join('')}</div>
-    ${page.length < rows.length ? `<div class="progress-pagination"><span>${page.length} of ${rows.length} ${itemName}</span><button type="button" class="btn" data-more>Show more</button></div>` : ''}`;
+  return `<div class="progress-records">${page.map(row => renderSkill(ctx, row)).join('')}</div>
+    ${page.length < rows.length ? `<div class="progress-pagination"><span>${page.length} of ${rows.length} skills</span><button type="button" class="btn" data-more>Show more</button></div>` : ''}`;
 }
 
 export function renderProgress(ctx) {
-  const { route, state, data, esc } = ctx;
-  const isQuest = route === 'quests';
-  const filters = isQuest ? questFilters : skillFilters;
-  const rows = (isQuest ? data.quests : data.skills) || [];
-  const groups = uniqueGroups(rows, isQuest ? 'trader' : 'category');
-  const tracked = new Set(state.trackedQuests || []);
-  const completed = new Set(state.completedQuests || []);
-  const tabs = isQuest
-    ? [['all', 'All quests', rows.length], ['tracked', 'Tracked', rows.filter(row => tracked.has(row.id) && !completed.has(row.id)).length], ['completed', 'Completed', rows.filter(row => completed.has(row.id)).length]]
-    : [['all', 'All skills', rows.length], ['started', 'In progress', rows.filter(row => levelOf(state, row.id) > 0 && levelOf(state, row.id) < ELITE_LEVEL).length], ['elite', 'Elite', rows.filter(row => levelOf(state, row.id) === ELITE_LEVEL).length]];
-  const title = isQuest ? 'Quest tracker' : 'Skills';
-  const searchLabel = isQuest ? 'Search quests' : 'Search skills';
-  const filterLabel = isQuest ? 'Trader' : 'Skill category';
-  return `<section class="progress-page"><header class="page-heading progress-heading"><h1>${title}</h1></header>
-    <div class="progress-panel"><div class="progress-controls"><div class="progress-scopes" role="group" aria-label="${title} status">${tabs.map(([key, label, count]) => actionsTab(ctx, filters, key, label, count)).join('')}</div>
-    <div class="progress-toolbar"><label class="progress-search">${ctx.icon('search', 17)}<input type="search" aria-label="${searchLabel}" placeholder="${searchLabel}…" value="${esc(filters.query)}" data-search></label>
-    <label class="progress-select"><select aria-label="${filterLabel}" data-group><option value="">All ${isQuest ? 'traders' : 'categories'}</option>${groups.map(group => `<option value="${esc(group)}"${group === filters.group ? ' selected' : ''}>${esc(group)}</option>`).join('')}</select><span aria-hidden="true" class="progress-chevron"></span></label></div></div>
-    <div data-progress-results>${resultMarkup(ctx, isQuest)}</div></div></section>`;
-}
-
-function withId(array = [], id, included) {
-  return included ? [...new Set([...array, id])] : array.filter(value => value !== id);
+  if (ctx.route === 'quests') return renderQuests(ctx);
+  const { state, data, esc } = ctx;
+  const rows = data.skills || [];
+  const groups = uniqueGroups(rows, 'category');
+  const tabs = [['all', 'All skills', rows.length], ['started', 'In progress', rows.filter(row => levelOf(state, row.id) > 0 && levelOf(state, row.id) < ELITE_LEVEL).length], ['elite', 'Elite', rows.filter(row => levelOf(state, row.id) === ELITE_LEVEL).length]];
+  return `<section class="progress-page"><header class="page-heading progress-heading"><h1>Skills</h1></header>
+    <div class="progress-panel"><div class="progress-controls"><div class="progress-scopes" role="group" aria-label="Skills status">${tabs.map(([key, label, count]) => actionsTab(ctx, skillFilters, key, label, count)).join('')}</div>
+    <div class="progress-toolbar"><label class="progress-search">${ctx.icon('search', 17)}<input type="search" aria-label="Search skills" placeholder="Search skills…" value="${esc(skillFilters.query)}" data-search></label>
+    <label class="progress-select"><select aria-label="Skill category" data-group><option value="">All categories</option>${groups.map(group => `<option value="${esc(group)}"${group === skillFilters.group ? ' selected' : ''}>${esc(group)}</option>`).join('')}</select><span aria-hidden="true" class="progress-chevron"></span></label></div></div>
+    <div data-progress-results>${resultMarkup(ctx)}</div></div></section>`;
 }
 
 export function bindProgress(ctx, container) {
+  if (ctx.route === 'quests') return bindQuests(ctx, container);
   const page = container.querySelector('.progress-page');
   if (!page) return;
-  const isQuest = ctx.route === 'quests';
-  const filters = isQuest ? questFilters : skillFilters;
+  const filters = skillFilters;
   const { state } = ctx;
 
   function redrawResults() {
-    page.querySelector('[data-progress-results]').innerHTML = resultMarkup(ctx, isQuest);
+    page.querySelector('[data-progress-results]').innerHTML = resultMarkup(ctx);
   }
 
   function setLevel(id, value) {
@@ -243,22 +156,6 @@ export function bindProgress(ctx, container) {
         return;
       }
       setLevel(el.dataset.skillLevel, el.valueAsNumber);
-    } else if (el.matches('[data-objective]')) {
-      const { quest: id, objective } = el.dataset;
-      const quest = ctx.data.quests.find(row => row.id === id);
-      const isComplete = state.completedQuests?.includes(id);
-      const checked = new Set(state.completedObjectives?.[id] || []);
-      if (isComplete) {
-        for (const item of quest.objectives.filter(item => !item.optional)) checked.add(item.id);
-      }
-      if (el.checked) checked.add(objective);
-      else checked.delete(objective);
-      const patch = { completedObjectives: { ...state.completedObjectives, [id]: [...checked] } };
-      if (isComplete && !el.checked && !quest.objectives.find(item => item.id === objective)?.optional) {
-        patch.completedQuests = withId(state.completedQuests, id, false);
-        patch.trackedQuests = withId(state.trackedQuests, id, true);
-      }
-      ctx.update(patch);
     }
   });
   page.addEventListener('click', event => {
@@ -276,25 +173,6 @@ export function bindProgress(ctx, container) {
     } else if ('more' in action) {
       filters.limit += PAGE_SIZE;
       redrawResults();
-    } else if ('track' in action) {
-      const id = action.track;
-      ctx.update({ trackedQuests: withId(state.trackedQuests, id, !state.trackedQuests?.includes(id)) });
-    } else if ('complete' in action) {
-      const id = action.complete;
-      const done = !state.completedQuests?.includes(id);
-      const patch = { completedQuests: withId(state.completedQuests, id, done), trackedQuests: withId(state.trackedQuests, id, !done) };
-      if (done) {
-        const quest = ctx.data.quests.find(row => row.id === id);
-        const required = (quest?.objectives || []).filter(item => !item.optional).map(item => item.id);
-        patch.completedObjectives = { ...state.completedObjectives, [id]: [...new Set([...(state.completedObjectives?.[id] || []), ...required])] };
-      }
-      ctx.update(patch);
-    } else if ('showMap' in action) {
-      ctx.showQuestMap(action.showMap);
-    } else if ('req' in action) {
-      focusQuest(action.req);
-      ctx.rerender();
-      container.querySelector('.progress-panel')?.scrollIntoView({ block: 'start' });
     } else if ('step' in action) {
       setLevel(action.skill, levelOf(state, action.skill) + Number(action.step));
     }

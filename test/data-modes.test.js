@@ -90,6 +90,19 @@ function rawFetcher(url, ended = false) {
   return Response.json({ data: data[endpoint] }, { headers: { 'Last-Modified': new Date().toUTCString() } });
 }
 
+test('a same-mode cache from before quest gating loads the current bundled schema', async t => {
+  const prior = { ...snapshots.pve, source: { ...snapshots.pve.source } };
+  delete prior.source.questSchema;
+  stubCache(t, new Map([['pve-en-v1', prior]]));
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/data/snapshot-pve.json.gz');
+    return Response.json(snapshots.pve);
+  });
+  const result = await loadData('pve');
+  assert.equal(result.source.status, 'snapshot');
+  assert.ok(result.quests.every(quest => quest.gates));
+});
+
 test('overlapping refreshes coalesce by mode and write isolated live caches', async t => {
   const entries = stubCache(t);
   const calls = [];

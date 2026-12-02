@@ -2,7 +2,7 @@ const PAGE_SIZE = 24;
 const filters = {
   market: { query: '', category: '', sort: 'name', watched: false, page: 0 },
   items: { query: '', category: '', sort: 'name', watched: false, page: 0 },
-  crafts: { query: '', station: '', sort: 'profitPerHour', profitable: true, page: 0 },
+  crafts: { query: '', station: '', maxLevel: '', maxCost: '', minRoi: '', sort: 'profitPerHour', profitable: true, page: 0 },
   cultist: { query: '', target: 400000 },
 };
 
@@ -161,38 +161,107 @@ function duration(seconds) {
   const mins = Math.ceil(seconds / 60);
   return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
-function craftResults(ctx) {
-  const f = filters.crafts;
-  const q = f.query.trim().toLowerCase();
-  const rows = ctx.data.crafts.filter(c => (!q || c.name.toLowerCase().includes(q) || c.inputs.some(i => i.name.toLowerCase().includes(q))) && (!f.station || c.station === f.station) && (!f.profitable || c.profit > 0));
-  rows.sort((a,b) => compared(a[f.sort], b[f.sort], f.sort === 'duration' ? 1 : -1));
-  if (!rows.length) return empty('No matching crafts', 'Change the station or search, or include crafts without a positive margin.');
-  const paged = pageSlice(ctx, rows);
-  return `
-    <div class="ec-craft-list"><div class="ec-craft-columns" aria-hidden="true"><span>Output</span><span>Per craft</span><span>Per hour</span></div>${paged.map(c => `
-      <details class="ec-craft">
-        <summary>${image(ctx, c)}<span class="ec-craft-title"><strong>${ctx.esc(c.name)}${c.count > 1 ? ` ×${c.count}` : ''}</strong><small>${ctx.esc(c.station)} · Level ${c.level} · ${duration(c.duration)}</small></span><span class="ec-profit ${signClass(c.profit)}"><span class="ec-value-label">Per craft</span>${signedMoney(ctx, c.profit)}</span><span class="ec-profit"><span class="ec-value-label">Per hour</span>${money(ctx, c.profitPerHour)}</span><span class="ec-caret" aria-hidden="true"></span>
-        </summary>
-        <div class="ec-craft-details">
-          <div><h3>Ingredients</h3>${c.inputs.map(i => `
-            <div class="ec-ingredient"><button type="button" data-ec-item="${ctx.esc(i.itemId)}">${ctx.esc(i.name)}</button><small>${i.tool ? 'Reusable tool' : `×${i.count}`}</small>
-            </div>`).join('')}</div>
-          <div><h3>Craft estimate</h3>${c.taskUnlock ? `<p class="ec-note">${questUnlock(ctx, c.taskUnlock)}</p>` : ''}
-            <div class="ec-ingredient"><span>Ingredient cost</span><strong class="mono">${money(ctx, c.cost)}</strong></div>
-            <div class="ec-ingredient"><span>Sale proceeds${c.saleVendor ? ` · ${ctx.esc(c.saleVendor)}` : ''}</span><strong class="mono">${money(ctx, c.revenue)}</strong>
-            </div><button class="ec-source" type="button" data-ec-item="${ctx.esc(c.itemId)}">View output item</button></div>
-        </div></details>`).join('')}</div>${pagination(ctx, rows.length, 'crafts')}`;
+function craftReturn(craft) {
+  return positive(craft.cost) && Number.isFinite(craft.profit) ? 100 * craft.profit / craft.cost : null;
 }
+
+const craftSorts = [
+  ['profitPerHour', 'Highest profit / hour'], ['profit', 'Highest total profit'], ['roi', 'Highest profit %'],
+  ['cost', 'Lowest craft cost'], ['revenue', 'Highest sale proceeds'], ['duration', 'Shortest duration'],
+];
+
+function craftRows(crafts, f) {
+  const query = f.query.trim().toLowerCase();
+  const rows = crafts.filter(c => {
+    if (f.station && c.station !== f.station) return false;
+    if (f.maxLevel && (!Number.isFinite(c.level) || c.level > Number(f.maxLevel))) return false;
+    if (f.profitable && !(c.profit > 0)) return false;
+    if (f.maxCost !== '' && (missing(c.cost) || c.cost > Number(f.maxCost))) return false;
+    const roi = craftReturn(c);
+    if (f.minRoi !== '' && (missing(roi) || roi < Number(f.minRoi))) return false;
+    return !query || c.name.toLowerCase().includes(query) || c.inputs.some(i => i.name.toLowerCase().includes(query));
+  });
+  const sortValue = c => f.sort === 'roi' ? craftReturn(c) : f.sort === 'duration' && !positive(c.duration) ? null : c[f.sort];
+  const direction = f.sort === 'duration' || f.sort === 'cost' ? 1 : -1;
+  return rows.sort((a, b) => compared(sortValue(a), sortValue(b), direction) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+function craftDetail(ctx, c) {
+  const ingredients = c.inputs.map(i => `<div class="ec-ingredient"><span><button type="button" data-ec-item="${ctx.esc(i.itemId)}">${ctx.esc(i.name)}</button>
+    <small>×${ctx.esc(i.count)} · ${i.tool ? 'Reusable tool' : `${money(ctx, i.price)} each`}</small></span>
+    <strong class="mono">${i.tool ? 'Excluded' : money(ctx, positive(i.price) ? i.price * i.count : null)}</strong></div>`).join('');
+  return `<div class="ec-craft-details">
+    <section><h3>Ingredients</h3>${ingredients || '<p class="ec-note">No market ingredients listed.</p>'}
+      ${missing(c.cost) ? '<p class="ec-note">A required input is unpriced or quest-only. Total cost and profit are unavailable.</p>' : ''}</section>
+    <section><h3>Craft estimate</h3><div class="ec-ingredient"><span>Ingredient cost</span><strong class="mono">${money(ctx, c.cost)}</strong></div>
+      <div class="ec-ingredient"><span>Sale proceeds${c.saleVendor ? ` · ${ctx.esc(c.saleVendor)}` : ''}</span><strong class="mono">${money(ctx, c.revenue)}</strong></div>
+      <p class="ec-note">${ctx.esc(c.station)} · Level ${ctx.esc(c.level ?? '—')}${c.taskUnlock ? `<br>${questUnlock(ctx, c.taskUnlock)}` : ''}</p>
+      <p class="ec-note">Ingredient cost uses the lowest quoted purchase offer. Sale proceeds use the better trader payout or flea sale after the base fee. Trader unlocks may apply. Fuel, reusable tools and skill or Intelligence Center bonuses are excluded.</p>
+      <button class="ec-source" type="button" data-ec-item="${ctx.esc(c.itemId)}">View output item</button></section></div>`;
+}
+
+const craftPercent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+function craftResults(ctx) {
+  const rows = craftRows(ctx.data.crafts, filters.crafts);
+  if (!rows.length) return empty('No matching crafts', 'Try a different search, adjust your limits or include unprofitable crafts.');
+  const paged = pageSlice(ctx, rows);
+  return `<div class="ec-table-wrap"><table class="ec-table ec-craft-table" aria-label="Craft profitability">
+    <thead><tr>${['Craft', 'Craft cost', 'Sale proceeds', 'Est. profit', 'Profit %', 'Profit / hour'].map(s => `<th scope="col">${s}</th>`).join('')}</tr></thead>
+    <tbody>${paged.map(c => {
+      const roi = craftReturn(c);
+      const id = `craft-detail-${ctx.esc(c.id)}`;
+      return `<tr class="ec-craft-row"><th scope="row"><button type="button" class="ec-craft-trigger" aria-expanded="false" aria-controls="${id}" data-craft-detail>
+        ${image(ctx, c)}<span class="ec-craft-title"><strong>${ctx.esc(c.name)}${c.count > 1 ? ` ×${ctx.esc(c.count)}` : ''}</strong>
+        <small>${ctx.esc(c.station)} · Lv. ${ctx.esc(c.level ?? '—')} · ${duration(c.duration)}</small></span><span class="ec-craft-caret" aria-hidden="true"></span></button></th>
+        <td class="mono" data-label="Craft cost">${money(ctx, c.cost)}</td><td class="mono" data-label="Sale proceeds">${money(ctx, c.revenue)}</td>
+        <td class="mono ${signClass(c.profit)}" data-label="Est. profit">${signedMoney(ctx, c.profit)}</td>
+        <td class="mono ${signClass(roi)}" data-label="Profit %">${c.cost === 0 ? 'N/A' : missing(roi) ? '—' : `${craftPercent.format(roi)}%`}</td>
+        <td class="mono ${signClass(c.profitPerHour)}" data-label="Profit / hour">${signedMoney(ctx, c.profitPerHour)}</td></tr>
+        <tr id="${id}" class="ec-craft-detail-row" hidden><td colspan="6">${craftDetail(ctx, c)}</td></tr>`;
+    }).join('')}</tbody></table></div>${pagination(ctx, rows.length, 'crafts')}`;
+}
+
 function crafts(ctx) {
   const f = filters.crafts;
   const stations = [...new Set(ctx.data.crafts.map(c => c.station).filter(Boolean))].sort();
-  return `${pageHeader('Hideout crafts')}
-    <div class="ec-index">
-      <div class="ec-toolbar">${search(ctx, 'Search crafts or ingredients…')}${select(ctx, 'station', 'Station', [['', 'All stations'], ...stations.map(s => [s,s])], f.station)}${select(ctx, 'sort', 'Sort crafts', [['profitPerHour', 'Profit per hour'], ['profit', 'Total profit'], ['duration', 'Shortest time']], f.sort)}
-        <button type="button" class="ec-chip ${f.profitable ? 'is-on' : ''}" aria-pressed="${f.profitable}" data-ec-toggle="profitable">Profitable only</button>
-      </div>
-      <div data-ec-results>${craftResults(ctx)}</div></div><p class="ec-note">Costs use the lowest quoted purchase price for each consumed ingredient. Proceeds use the higher of trader payout and flea sale after the base fee. Estimates exclude reusable tools, fuel, and skill or Intelligence Center bonuses. Trader offers depend on unlocks.</p>`;
+  const levels = [...new Set(ctx.data.crafts.map(c => c.level).filter(positive))].sort((a,b) => a - b);
+  return `${pageHeader('Hideout crafts')}<div class="ec-index">
+    <div class="ec-toolbar ec-craft-toolbar">${search(ctx, 'Search crafts or ingredients…')}
+      ${select(ctx, 'station', 'Station', [['', 'All stations'], ...stations.map(s => [s,s])], f.station)}
+      ${select(ctx, 'maxLevel', 'Maximum station level', [['', 'All station levels'], ...levels.map(l => [l, `Up to level ${l}`])], f.maxLevel)}
+      ${select(ctx, 'sort', 'Sort crafts', craftSorts, f.sort)}
+      <label class="ec-craft-limit"><span>Max cost (₽)</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="Any" data-craft-limit="maxCost" aria-describedby="ec-cost-error" value="${ctx.esc(f.maxCost)}"></label>
+      <label class="ec-craft-limit"><span>Min profit (%)</span><input type="number" step="any" placeholder="Any" data-craft-limit="minRoi" aria-describedby="ec-roi-error" value="${ctx.esc(f.minRoi)}"></label>
+      <button type="button" class="ec-chip ${f.profitable ? 'is-on' : ''}" aria-pressed="${f.profitable}" data-ec-toggle="profitable">Profitable only</button>
+      <small id="ec-cost-error" class="ec-craft-error" hidden>Enter a whole rouble amount of zero or more.</small>
+      <small id="ec-roi-error" class="ec-craft-error" hidden>Enter a numeric profit percentage.</small>
+    </div><p class="ec-note">Profit % measures return on investment (estimated profit ÷ craft cost × 100). Hourly profit uses the base craft duration.</p>
+    <div data-ec-results>${craftResults(ctx)}</div></div>`;
 }
+
+function bindCrafts(ctx, container, opts) {
+  container.addEventListener('input', event => {
+    const input = event.target;
+    const key = input.dataset.craftLimit;
+    if (key !== 'maxCost' && key !== 'minRoi') return;
+    const value = input.valueAsNumber;
+    const valid = !input.validity.badInput && (input.value === '' || (Number.isFinite(value) && (key !== 'maxCost' || (Number.isSafeInteger(value) && value >= 0))));
+    input.setAttribute('aria-invalid', String(!valid));
+    container.querySelector(key === 'maxCost' ? '#ec-cost-error' : '#ec-roi-error').hidden = valid;
+    if (!valid) return;
+    filters.crafts[key] = input.value;
+    filters.crafts.page = 0;
+    container.querySelector('[data-ec-results]').innerHTML = craftResults(ctx);
+  }, opts);
+  container.addEventListener('click', event => {
+    const button = event.target.closest('[data-craft-detail]');
+    if (!button || !container.contains(button)) return;
+    const details = button.closest('tr').nextElementSibling;
+    details.hidden = !details.hidden;
+    button.setAttribute('aria-expanded', String(!details.hidden));
+  }, opts);
+}
+
 function purchase(item) {
   const quotes = [fleaPrice(item), ...(item.buyOffers || []).filter(o => !/flea/i.test(o.vendor)).map(o => o.price)].filter(positive);
   return quotes.length ? Math.min(...quotes) : null;
@@ -216,8 +285,20 @@ function plannerSearch(ctx, full) {
   const rows = plannerCandidates(ctx).filter(item => `${item.name} ${item.shortName}`.toLowerCase().includes(q));
   if (!rows.length) return empty('No matching offerings', 'Try another item from the suggested offerings.');
   return `
-    <div class="ec-offering-picks">${rows.map(item => `<button type="button" class="ec-pick"${ctx.readOnly ? ' disabled' : ''} data-ec-add="${ctx.esc(item.id)}">${image(ctx, item)}<span><strong>${ctx.esc(item.shortName)}</strong><small>${money(ctx, item.basePrice)} base</small></span>${ctx.icon('plus', 15)}</button>`).join('')}
+    <div class="ec-offering-picks">${rows.map(item => `<button type="button" class="ec-pick"${ctx.readOnly ? ' disabled' : ''} data-ec-add="${ctx.esc(item.id)}" aria-label="Add ${ctx.esc(item.name)} to the offering table">${image(ctx, item)}<span><strong>${ctx.esc(item.name)}</strong><small>${money(ctx, item.basePrice)} base</small></span>${ctx.icon('plus', 16)}</button>`).join('')}
     </div>`;
+}
+function offeringSlot(ctx, item, index, next) {
+  const number = String(index + 1).padStart(2, '0');
+  const marker = `<small aria-hidden="true">${number}</small>`;
+  if (item) {
+    const label = ctx.readOnly ? `Slot ${index + 1}: ${item.name}` : `Remove ${item.name} from slot ${index + 1}`;
+    return `<button type="button" class="ec-slot filled" data-ec-remove="${index}"${ctx.readOnly ? ' disabled' : ''} aria-label="${ctx.esc(label)}" title="${ctx.esc(item.name)}">${marker}${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span class="ec-slot-remove" aria-hidden="true">×</span></button>`;
+  }
+  if (index === next && !ctx.readOnly) {
+    return `<button type="button" class="ec-slot is-next" data-ec-choose aria-label="Choose an offering for slot ${index + 1}">${marker}${ctx.icon('plus', 20)}<b>Add item</b></button>`;
+  }
+  return `<div class="ec-slot vacant" aria-label="Slot ${index + 1} is empty">${marker}<span aria-hidden="true">·</span><b>Empty</b></div>`;
 }
 function cultist(ctx) {
   const target = filters.cultist.target;
@@ -232,24 +313,31 @@ function cultist(ctx) {
     const cost = purchase(t.input), proceeds = traderReturn(t.output);
     return { ...t, cost, proceeds, margin: positive(cost) && positive(proceeds) ? proceeds - cost : null };
   }).sort((a,b) => compared(a.margin,b.margin));
-  const slot = (item, index) => item ? `<button type="button" class="ec-slot filled"${ctx.readOnly ? ' disabled' : ''} data-ec-remove="${index}" aria-label="Remove ${ctx.esc(item.name)} from slot ${index + 1}"><small>Slot ${index + 1}</small>${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span aria-hidden="true">×</span></button>` : `
-    <div class="ec-slot"><small>Slot ${index + 1}</small><span class="ec-slot-plus">+</span><b>Empty</b></div>`;
-  return `${pageHeader('Cultist circle')}
+  const remaining = Math.max(0, target - total);
+  const questTarget = target === 400000;
+  return `<header class="ec-circle-header"><div><img src="/assets/cultist-station.webp" width="48" height="48" alt=""><h1>Cultist circle</h1></div>
+      <a class="ec-source" href="${WIKI}" target="_blank" rel="noopener noreferrer">Circle mechanics ${ctx.icon('external-link', 14)}</a></header>
     <div class="ec-circle-grid">
-      <section class="ec-section">
-        <div class="ec-section-heading"><h2>Offering planner</h2>${select(ctx, 'target', 'Sacrifice target', [[350001, 'Rare item target'], [400000, 'Quest item target']], target)}
-        </div>
-        <div class="ec-slots">${Array.from({length:5}, (_,i) => slot(selected[i], i)).join('')}</div>
-        <dl class="ec-metrics">
-          <div><dt>Base value</dt><dd>${money(ctx, total)}</dd></div>
-          <div><dt>Remaining to target</dt><dd class="${total >= target ? 'ec-up' : ''}">${money(ctx, Math.max(0, target-total))}</dd>
-          </div>
-          <div><dt>Acquisition cost</dt><dd>${money(ctx, cost)}</dd></div></dl><p class="ec-note">${target === 400000 ? 'At ₽400,000 base value, the 6-hour quest or hideout reward has a 25% chance. Other rolls take 14 hours.' : 'At ₽350,001 base value, a 14-hour sacrifice can return rare items.'} Estimates assume full-condition items and no amulet.</p>${search(ctx, 'Search suggested offerings…')}
+      <section class="ec-ritual-table" aria-labelledby="offering-table-title">
+        <header><h2 id="offering-table-title">Offering table</h2><span>${selected.length} / 5 slots</span></header>
+        <div class="ec-slots" role="group" aria-label="Five offering slots">${Array.from({length: 5}, (_, index) => offeringSlot(ctx, selected[index], index, selected.length)).join('')}</div>
+      </section>
+      <section class="ec-threshold" aria-labelledby="sacrifice-target-title">
+        <div class="ec-section-heading"><h2 id="sacrifice-target-title">Sacrifice target</h2>
+          ${select(ctx, 'target', 'Sacrifice target', [[350001, 'Rare items'], [400000, 'Quest / hideout items']], target)}</div>
+        <div class="ec-threshold-value"><span>Offering base value</span><strong>${money(ctx, total)}</strong></div>
+        <progress class="ec-target-progress${remaining ? '' : ' is-met'}" value="${Math.min(total, target)}" max="${target}" aria-label="Offering base value toward selected target"></progress>
+        <div class="ec-target-status"><span class="${remaining ? '' : 'ec-up'}">${remaining ? `${money(ctx, remaining)} to go` : `${ctx.icon('circle-check', 15)} Target reached`}</span><b>${money(ctx, target)} target</b></div>
+        <dl class="ec-ritual-totals"><div><dt>${ctx.icon('coins', 16)} Acquisition cost</dt><dd>${money(ctx, cost)}</dd></div>
+          <div><dt>${ctx.icon('clock', 16)} Time at target</dt><dd>${questTarget ? '6h or 14h' : '14h'}</dd></div></dl>
+        <p class="ec-note">${questTarget ? 'At this tier, the 6-hour quest or hideout reward has a 25% chance. Other rolls take 14 hours.' : 'This tier can return rare items after a 14-hour sacrifice.'} Values assume full-condition offerings and no amulet.</p>
+      </section></div>
+    <div class="ec-circle-library">
+      <section class="ec-section ec-offering-library"><h2>Choose offerings</h2>${search(ctx, 'Search suggested offerings…')}
         <div data-ec-results>${plannerSearch(ctx, selected.length >= 5)}</div></section>
-      <section class="ec-section ec-recommendations"><h2>Low-cost offerings</h2><p class="ec-note">Lowest acquisition costs among the suggested single-item combinations that reach your target.</p>
+      <section class="ec-section ec-recommendations"><h2>Low-cost combinations</h2><p class="ec-note">Lowest quoted costs for reaching this target with a single item type. Selecting a combination replaces the table.</p>
         <div class="ec-suggestion-list">${suggestions.length ? suggestions.map(s => `<button type="button" class="ec-suggestion"${ctx.readOnly ? ' disabled' : ''} data-ec-use="${ctx.esc(s.item.id)}" data-ec-count="${s.count}" title="Use this combination in the planner">${image(ctx,s.item)}<span><strong>${s.count} × ${ctx.esc(s.item.shortName)}</strong><small>${money(ctx, s.count*s.item.basePrice)} base</small></span><b>${money(ctx,s.count*s.price)}</b></button>`).join('') : empty('No priced combinations', 'Current quotes do not cover a suggested offering.')}
-        </div><p class="ec-note">Random reward values vary. Compare the cost of reaching a tier before committing items.</p>
-        <a class="ec-source" href="${WIKI}" target="_blank" rel="noopener noreferrer">Cultist Circle mechanics</a></section>
+        </div><p class="ec-note">Random rewards have no guaranteed sale value.</p></section>
     </div>
     <section class="ec-section ec-fixed"><h2>One-time recipes</h2><p class="ec-note">Each recipe yields its listed reward on first use and takes 66 minutes. Margin uses the cheapest quoted input and the highest trader payout for the reward.</p>
       <div class="ec-table-wrap">
@@ -275,6 +363,7 @@ export function bindEconomy(ctx, container) {
   const controller = new AbortController();
   activeBindings.set(container, controller);
   const opts = {signal: controller.signal};
+  if (ctx.route === 'crafts') bindCrafts(ctx, container, opts);
   const f = filters[ctx.route];
   container.addEventListener('input', event => {
     if (!f || !event.target.matches('[data-ec-query]')) return;
@@ -292,6 +381,7 @@ export function bindEconomy(ctx, container) {
     f[key] = key === 'target' ? Number(event.target.value) : event.target.value;
     f.page = 0;
     ctx.rerender();
+    if (key === 'target') container.querySelector('[data-ec-filter="target"]')?.focus({preventScroll: true});
   }, opts);
   container.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -308,10 +398,23 @@ export function bindEconomy(ctx, container) {
     } else if (d.ecToggle && f && d.ecToggle in f) {
       f[d.ecToggle] = !f[d.ecToggle]; f.page = 0; ctx.rerender();
     } else if (ctx.route === 'cultist') {
+      if ('ecChoose' in d) {
+        container.querySelector('[data-ec-query]')?.focus();
+        return;
+      }
       const ids = savedOfferingIds(ctx, plannerCandidates(ctx));
-      if (d.ecAdd && ids.length < 5) ctx.update({cultistSlots: [...ids, d.ecAdd]});
-      else if ('ecRemove' in d) ctx.update({cultistSlots: ids.filter((_, i) => i !== Number(d.ecRemove))});
-      else if (d.ecUse) ctx.update({cultistSlots: Array(Number(d.ecCount)).fill(d.ecUse)});
+      if (d.ecAdd && ids.length < 5) {
+        ctx.update({cultistSlots: [...ids, d.ecAdd]});
+        const next = container.querySelector(`[data-ec-add="${CSS.escape(d.ecAdd)}"]`) || container.querySelector('[data-ec-remove="4"]');
+        next?.focus();
+      } else if ('ecRemove' in d) {
+        ctx.update({cultistSlots: ids.filter((_, i) => i !== Number(d.ecRemove))});
+        const next = container.querySelector(`[data-ec-remove="${Number(d.ecRemove)}"]`) || container.querySelector('[data-ec-choose]');
+        next?.focus({preventScroll: true});
+      } else if (d.ecUse) {
+        ctx.update({cultistSlots: Array(Number(d.ecCount)).fill(d.ecUse)});
+        container.querySelector('[data-ec-remove="0"]')?.focus();
+      }
     }
   }, opts);
 }

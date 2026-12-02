@@ -1,4 +1,4 @@
-import { focusQuest } from './progress.js';
+import { focusQuest, objectiveDone } from './quests.js';
 import { MODES, questMapFile } from './modes.js';
 
 const atlases = new Map();
@@ -6,7 +6,7 @@ const requests = new Map();
 const boundViews = new WeakMap();
 let currentEntry;
 let viewMode;
-const view = {mapId: '', scope: 'tracked', quest: '', floor: 'base', point: -1, zoom: 1, dx: 0, dy: 0};
+const view = {mapId: '', scope: 'all', quest: '', floor: 'base', point: -1, zoom: 1, dx: 0, dy: 0};
 
 class SeasonUnavailable extends Error {}
 
@@ -94,7 +94,9 @@ function chooseMap(ctx) {
     const previous = switching && maps.find(m => m.id === view.mapId);
     const map = requested || questMap || previous || starterMap;
     setMap(map);
-    view.scope = params?.get('scope') === 'all' || (quest && !ctx.state.trackedQuests.includes(quest)) ? 'all' : 'tracked';
+    const requestedScope = params?.get('scope');
+    if (requestedScope === 'tracked' || requestedScope === 'all') view.scope = requestedScope;
+    else if (!switching || quest) view.scope = 'all';
     const requestedFloor = floors(map).find(floor => floor.id === params?.get('floor'));
     if (requestedFloor) view.floor = requestedFloor.id;
     selectQuest(map, quest || '', Boolean(requestedFloor));
@@ -102,7 +104,7 @@ function chooseMap(ctx) {
   return maps.find(m => m.id === view.mapId);
 }
 function syncUrl(ctx, map) {
-  ctx.setMapParams?.({map: map.slug, quest: view.quest, scope: view.scope === 'all' ? 'all' : '', floor: view.floor === (map.baseFloor || 'base') && !view.quest ? '' : view.floor});
+  ctx.setMapParams?.({map: map.slug, quest: view.quest, scope: view.scope, floor: view.floor === (map.baseFloor || 'base') && !view.quest ? '' : view.floor});
 }
 
 function mapRecords(ctx) {
@@ -122,7 +124,8 @@ function mapRecords(ctx) {
   }
   map.locations.forEach(record);
   (map.unpositioned || []).forEach(row => record(row, -1));
-  const groups = [...questGroups.values()].sort((a, b) => a.quest.name.localeCompare(b.quest.name));
+  const groups = [...questGroups.values()].sort((a, b) =>
+    Number(tracked.has(b.quest.id)) - Number(tracked.has(a.quest.id)) || a.quest.name.localeCompare(b.quest.name));
   if (!questGroups.has(view.quest)) view.quest = '';
   const visible = groups.filter(g => !view.quest || g.quest.id === view.quest);
   const markers = new Map();
@@ -155,11 +158,12 @@ function toolbar(ctx, model) {
     <label class="qm-select"><span>Location</span><select data-qm-select="map">${locations}</select>${ctx.icon('chevron-down', 15)}</label>
     <label class="qm-select"><span>Floor</span><select data-qm-select="floor"${levels.length < 2 ? ' disabled' : ''}>${floorOptions}</select>${ctx.icon('chevron-down', 15)}</label>
     <label class="qm-select qm-quest-select"><span>Quest</span><select data-qm-select="quest">${option(ctx, '', 'All matching quests', view.quest)}${quests}</select>${ctx.icon('chevron-down', 15)}</label>
-    <div class="qm-segment" role="group" aria-label="Quest filter">${[['tracked','Tracked'],['all','All quests']].map(([value,label]) => `<button type="button" data-qm-scope="${value}" aria-pressed="${view.scope === value}">${label}</button>`).join('')}</div>
+    <div class="qm-segment" role="group" aria-label="Quest filter">${[['all','All quests'],['tracked','Tracked']].map(([value,label]) => `<button type="button" data-qm-scope="${value}" aria-pressed="${view.scope === value}">${label}</button>`).join('')}</div>
   </div>`;
 }
-function completed(ctx, p) {
-  return ctx.state.completedQuests.includes(p.questId) || (ctx.state.completedObjectives[p.questId] || []).includes(p.objectiveId);
+function portrait(ctx, quest) {
+  const name = quest.trader || 'Trader';
+  return `<span class="qm-portrait" aria-hidden="true"><span>${ctx.esc(name.slice(0,1))}</span>${quest.traderImage ? `<img loading="lazy" src="${ctx.esc(quest.traderImage)}" alt="">` : ''}</span>`;
 }
 function canvas(ctx, model) {
   const {map, clustered, quests} = model;
@@ -170,8 +174,12 @@ function canvas(ctx, model) {
     const p = map.locations[cluster[0]];
     const quest = quests.get(p.questId);
     const name = `${quest.name} · ${quest.objectives.find(o => o.id === p.objectiveId).description}`;
-    const done = cluster.every(idx => completed(ctx, map.locations[idx]));
-    return `<button type="button" class="qm-pin${active ? ' is-selected' : ''}${done ? ' is-done' : ''}" style="left:${p.x}%;top:${p.y}%" data-qm-pin="${cluster[0]}" aria-pressed="${active}" aria-label="${ctx.esc(name)}" title="${ctx.esc(name)}"><i aria-hidden="true">${done ? '✓' : ''}</i></button>`;
+    const done = cluster.every(idx => {
+      const marker = map.locations[idx];
+      const objective = quests.get(marker.questId).objectives.find(o => o.id === marker.objectiveId);
+      return objectiveDone(ctx.state, marker.questId, objective);
+    });
+    return `<button type="button" class="qm-pin${active ? ' is-selected' : ''}${done ? ' is-done' : ''}" style="left:${p.x}%;top:${p.y}%" data-qm-pin="${cluster[0]}" aria-pressed="${active}" aria-label="${ctx.esc(name)}" title="${ctx.esc(name)}"><i aria-hidden="true" class="${cluster.length > 1 ? 'qm-cluster' : ''}">${done ? '✓' : cluster.length > 1 ? cluster.length : ''}</i></button>`;
   }).join('');
   const showContext = floor.id !== map.baseFloor && floor.image?.endsWith('.svg');
   const selected = map.locations[view.point];
@@ -188,7 +196,7 @@ function canvas(ctx, model) {
     </div>
     ${!floor.image ? `<p class="qm-reference-plan">${ctx.esc(floor.name)} positions appear on the ${ctx.esc(floors(map).find(f => f.id === map.baseFloor)?.name || 'overview')} plan. Separate artwork is unavailable for this floor.</p>` : ''}
     <div class="qm-legend"><span><i></i>Objective</span><span><i class="qm-done-symbol"></i>Completed</span><small>Map by ${credit}${license}</small></div>
-    <p id="qm-map-help" class="qm-help">Drag to pan. Use + or − to zoom and arrow keys to pan the focused map.</p>
+    <p id="qm-map-help" class="qm-help">Scroll or use + and − to zoom. Drag or use arrow keys to pan.</p>
   </div>`;
 }
 
@@ -203,11 +211,28 @@ function selection(ctx, model) {
   const picked = model.map.locations[view.point];
   const quest = model.quests.get(picked.questId);
   const obj = quest.objectives.find(o => o.id === picked.objectiveId);
-  return `<div class="qm-picked" aria-live="polite" tabindex="-1"><div class="qm-place-title">${ctx.icon('map-pin',15)} Selected location</div>
-    <h3>${ctx.esc(quest.name)}</h3><p>${ctx.esc(obj.description)}</p>
-    <small>${ctx.esc(floorLabel(model.map, picked))}${Number.isFinite(picked.elevation) ? ` · Elevation ${Math.round(picked.elevation)} m` : ''}</small>
+  const done = objectiveDone(ctx.state, quest.id, obj);
+  return `<section class="qm-picked" aria-live="polite" tabindex="-1"><div class="qm-place-title">${ctx.icon('map-pin',15)} Selected location</div>
+    <div class="qm-picked-heading">${portrait(ctx, quest)}<div><small>${ctx.esc(quest.trader)}</small><h3>${ctx.esc(quest.name)}</h3></div></div>
+    <p>${ctx.esc(obj.description)}</p><div class="qm-position-meta"><span>${ctx.icon('layers',13)}${ctx.esc(floorLabel(model.map, picked))}</span>${Number.isFinite(picked.elevation) ? `<span>Elevation ${Math.round(picked.elevation)} m</span>` : ''}${done ? `<span class="qm-done">${ctx.icon('circle-check',13)}Completed</span>` : ''}</div>
     <button type="button" class="btn qm-open-quest" data-qm-open="${ctx.esc(quest.id)}">${ctx.icon('clipboard-list',15)} Open quest</button>
-    ${indices.length > 1 ? `<button type="button" class="qm-next-point" data-qm-cycle>Next objective here (${indices.indexOf(view.point) + 1}/${indices.length})</button>` : ''}</div>`;
+    ${indices.length > 1 ? `<button type="button" class="qm-next-point" data-qm-cycle>Next objective here (${indices.indexOf(view.point) + 1}/${indices.length})</button>` : ''}</section>`;
+}
+function objectiveEntry(ctx, model, quest, {objective, points}) {
+  const done = objectiveDone(ctx.state, quest.id, objective);
+  const selected = points.includes(view.point);
+  const description = objective.description || 'Objective';
+  const count = Number(objective.count);
+  const quantity = count > 1 && !new RegExp(`\\b${count}\\b`).test(description) ? ` ×${count}` : '';
+  const locations = points.map((idx, i) => {
+    const floor = floorLabel(model.map, model.map.locations[idx]);
+    const label = points.length > 1 ? `${i + 1} · ${floor}` : floor;
+    return `<button type="button" data-qm-jump="${idx}" aria-label="${ctx.esc(`Show ${description}, location ${i+1}, ${floor}`)}" aria-pressed="${idx === view.point}">${ctx.icon('map-pin',12)}${ctx.esc(label)}</button>`;
+  }).join('');
+  return `<li class="qm-objective-row${selected ? ' is-selected' : ''}${done ? ' is-done' : ''}" data-qm-objective="${ctx.esc(objective.id)}">
+    <div class="qm-objective"><span class="qm-objective-mark" role="img" aria-label="${done ? 'Completed' : 'Incomplete'}">${ctx.icon(done ? 'circle-check' : points.length ? 'target' : 'circle-help',15)}</span><strong>${ctx.esc(description + quantity)}</strong></div>
+    ${done || objective.optional ? `<span class="qm-objective-state">${[done && 'Completed',objective.optional && 'Optional'].filter(Boolean).join(' · ')}</span>` : ''}
+    ${locations ? `<div class="qm-locations">${locations}</div>` : ''}</li>`;
 }
 function objectiveGroup(ctx, model, group, index) {
   const {quest, byObjective} = group;
@@ -215,13 +240,15 @@ function objectiveGroup(ctx, model, group, index) {
   const selected = model.map.locations[view.point]?.questId === quest.id;
   const placed = entries.filter(row => row.points.length);
   const unplaced = entries.filter(row => !row.points.length);
-  const rows = placed.map(({objective, points}) => `<li><div class="qm-objective">${ctx.icon('map-pin',14)}<span>${ctx.esc(objective.description)}</span></div>
-    <div class="qm-locations">${points.map((idx, i) => `<button type="button" data-qm-jump="${idx}" aria-pressed="${idx === view.point}">${points.length > 1 ? `Location ${i+1} · ` : ''}${ctx.esc(floorLabel(model.map, model.map.locations[idx]))}</button>`).join('')}</div></li>`).join('');
-  return `<details class="qm-quest" ${selected || (!index && view.point < 0) ? 'open' : ''}>
-    <summary><span><strong>${ctx.esc(quest.name)}</strong><small>${ctx.esc(quest.trader || '')}</small></span>${ctx.icon('chevron-down',15)}</summary>
-    ${placed.length ? `<ul>${rows}</ul>` : ''}
-    ${unplaced.length ? `<div class="qm-unplaced"><small>No published position</small><ul>${unplaced.map(({objective}) => `<li>${ctx.esc(objective.description)}</li>`).join('')}</ul></div>` : ''}
-    <button type="button" class="qm-quest-link" data-qm-open="${ctx.esc(quest.id)}">Open in quest tracker</button>
+  const doneCount = entries.filter(row => objectiveDone(ctx.state, quest.id, row.objective)).length;
+  const tracked = ctx.state.trackedQuests.includes(quest.id);
+  const completed = ctx.state.completedQuests.includes(quest.id);
+  const status = completed ? 'Completed' : tracked ? 'Tracked' : '';
+  return `<details class="qm-quest${selected ? ' is-selected' : ''}" data-qm-quest="${ctx.esc(quest.id)}" ${selected || (!index && view.point < 0) ? 'open' : ''}>
+    <summary>${portrait(ctx, quest)}<span class="qm-quest-title"><strong>${ctx.esc(quest.name)}</strong><small>${ctx.esc(quest.trader || 'Trader')}${status ? ` <span class="qm-tracking ${completed ? 'qm-done' : ''}">· ${status}</span>` : ''}</small></span><span class="qm-tally" aria-label="${doneCount} of ${entries.length} objectives on this map completed" title="Objectives completed on this map">${doneCount}/${entries.length}</span>${ctx.icon('chevron-down',14)}</summary>
+    <div class="qm-quest-content">${placed.length ? `<ul>${placed.map(row => objectiveEntry(ctx,model,quest,row)).join('')}</ul>` : ''}
+    ${unplaced.length ? `<div class="qm-unplaced"><h4>${ctx.icon('circle-help',12)} No published position</h4><ul>${unplaced.map(row => objectiveEntry(ctx,model,quest,row)).join('')}</ul></div>` : ''}
+    <button type="button" class="qm-quest-link" data-qm-open="${ctx.esc(quest.id)}">${ctx.icon('clipboard-list',14)} Open in quest tracker</button></div>
   </details>`;
 }
 function viewer(ctx) {
@@ -243,7 +270,7 @@ export function renderMaps(ctx) {
   return `<div class="qm-page"><header class="page-heading"><h1>Quest map</h1></header><section class="panel qm-atlas" data-qm-atlas>${mapsFor(ctx) ? viewer(ctx) : '<div class="qm-loading" role="status">Loading quest maps…</div>'}</section></div>`;
 }
 
-function adjustCamera(surface, map, action = '', point = null) {
+function adjustCamera(surface, map, action = '', point = null, wheel = null) {
   const canvas = surface.querySelector('.qm-canvas');
   if (!canvas) return;
   const oldZoom = view.zoom;
@@ -251,9 +278,14 @@ function adjustCamera(surface, map, action = '', point = null) {
   if (action === 'in') view.zoom = Math.min(6, view.zoom * 1.4);
   if (action === 'out') view.zoom = Math.max(1, view.zoom / 1.4);
   if (point) view.zoom = Math.max(2, view.zoom);
-  view.dx *= view.zoom / oldZoom;
-  view.dy *= view.zoom / oldZoom;
-  const {width, height} = canvas.getBoundingClientRect();
+  if (wheel) view.zoom = Math.max(1, Math.min(6, oldZoom * Math.exp(-wheel.delta / 420)));
+  const {width, height, left, top} = canvas.getBoundingClientRect();
+  const scale = view.zoom / oldZoom;
+  // Translate by the zoom ratio around the cursor, measured from the canvas center.
+  const anchorX = wheel ? wheel.x - left - width / 2 : 0;
+  const anchorY = wheel ? wheel.y - top - height / 2 : 0;
+  view.dx = anchorX + (view.dx - anchorX) * scale;
+  view.dy = anchorY + (view.dy - anchorY) * scale;
   const ratio = map.width / map.height;
   const worldWidth = Math.min(width, height * ratio) * view.zoom;
   const worldHeight = worldWidth / ratio;
@@ -262,8 +294,9 @@ function adjustCamera(surface, map, action = '', point = null) {
     view.dy = (0.5 - point.y / 100) * worldHeight;
   }
   const limit = (delta, edge) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(0, edge / 2));
-  view.dx = limit(view.dx, worldWidth - width);
-  view.dy = limit(view.dy, worldHeight - height);
+  // The zoomed image always covers its original footprint, even on letterboxed maps.
+  view.dx = limit(view.dx, worldWidth - worldWidth / view.zoom);
+  view.dy = limit(view.dy, worldHeight - worldHeight / view.zoom);
   // Keep landmark text legible as the map gets smaller or more detailed.
   const layoutKey = `${worldWidth}:${worldHeight}`;
   if (canvas.dataset.labelLayout !== layoutKey) {
@@ -295,6 +328,9 @@ export function bindMaps(ctx, container) {
   boundViews.set(container, mounted);
   const isMounted = () => boundViews.get(container) === mounted && container.contains(surface);
   const activeMap = () => mapsFor(ctx)?.find(m => m.id === view.mapId);
+  surface.addEventListener('error', event => {
+    if (event.target.matches?.('.qm-portrait img')) event.target.hidden = true;
+  }, true);
   function draw(focusSelector, centerPoint = false) {
     surface.innerHTML = viewer(ctx);
     const map = activeMap();
@@ -361,6 +397,17 @@ export function bindMaps(ctx, container) {
       }
     }
   });
+  surface.addEventListener('wheel', event => {
+    const canvas = event.target.closest('.qm-canvas');
+    if (!canvas || event.target.closest('.qm-controls,.qm-mobile-selection') || !event.cancelable) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+    const delta = event.deltaY * unit;
+    // Let the page scroll naturally when zooming farther in this direction is impossible.
+    if (!delta || (delta > 0 && view.zoom <= 1) || (delta < 0 && view.zoom >= 6)) return;
+    event.preventDefault();
+    adjustCamera(surface, activeMap(), '', null, {delta, x:event.clientX, y:event.clientY});
+  }, {passive:false});
   surface.addEventListener('keydown', event => {
     if (!event.target.classList.contains('qm-canvas')) return;
     const action = {'+':'in', '=':'in', '-':'out', Home:'reset'}[event.key];

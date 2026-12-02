@@ -88,26 +88,129 @@ function browser(t, fetcher = fetchFixture) {
   };
 }
 
+function setQuestFilter(page, key, value) {
+  const select = page.get(`[data-q-filter="${key}"]`);
+  select.value = value;
+  select.dispatchEvent(new page.window.Event('change', { bubbles: true }));
+}
+
+function searchQuests(page, term) {
+  const field = page.get('.quests-page [data-search]');
+  field.value = term;
+  field.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+}
+
 test('complete a tracked quest, open it in Completed, and return it to Tracked', async t => {
-  const { get, profile } = await browser(t)('quests');
-  const quest = get('[data-track][aria-pressed="true"]').dataset.track;
-  get(`[data-expand="${quest}"]`).click();
+  const page = await browser(t)('quests');
+  const { get, profile } = page;
+  setQuestFilter(page, 'scope', 'tracked');
+  const quest = get('[data-quest-select]').dataset.questSelect;
+  get(`[data-quest-select="${quest}"]`).click();
   const objective = get(`input[data-quest="${quest}"]`);
   objective.click();
   assert.ok(profile().completedObjectives[quest].includes(objective.dataset.objective));
+  assert.ok(!profile().activeQuests.includes(quest), 'Tracking and checking an objective do not mark a quest as accepted');
 
   get(`[data-complete="${quest}"]`).click();
   assert.ok(profile().completedQuests.includes(quest));
   assert.ok(!profile().trackedQuests.includes(quest));
-  get('[data-scope="completed"]').click();
+  setQuestFilter(page, 'scope', 'completed');
   const reopen = get(`[data-complete="${quest}"]`);
   assert.equal(reopen.textContent, 'Reopen quest');
   reopen.click();
 
-  get('[data-scope="tracked"]').click();
+  setQuestFilter(page, 'scope', 'tracked');
+  get(`[data-quest-select="${quest}"]`).click();
   assert.ok(profile().trackedQuests.includes(quest));
+  assert.ok(profile().activeQuests.includes(quest));
   assert.ok(!profile().completedQuests.includes(quest));
   assert.equal(get(`[data-track="${quest}"]`).getAttribute('aria-pressed'), 'true');
+});
+
+test('the tracker can confirm a shared chapter gate, bookmark a quest, and record its actual state', async t => {
+  const page = await browser(t)('quests');
+  setQuestFilter(page, 'scope', 'all');
+  searchQuests(page, 'A Wedge Between Us');
+  const row = page.get('[data-quest-select]');
+  const id = row.dataset.questSelect;
+  row.click();
+  const status = () => page.get('.q-dossier-head .q-status').textContent.trim();
+  assert.equal(status(), 'Needs confirmation');
+  assert.match(page.get('[data-gate="boreas-c1-drives"]').parentElement.textContent, /hard drives/i);
+  page.get(`[data-track="${id}"]`).click();
+  assert.equal(status(), 'Needs confirmation');
+  assert.deepEqual(page.profile().activeQuests, []);
+  page.get('[data-gate="boreas-c1-drives"]').click();
+  assert.ok(page.profile().confirmedGates.includes('boreas-c1-drives'));
+  assert.equal(status(), 'Available');
+  page.get(`[data-active="${id}"]`).click();
+  assert.equal(status(), 'Active');
+  page.get(`[data-fail="${id}"]`).click();
+  assert.equal(status(), 'Failed');
+  assert.ok(page.profile().failedQuests.includes(id));
+  assert.ok(!page.profile().activeQuests.includes(id));
+  page.get(`[data-fail="${id}"]`).click();
+  page.get('[data-gate="boreas-c1-drives"]').click();
+  assert.equal(status(), 'Needs confirmation');
+});
+
+test('quest filters and sorting apply together across index pages', async t => {
+  const page = await browser(t)('quests');
+  const { regular } = await gameDataByMode();
+  setQuestFilter(page, 'scope', 'all');
+  searchQuests(page, '');
+  setQuestFilter(page, 'sort', 'xp');
+  const ids = () => [...page.window.document.querySelectorAll('[data-quest-select]')].map(row => row.dataset.questSelect);
+  const expected = [...regular.quests].sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name));
+  const size = ids().length;
+  assert.ok(size > 1 && size < expected.length);
+  assert.deepEqual(ids(), expected.slice(0, size).map(quest => quest.id));
+  page.get('[data-q-page="1"]').click();
+  assert.deepEqual(ids(), expected.slice(size, size * 2).map(quest => quest.id));
+  setQuestFilter(page, 'trader', 'Therapist');
+  setQuestFilter(page, 'map', 'Ground Zero');
+  setQuestFilter(page, 'faction', 'Any');
+  const matches = expected.filter(q => q.trader === 'Therapist' && q.maps.includes('Ground Zero') && q.faction === 'Any');
+  assert.ok(matches.length);
+  assert.deepEqual(ids(), matches.slice(0, size).map(q => q.id));
+  setQuestFilter(page, 'trader', '');
+  setQuestFilter(page, 'map', '');
+  setQuestFilter(page, 'faction', '');
+  setQuestFilter(page, 'sort', 'progression');
+});
+
+test('a prerequisite completion time can be backfilled, restored, and cleared', async t => {
+  const load = browser(t);
+  const { regular } = await gameDataByMode();
+  const quest = regular.quests.find(q => q.name === 'Missing Informant');
+  const prerequisite = quest.requirements[0].id;
+  const page = await load('quests', { completedQuests: [prerequisite] });
+  const locate = current => {
+    setQuestFilter(current, 'scope', 'all');
+    searchQuests(current, quest.name);
+    current.get(`[data-quest-select="${quest.id}"]`).click();
+    return current.get(`form[data-q-time="${prerequisite}"]`);
+  };
+  const form = locate(page);
+  const input = form.elements.namedItem('completedAt');
+  assert.equal(input.value, '');
+  const now = new Date();
+  now.setHours(now.getHours() - 12, 0, 0, 0);
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  input.value = local;
+  form.querySelector('[type="submit"]').click();
+  assert.equal(page.profile().questCompletedAt[prerequisite], now.getTime());
+  assert.ok(page.get(`form[data-q-time="${prerequisite}"]`).closest('li').querySelector('.q-condition-met'));
+
+  const reloaded = await load('quests', page.profile());
+  const again = locate(reloaded);
+  assert.equal(again.elements.namedItem('completedAt').value, local);
+  again.elements.namedItem('completedAt').value = '2099-12-01T10:00';
+  again.dispatchEvent(new reloaded.window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(reloaded.profile().questCompletedAt[prerequisite], now.getTime());
+  reloaded.get(`[data-clear-time="${prerequisite}"]`).click();
+  assert.equal(reloaded.profile().questCompletedAt[prerequisite], undefined);
+  assert.ok(reloaded.get(`form[data-q-time="${prerequisite}"]`).closest('li').querySelector('.q-condition-unknown'));
 });
 
 test('record a skill level and restore it from the serialized profile', async t => {
@@ -181,6 +284,28 @@ test('the Cultist Circle keeps duplicate offerings across reloads and removes on
   assert.equal(reloaded.window.document.querySelectorAll('[data-ec-add]').length, 0);
 });
 
+test('the Cultist Circle picker and target meter follow the selected combination', async t => {
+  const page = await browser(t)('cultist');
+  page.get('[data-ec-choose]').click();
+  assert.equal(page.window.document.activeElement, page.get('[data-ec-query]'));
+
+  const tier = page.get('[data-ec-filter="target"]');
+  tier.value = '350001';
+  tier.dispatchEvent(new page.window.Event('change', {bubbles: true}));
+  const first = page.get('[data-ec-use]');
+  const id = first.dataset.ecUse;
+  const count = Number(first.dataset.ecCount);
+  first.click();
+  assert.deepEqual(page.profile().cultistSlots, Array(count).fill(id));
+  const meter = page.get('.ec-target-progress');
+  assert.equal(meter.max, 350001);
+  assert.equal(meter.value, meter.max);
+  assert.match(page.get('.ec-target-status').textContent, /Target reached/);
+
+  page.get('[data-ec-remove="0"]').click();
+  assert.ok(page.get('.ec-target-progress').value < meter.max);
+});
+
 test('a stale open tab preserves the other tab’s quest and watchlist changes', async t => {
   const { get, profile, window } = await browser(t)('items', { watchlist: [] });
   const button = get('main [data-econ-watch]');
@@ -207,13 +332,16 @@ test('successive edits survive a storage quota failure for the current session',
 });
 
 test('a mapped starter quest opens its Ground Zero objective and returns to the expanded quest', async t => {
-  const { window, get } = await browser(t)('quests');
-  const trackerButton = [...window.document.querySelectorAll('[data-expand]')].find(
+  const page = await browser(t)('quests');
+  const { window, get } = page;
+  setQuestFilter(page, 'scope', 'all');
+  searchQuests(page, 'First in Line');
+  const trackerButton = [...window.document.querySelectorAll('[data-quest-select]')].find(
     button => button.querySelector('strong').textContent === 'First in Line'
   );
   assert.ok(trackerButton, 'First in Line should be visible in the tracker');
-  const quest = trackerButton.dataset.expand;
-  if (trackerButton.getAttribute('aria-expanded') !== 'true') trackerButton.click();
+  const quest = trackerButton.dataset.questSelect;
+  trackerButton.click();
   await window.happyDOM.waitUntilComplete();
 
   get(`[data-show-map="${quest}"]`).click();
@@ -228,7 +356,7 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   get(`.qm-picked [data-qm-open="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
   assert.equal(window.location.hash, '#quests');
-  assert.equal(get(`[data-expand="${quest}"]`).getAttribute('aria-expanded'), 'true');
+  assert.equal(get(`[data-quest-select="${quest}"]`).getAttribute('aria-current'), 'true');
   assert.ok(get(`#quest-detail-${quest} input[data-objective]`));
 });
 
@@ -257,15 +385,15 @@ test('quest lists and recorded objectives follow each character, including after
   const quest = firstInLine.id;
   const objective = firstInLine.objectives[0].id;
   function checkbox(current) {
-    current.get('[data-scope="all"]').click();
-    const row = current.get(`[data-expand="${quest}"]`);
-    if (row.getAttribute('aria-expanded') === 'false') row.click();
+    setQuestFilter(current, 'scope', 'all');
+    searchQuests(current, firstInLine.name);
+    current.get(`[data-quest-select="${quest}"]`).click();
     return current.get(`[data-quest="${quest}"][data-objective="${objective}"]`);
   }
   async function changeCharacter(mode) {
     selectMode(page, mode);
     await waitForState(
-      () => page.window.document.querySelector('[data-scope="all"] span')?.textContent === String(data[mode].quests.length),
+      () => page.window.document.querySelector('[data-quest-total]')?.textContent === String(data[mode].quests.length),
       `Expected the bundled ${mode} quest list`
     );
     assert.equal(page.window.location.hash, '#quests');
@@ -286,9 +414,9 @@ test('quest lists and recorded objectives follow each character, including after
 
   const reloaded = await load('quests', undefined, page.window.localStorage);
   assert.equal(reloaded.get('[data-mode-select]').value, 'pve');
-  assert.equal(reloaded.get('[data-scope="all"] span').textContent, String(data.pve.quests.length));
-  reloaded.get('[data-scope="completed"]').click();
-  assert.ok(reloaded.get(`[data-expand="${quest}"]`));
+  assert.equal(reloaded.get('[data-quest-total]').textContent, String(data.pve.quests.length));
+  setQuestFilter(reloaded, 'scope', 'completed');
+  assert.ok(reloaded.get(`[data-quest-select="${quest}"]`));
 });
 
 test('flea quotes switch in place and each mode keeps its own watchlist', async t => {
@@ -353,7 +481,7 @@ test('a late PvE snapshot cannot replace a newer Seasonal selection', async t =>
     }
     return fetchFixture(url);
   })('quests');
-  const count = () => page.window.document.querySelector('[data-scope="all"] span')?.textContent;
+  const count = () => page.window.document.querySelector('[data-quest-total]')?.textContent;
   selectMode(page, 'pve');
   await requested.promise;
   selectMode(page, 'seasonal');
@@ -393,9 +521,9 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
     page.window.location.hash = route;
     await page.window.happyDOM.waitUntilComplete();
   };
-  page.get('[data-scope="tracked"]').click();
-  const row = page.get(`[data-expand="${quest.id}"]`);
-  if (row.getAttribute('aria-expanded') === 'false') row.click();
+  setQuestFilter(page, 'scope', 'tracked');
+  searchQuests(page, quest.name);
+  page.get(`[data-quest-select="${quest.id}"]`).click();
   assertDisabled(`[data-track="${quest.id}"]`);
   assertDisabled('[data-objective]');
   assertDisabled(`[data-complete="${quest.id}"]`);
@@ -422,4 +550,85 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
 
   assert.equal(page.window.localStorage.getItem(key), archived);
   assert.equal(page.writes.mock.callCount(), writes);
+});
+
+test('the journal counts the current catalogue and counts required tasks on previously completed quests', async t => {
+  const { regular } = await gameDataByMode();
+  const finished = regular.quests.find(quest => quest.objectives.some(obj => obj.optional) && quest.objectives.some(obj => !obj.optional));
+  const partial = regular.quests.find(quest => quest.id !== finished.id && quest.objectives.length);
+  const known = partial.objectives[0].id;
+  const page = await browser(t)('dashboard', {
+    completedQuests: [finished.id, 'retired-id'],
+    completedObjectives: { [partial.id]: [known, known, 'retired-objective'] },
+  });
+  const stat = label => Array.from(page.window.document.querySelectorAll('.record-stats dt'))
+    .find(el => el.textContent === label).nextElementSibling.textContent.trim();
+  assert.equal(stat('Quests completed'), `1 / ${regular.quests.length.toLocaleString('en-US')}`);
+  const subtasks = regular.quests.reduce((count, quest) => count + quest.objectives.length, 0);
+  assert.equal(stat('Subtasks done'), `${finished.objectives.filter(obj => !obj.optional).length + 1} / ${subtasks.toLocaleString('en-US')}`);
+  assert.ok(Number(stat('Available quests')) > 0);
+});
+
+test('level and faction can be set from the journal and are restored per character', async t => {
+  const load = browser(t);
+  const page = await load('dashboard', {level: 1000, faction: 'Scav'});
+  const levelStat = p => p.get('.record-stats dd').textContent.trim();
+  assert.equal(levelStat(page), '1');
+  assert.match(page.get('.record-title').textContent, /All factions/);
+  page.get('.record-edit').click();
+  page.get('#profile-form [name="level"]').value = '37';
+  page.get('#profile-form [name="faction"]').value = 'BEAR';
+  // Save an edit made elsewhere while this dialog was open.
+  page.window.localStorage.setItem(profileKey, JSON.stringify({name:'Other tab', confirmedGates:['boreas']}));
+  page.get('#profile-form [type="submit"]').click();
+  assert.equal(levelStat(page), '37');
+  assert.match(page.get('.record-title').textContent, /PvP · BEAR/);
+  assert.equal(page.profile().name, 'Other tab');
+  assert.deepEqual(page.profile().confirmedGates, ['boreas']);
+  selectMode(page, 'pve');
+  await waitForState(() => page.window.document.querySelector('.record-title')?.textContent.includes('PvE'), 'Expected the PvE record');
+  assert.equal(levelStat(page), '1');
+  assert.match(page.get('.record-title').textContent, /All factions/);
+  selectMode(page, 'regular');
+  await waitForState(() => page.window.document.querySelector('.record-stats dd')?.textContent.includes('37'), 'Expected the saved PvP character');
+  const reload = await load('dashboard', page.profile());
+  assert.equal(levelStat(reload), '37');
+  assert.match(reload.get('.record-title').textContent, /PvP · BEAR/);
+});
+
+test('setting a trader record from a quest updates other quests and survives a reload', async t => {
+  const load = browser(t);
+  const page = await load('quests', {level: 50});
+  const select = (p, name) => {
+    setQuestFilter(p, 'scope', 'all');
+    searchQuests(p, name);
+    p.get('[data-quest-select]').click();
+  };
+  select(page, 'Regulated Materials');
+  const link = page.get('[data-trader-profile][data-trader-metric="level"]');
+  const prapor = link.dataset.traderProfile;
+  link.click();
+  const level = page.get(`[data-trader-level="${prapor}"]`);
+  assert.ok(level.closest('details').open);
+  level.value = '3';
+  const reputation = page.get('[data-trader-standing]');
+  const trader = reputation.dataset.traderStanding;
+  reputation.value = '-1';
+  page.get('#profile-form [type="submit"]').click();
+  assert.equal(page.profile().traderLevels[prapor], 3);
+  assert.equal(page.profile().traderStanding[trader], -1);
+  const result = (p, metric) => p.get(`[data-trader-metric="${metric}"]`).closest('li').querySelector('.q-condition-state').textContent.trim();
+  assert.equal(result(page, 'level'), 'Unmet');
+  select(page, 'Ice Cream Cones');
+  assert.equal(result(page, 'level'), 'Met');
+  const reloaded = await load('quests', page.profile());
+  select(reloaded, 'Compensation for Damage - Trust');
+  assert.equal(result(reloaded, 'reputation'), 'Unmet');
+  select(reloaded, 'Compensation for Damage - Wager');
+  assert.equal(result(reloaded, 'reputation'), 'Met');
+  reloaded.get('[data-trader-metric="reputation"]').click();
+  reloaded.get(`[data-trader-standing="${trader}"]`).value = '';
+  reloaded.get('#profile-form [type="submit"]').click();
+  assert.equal(result(reloaded, 'reputation'), 'Unconfirmed');
+  assert.equal(reloaded.profile().traderLevels[prapor], 3);
 });

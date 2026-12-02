@@ -39,6 +39,13 @@ test('selects maps, filters tracked quests, opens objectives and supports focus 
   const el = selector => body.querySelector(selector);
   render();
   assert.equal(el('[data-qm-select="map"] option[selected]').value, groundZero.id);
+  assert.equal(el('[data-qm-scope="all"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(synced.scope, 'all');
+  const allQuests = body.querySelectorAll('.qm-quest').length;
+  el('[data-qm-scope="tracked"]').click();
+  assert.equal(synced.scope, 'tracked');
+  assert.ok(body.querySelectorAll('.qm-quest').length < allQuests);
+  navigate('map=ground-zero&scope=tracked');
   assert.equal(el('[data-qm-scope="tracked"]').getAttribute('aria-pressed'), 'true');
   const pin = el('[data-qm-pin]');
   pin.click();
@@ -139,6 +146,7 @@ test('loads the selected mode independently and ignores a late atlas after switc
   await regular;
   const region = body.querySelector('[data-qm-select="map"]');
   region.value = 'customs'; region.dispatchEvent(new window.Event('change', {bubbles:true}));
+  body.querySelector('[data-qm-scope="tracked"]').click();
   const pve = mount('pve');
   const seasonal = mount('seasonal');
   respond('/data/quest-maps-seasonal.json', 'seasonal', ['ground-zero','customs']);
@@ -146,6 +154,7 @@ test('loads the selected mode independently and ignores a late atlas after switc
   respond('/data/quest-maps-pve.json', 'pve', ['ground-zero']);
   await pve;
   assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent, 'seasonal customs');
+  assert.equal(body.querySelector('[data-qm-scope="tracked"]').getAttribute('aria-pressed'), 'true');
   assert.equal(maps.hasQuestMap('seasonal','seasonal','test-season'), true);
   assert.equal(maps.hasQuestMap('seasonal','pve'), false);
   assert.equal(maps.hasQuestMap('pve','pve'), true);
@@ -208,4 +217,61 @@ test('a late response from last season cannot replace the active season on the m
   pending[0](response('old')); await first;
   assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent,'new');
   assert.equal((await maps.loadMaps('seasonal', 'new')).maps[0].name, 'new');
+});
+
+test('wheel zoom keeps the map point under the cursor and lets the page scroll outside its range', async t => {
+  const maps = await import('../src/maps.js?test-cursor-zoom');
+  t.mock.method(globalThis, 'fetch', async () => ({ok:true, json:async () => rawAtlas}));
+  await maps.loadMaps();
+  const window = new Window(), body = window.document.body;
+  const ctx = {data:snapshot, state, esc, icon};
+  body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);
+  const canvas = body.querySelector('.qm-canvas');
+  t.mock.method(canvas, 'getBoundingClientRect', () => ({left:10, top:20, width:400, height:400}));
+  const wheel = (deltaY, target = canvas, extra = {}) => {
+    const e = new window.WheelEvent('wheel', {deltaY, bubbles:true, cancelable:true, ...extra});
+    // happy-dom's WheelEvent omits the inherited MouseEvent fields used for cursor anchoring.
+    Object.defineProperties(e, {clientX:{value:100}, clientY:{value:165}, ctrlKey:{value:extra.ctrlKey || false}});
+    target.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const camera = name => parseFloat(canvas.style.getPropertyValue('--qm-' + name));
+  assert.equal(wheel(100), false);
+  assert.equal(wheel(-100, body.querySelector('.qm-inspector')), false);
+  assert.equal(wheel(-100, canvas, {ctrlKey:true}), false);
+  assert.equal(wheel(-100, canvas, {deltaX:150}), false);
+  assert.equal(wheel(-120), true);
+  assert.ok(camera('scale') > 1);
+  const x = 100 - 10 - 200, y = 165 - 20 - 200;
+  assert.ok(Math.abs((x - camera('x')) / camera('scale') - x) < .001);
+  assert.ok(Math.abs((y - camera('y')) / camera('scale') - y) < .001);
+  assert.equal(wheel(-9000), true);
+  assert.equal(camera('scale'), 6);
+  assert.equal(wheel(-120), false);
+  assert.equal(wheel(9000), true);
+  assert.equal(camera('scale'), 1);
+});
+
+test('the inspector identifies the trader and shows canonical objective state for mapped and unplaced entries', async t => {
+  const maps = await import('../src/maps.js?test-inspector');
+  t.mock.method(globalThis, 'fetch', async () => ({ok:true, json:async () => rawAtlas}));
+  await maps.loadMaps();
+  const window = new Window(), body = window.document.body;
+  const base = snapshot.quests.find(q => q.name === 'Saving the Mole');
+  const optionalId = groundZero.locations.find(p => p.questId === base.id).objectiveId;
+  const quest = {...base, objectives:base.objectives.map(o => ({...o, optional:o.id === optionalId}))};
+  const ctx = {data:{...snapshot,quests:[quest]}, state:{...state, completedQuests:[quest.id]}, esc, icon};
+  body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);
+  const card = body.querySelector(`[data-qm-quest="${quest.id}"]`);
+  assert.equal(card.querySelector('summary img').getAttribute('src'), quest.traderImage);
+  assert.match(card.querySelector('summary').textContent, /Mechanic/);
+  assert.equal(card.querySelector(`[data-qm-objective="${optionalId}"]`).classList.contains('is-done'), false);
+  assert.ok(card.querySelector('.qm-objective-row.is-done'));
+  assert.ok(card.querySelector('.qm-unplaced [data-qm-objective]'));
+  const jump = card.querySelector('[data-qm-jump]');
+  const index = jump.dataset.qmJump;
+  jump.click();
+  assert.equal(body.querySelector(`[data-qm-jump="${index}"]`).getAttribute('aria-pressed'), 'true');
+  assert.equal(body.querySelector('.qm-picked h3').textContent, quest.name);
+  assert.ok(body.querySelector('.qm-objective-row.is-selected'));
 });

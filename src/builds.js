@@ -14,6 +14,30 @@ const rankings = {
   price: 'Lowest price',
 };
 
+// These are player submissions. Dates and stats come from each linked build record.
+const communityGuides = [
+  { title: 'm4a1 meta', author: 'peoplehate88', platform: 'M4A1', date: '21 Nov 2026', recoil: 62, ergo: 57,
+    slug: 'colt-m4a1-5-56x45-assault-rifle-m4a1-meta' },
+  { title: 'Full Ergo', author: 'zyrox39', platform: 'M4A1', date: '1 Dec 2026', recoil: 70, ergo: 97,
+    slug: 'colt-m4a1-5-56x45-assault-rifle-full-ergo' },
+  { title: 'Meta Mutant', author: 'tarkovkit', platform: 'Mk47', date: '23 Jun 2026', recoil: 65, ergo: 55,
+    slug: 'cmmg-mk47-mutant-7-62x39-assault-rifle-meta-mutant' },
+];
+
+function renderCommunityGuides() {
+  return `<section class="build-guides" aria-labelledby="community-builds-title">
+    <h2 class="build-section-title" id="community-builds-title">Community meta builds</h2>
+    <p>Player-submitted builds on TarkovKit. In-game stats checked 2 Dec 2026.</p>
+    <div class="build-guide-grid">${communityGuides.map(guide => `<div class="build-guide panel">
+      <div class="build-family">${guide.platform}</div><h3>${guide.title}</h3>
+      <p class="build-guide-author">${guide.author} · ${guide.date}</p>
+      <dl class="build-stats"><div><dt>Vertical recoil</dt><dd>${guide.recoil}</dd></div>
+        <div><dt>Ergonomics</dt><dd>${guide.ergo}</dd></div></dl>
+      <a href="https://tarkovkit.com/en/builds/${guide.slug}" aria-label="View ${guide.title} on TarkovKit">View on TarkovKit</a>
+    </div>`).join('')}</div>
+  </section>`;
+}
+
 let ranking = 'recoil';
 let selectedPlatform = '';
 const expandedPlatforms = new Set();
@@ -88,10 +112,10 @@ function renderFamily(ctx, { base, variants }) {
         <div><dt>Ergonomics</dt><dd>${number.format(item.preset.ergonomics)}</dd></div>
         <div><dt>Buy price</dt><dd class="build-price">${esc(displayedPrice(ctx, cost))}</dd></div></dl>
       ${ranking === 'price' && !listed ? '<p class="build-note">No purchase price reported for this platform.</p>' : ''}
-      <button type="button" class="btn build-inspect" data-build-item="${esc(item.id)}">Inspect preset</button>
+      <button type="button" class="btn build-inspect" data-build-item="${esc(item.id)}" aria-label="Inspect preset ${esc(item.name)}">Inspect preset</button>
     </div>
     <details class="build-variants" data-platform="${esc(base.id)}"${expandedPlatforms.has(base.id) ? ' open' : ''}>
-      <summary>Compare ${sorted.length} presets</summary>
+      <summary aria-label="Compare ${sorted.length} presets for ${esc(base.name)}">Compare ${sorted.length} presets</summary>
       <div class="build-table-scroll"><table><thead><tr><th scope="col">Preset</th><th scope="col">Recoil</th><th scope="col">Ergo</th><th scope="col">Buy price</th></tr></thead><tbody>${tabs}</tbody></table></div>
     </details>
   </article>`;
@@ -105,7 +129,9 @@ export function renderBuilds(ctx) {
   const selection = byPlatform.get(selectedPlatform);
   const displayed = selection ? [selection] : featured.length ? featured : families.slice(0, 6);
   return `<section class="builds-page">
-    <header class="page-heading"><div class="eyebrow">LOADOUT TOOLS</div><h1>Weapon builds</h1><p>Compare in-game presets by recoil, ergonomics and purchase price.</p></header>
+    <header class="page-heading"><div class="eyebrow">LOADOUT TOOLS</div><h1>Weapon builds</h1><p>Compare community builds and in-game presets for your next raid.</p></header>
+    ${renderCommunityGuides()}
+    <h2 class="build-section-title">Ranked game presets</h2>
     ${families.length ? `<div class="build-controls">
       <fieldset class="build-ranking"><legend>Rank each platform by</legend><div class="build-options">${Object.entries(rankings).map(([key, label]) => `<button type="button" data-build-rank="${key}" aria-pressed="${ranking === key}">${label}</button>`).join('')}</div></fieldset>
       <label class="build-select-label">Weapon platform<select class="build-select"><option value="">Featured platforms</option>${families.map(({ base }) => `<option value="${esc(base.id)}"${selection?.base.id === base.id ? ' selected' : ''}>${esc(base.name)}</option>`).join('')}</select></label>

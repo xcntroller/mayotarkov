@@ -22,7 +22,7 @@ Open `http://localhost:3000`. Set `PORT` to choose another port. The build outpu
 - Search the item database, compare trader and flea prices, and save a personal watchlist. Price changes cover 48 hours.
 - Compare hideout crafts by total profit or profit per hour. Estimates use quoted ingredient costs, sale proceeds after the base flea fee, and the recipe's base duration. Fuel, bonuses and trader unlocks affect realized returns.
 - Plan up to five Cultist Circle offerings, compare target costs, and check one-time fixed recipes. Random rewards have no guaranteed sale value.
-- Compare in-game weapon presets by recoil, ergonomics and price, then inspect their components.
+- Browse sourced community meta builds and compare in-game presets by recoil, ergonomics and price. Inspect the preset components and buy offers.
 
 ## Data
 

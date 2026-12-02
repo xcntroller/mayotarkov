@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Window } from 'happy-dom';
 
+const markup = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const profileKey = 'tarkov-buddy.profile.v1';
 const snapshot = await readFile(new URL('../public/data/snapshot.json.gz', import.meta.url));
 let loadNumber = 0;
@@ -31,13 +32,14 @@ function browser(t) {
       settings: { disableJavaScriptFileLoading: true, enableImageFileLoading: false },
     });
     windows.push(window);
-    for (const key of ['window', 'document', 'location', 'localStorage', 'CSS', 'HTMLImageElement']) {
+    for (const key of ['window', 'document', 'location', 'localStorage', 'CSS', 'HTMLImageElement', 'matchMedia']) {
       if (!original.has(key)) original.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-      Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });
+      Object.defineProperty(globalThis, key, { configurable: true, value: key === 'matchMedia' ? window.matchMedia.bind(window) : window[key] });
     }
-    window.document.body.innerHTML = '<div id="shell"></div><dialog id="dialog"></dialog>';
-    if (savedProfile) window.localStorage.setItem(profileKey, JSON.stringify(savedProfile));
+    window.document.write(markup);
+    window.document.close();
     const writes = t.mock.method(window.Storage.prototype, 'setItem');
+    if (savedProfile) window.localStorage.setItem(profileKey, JSON.stringify(savedProfile));
     await import(`../src/app.js?ui-test=${++loadNumber}`);
     const get = selector => {
       const element = window.document.querySelector(selector);
@@ -131,4 +133,15 @@ test('the Cultist Circle keeps duplicate offerings across reloads and removes on
   for (let slot = 2; slot < 5; slot++) reloaded.get(`[data-ec-add="${a}"]`).click();
   assert.deepEqual(reloaded.profile().cultistSlots, [a, b, a, a, a]);
   assert.equal(reloaded.window.document.querySelectorAll('[data-ec-add]').length, 0);
+});
+
+test('a stale open tab preserves the other tab’s quest and watchlist changes', async t => {
+  const { get, profile, window } = await browser(t)('items', { watchlist: [] });
+  const button = get('main [data-econ-watch]');
+  const id = button.dataset.econWatch;
+  const remote = {watchlist:['other-watch'], completedQuests:['other-quest']};
+  window.localStorage.setItem(profileKey, JSON.stringify(remote));
+  button.click();
+  assert.deepEqual(profile().completedQuests, ['other-quest']);
+  assert.deepEqual(profile().watchlist, ['other-watch', id]);
 });

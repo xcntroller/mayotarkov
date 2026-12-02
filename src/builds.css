@@ -72,3 +72,12 @@
   .build-select-label, .build-select { width: 100%; max-width: none; }
   .build-options button { padding: .5rem .65rem; }
 }
+.build-guides { margin: 0 0 2rem; }
+.build-section-title, .build-guide h3 { font: 600 1.65rem/1.1 var(--heading); margin: 0; }
+.build-guides > p, .build-guide-author { font-size: .9rem; color: var(--muted); line-height: 1.5; margin: .4rem 0 1rem; }
+.build-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.build-guide { padding: 1rem 1.15rem; }
+.build-guide h3 { margin-top: .35rem; }
+.build-guide .build-stats { justify-content: flex-start; gap: 1.5rem; }
+.build-guide a { display: inline-block; font-weight: 500; font-size: .9rem; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
+.build-section-title + .build-controls { margin-top: .85rem; }

@@ -23,7 +23,7 @@ function go(route) {
   if (currentRoute === route) renderPage();
   else location.hash = route;
 }
-function readProfile() {
+function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
     name:'Operator',
@@ -33,7 +33,7 @@ function readProfile() {
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-    if (!saved || typeof saved !== 'object') return initial;
+    if (!saved || typeof saved !== 'object') return fallback || initial;
     for (const key of ['trackedQuests','completedQuests','watchlist']) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
     }
@@ -46,11 +46,29 @@ function readProfile() {
       }
     }
     if (typeof saved.name === 'string' && saved.name.trim()) initial.name = saved.name.trim().slice(0,30);
-  } catch { /* A missing or unreadable local profile starts with the starter selections. */ }
+  } catch { return fallback || initial; }
   return initial;
 }
+function applyProfileChange(latest, previous, patch) {
+  const merged = {...latest,...patch};
+  const applySelection = (now, before, after) => [
+    ...new Set([...now.filter(value => !before.includes(value) || after.includes(value)), ...after.filter(value => !before.includes(value))])
+  ];
+  for (const key of ['trackedQuests','completedQuests','watchlist']) {
+    if (patch[key]) merged[key] = applySelection(latest[key],previous[key],patch[key]);
+  }
+  for (const key of ['skillLevels','completedObjectives']) {
+    if (!patch[key]) continue;
+    merged[key] = {...latest[key]};
+    for (const [id,value] of Object.entries(patch[key])) {
+      if (value === previous[key][id]) continue;
+      merged[key][id] = key === 'skillLevels' ? value : applySelection(latest[key][id] || [],previous[key][id] || [],value);
+    }
+  }
+  return merged;
+}
 function update(patch) {
-  state = {...state,...patch};
+  state = applyProfileChange(readProfile(state),state,patch);
   try { localStorage.setItem(storageKey,JSON.stringify(state)); storageFailed = false; }
   catch { storageFailed = true; }
   renderPage();
@@ -162,7 +180,7 @@ function preserveInteraction(container, render) {
     return attrs.length ? el.tagName + attrs.map(a => '[' + a.name + '="' + CSS.escape(a.value) + '"]').join('') : null;
   };
   const selector = selectorFor(active);
-  const draft = active instanceof HTMLInputElement ? active.value : null;
+  const draft = active?.tagName === 'INPUT' ? active.value : null;
   const caret = draft !== null ? [active.selectionStart,active.selectionEnd] : null;
   const openDetails = [...container.querySelectorAll('details[open]')].map(el => el.querySelector('summary')?.textContent);
   render();
@@ -171,7 +189,7 @@ function preserveInteraction(container, render) {
   }
   const replacement = selector && container.querySelector(selector);
   if (!replacement) return;
-  if (draft !== null && replacement instanceof HTMLInputElement) {
+  if (draft !== null && replacement.tagName === 'INPUT') {
     replacement.value = draft;
     if (caret[0] !== null) replacement.setSelectionRange(...caret);
   }
@@ -227,6 +245,12 @@ document.addEventListener('keydown', e => {
 document.addEventListener('error', e => {
   if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';
 },true);
+window.addEventListener('storage', e => {
+  if (e.key !== storageKey || !content) return;
+  state = readProfile();
+  preserveInteraction(content,renderPage);
+  if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
+});
 window.addEventListener('hashchange',() => {
   currentRoute = routeFromUrl();
   setNav(false); if (dialog.open) dialog.close();

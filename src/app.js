@@ -1,0 +1,281 @@
+import { loadData, refreshData } from './data.js';
+import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
+import { renderEconomy, bindEconomy, renderItem } from './economy.js';
+import { renderBuilds, bindBuilds } from './builds.js';
+import { renderOverview } from './overview.js';
+import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
+
+const shell = document.querySelector('#shell');
+const dialog = document.querySelector('#dialog');
+const storageKey = 'tarkov-buddy.profile.v1';
+const sections = {Workspace:['dashboard','quests','skills'], Intelligence:['market','items','builds'], Hideout:['crafts','cultist']};
+let data, state, content, overlay = '', selectedItem = '', syncing = false, storageFailed = false;
+let currentRoute = routeFromUrl();
+const context = () => ({route: currentRoute, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem});
+
+function routeFromUrl() {
+  const name = location.hash.slice(1);
+  return Object.hasOwn(routes, name) ? name : 'dashboard';
+}
+function go(route) {
+  if (!Object.hasOwn(routes,route)) return;
+  if (dialog.open) dialog.close();
+  if (currentRoute === route) renderPage();
+  else location.hash = route;
+}
+function readProfile(fallback) {
+  const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
+  const initial = {
+    name:'Operator',
+    trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
+    completedQuests:[], completedObjectives:{}, skillLevels:{}, cultistSlots:[],
+    watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (!saved || typeof saved !== 'object') return fallback || initial;
+    for (const key of ['trackedQuests','completedQuests','watchlist']) {
+      if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
+    }
+    if (Array.isArray(saved.cultistSlots)) initial.cultistSlots = saved.cultistSlots.filter(id => typeof id === 'string').slice(0,5);
+    for (const key of ['completedObjectives','skillLevels']) {
+      if (!saved[key] || typeof saved[key] !== 'object' || Array.isArray(saved[key])) continue;
+      for (const [id,val] of Object.entries(saved[key])) {
+        if (key === 'skillLevels' && Number.isInteger(val) && val >= 0 && val <= 51) initial.skillLevels[id] = val;
+        if (key === 'completedObjectives' && Array.isArray(val)) initial.completedObjectives[id] = val.filter(x => typeof x === 'string');
+      }
+    }
+    if (typeof saved.name === 'string' && saved.name.trim()) initial.name = saved.name.trim().slice(0,30);
+  } catch { return fallback || initial; }
+  return initial;
+}
+function applyProfileChange(latest, previous, patch) {
+  const merged = {...latest,...patch};
+  const applySelection = (now, before, after) => [
+    ...new Set([...now.filter(value => !before.includes(value) || after.includes(value)), ...after.filter(value => !before.includes(value))])
+  ];
+  for (const key of ['trackedQuests','completedQuests','watchlist']) {
+    if (patch[key]) merged[key] = applySelection(latest[key],previous[key],patch[key]);
+  }
+  for (const key of ['skillLevels','completedObjectives']) {
+    if (!patch[key]) continue;
+    merged[key] = {...latest[key]};
+    for (const id of Object.keys(previous[key])) {
+      if (!Object.hasOwn(patch[key],id)) delete merged[key][id];
+    }
+    for (const [id,value] of Object.entries(patch[key])) {
+      if (value === previous[key][id]) continue;
+      merged[key][id] = key === 'skillLevels' ? value : applySelection(latest[key][id] || [],previous[key][id] || [],value);
+    }
+  }
+  return merged;
+}
+function update(patch) {
+  state = applyProfileChange(storageFailed ? state : readProfile(state),state,patch);
+  try { localStorage.setItem(storageKey,JSON.stringify(state)); storageFailed = false; }
+  catch { storageFailed = true; }
+  renderPage();
+  if (dialog.open && overlay === 'item') fillItem();
+}
+function renderShell() {
+  shell.innerHTML = `<button class="nav-scrim" data-nav-toggle aria-label="Close navigation" tabindex="-1"></button>
+  <aside class="sidebar" id="sidebar"><a class="brand" href="#dashboard" aria-label="Tarkov Buddy dashboard"><img src="/assets/brand.svg" alt="" width="39" height="43"><div><strong>TARKOV <em>BUDDY</em></strong><small>RAID COMPANION</small></div></a>
+  <nav aria-label="Main navigation">${Object.entries(sections).map(([name,ids]) => `<div class="nav-group"><h2>${name}</h2>${ids.map(id => `<a data-nav="${id}" href="#${id}">${icon(id,18)}<span>${routes[id]}</span></a>`).join('')}</div>`).join('')}</nav>
+  <div class="sidebar-bottom"><section class="clock-card" aria-label="Current Tarkov raid times"><h2>${icon('clock-3',13)} RAID CLOCK</h2><div id="raid-clock"></div></section>
+  <button class="source-trigger" data-overlay="source"><span class="source-indicator"></span><span>Data by <b>tarkov.dev</b></span>${icon('chevron-right',14)}</button></div></aside>
+  <div class="workspace"><header class="topbar"><button class="nav-toggle icon-btn" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">${icon('menu',22)}</button>
+  <div class="breadcrumbs"><span>Companion</span>${icon('chevron-right',14)}<strong id="crumb"></strong></div>
+  <div class="top-actions"><button class="global-search" data-overlay="search" aria-label="Search Tarkov Buddy">${icon('search',16)}<span>Search anything...</span><kbd>Ctrl K</kbd></button>
+  <span class="top-divider"></span><button class="profile-btn" data-overlay="profile" aria-label="Open local profile"><span class="avatar">${icon('user-round',18)}</span><span class="profile-name"></span>${icon('chevron-down',13)}</button></div></header>
+  <main id="content" class="page" tabindex="-1"></main><footer class="site-footer"><span>Tarkov Buddy</span><button data-overlay="source">Sources &amp; data</button></footer></div>`;
+  shell.setAttribute('aria-busy','false');
+  content = document.querySelector('#content');
+  drawClock();
+  setNav(false);
+}
+function drawClock() {
+  const node = document.querySelector('#raid-clock');
+  if (node) node.innerHTML = clockTimes().map(c => `<span>${icon(c.icon,15)}${c.time}</span>`).join('');
+}
+function renderPage() {
+  if (!content) return;
+  const ctx = context();
+  document.title = routes[currentRoute] + ' · Tarkov Buddy';
+  document.querySelector('#crumb').textContent = routes[currentRoute];
+  document.querySelector('.profile-name').textContent = state.name;
+  for (const a of shell.querySelectorAll('[data-nav]')) {
+    if (a.dataset.nav === currentRoute) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
+  const prog = ['skills','quests'].includes(currentRoute);
+  const economy = ['market','crafts','items','cultist'].includes(currentRoute);
+  content.innerHTML = (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '') +
+    (currentRoute === 'dashboard' ? renderOverview(ctx) : prog ? renderProgress(ctx) : economy ? renderEconomy(ctx) : renderBuilds(ctx));
+  if (prog) bindProgress(ctx, content);
+  if (economy) bindEconomy(ctx, content);
+  if (currentRoute === 'builds') bindBuilds(ctx, content);
+}
+function setNav(open) {
+  const sidebar = document.querySelector('#sidebar');
+  const toggle = document.querySelector('.nav-toggle');
+  const wasOpen = shell.classList.contains('nav-open');
+  shell.classList.toggle('nav-open',open);
+  toggle?.setAttribute('aria-expanded',String(open));
+  if (sidebar) sidebar.inert = !open && matchMedia('(max-width:740px)').matches;
+  if (open) sidebar?.querySelector('[aria-current]')?.focus();
+  else if (wasOpen && toggle?.offsetWidth) toggle.focus();
+}
+function visitQuest(id) { focusQuest(id); go('quests'); }
+function openItem(id) { selectedItem = id; showOverlay('item'); }
+
+const closeButton = () => `<button class="dialog-close icon-btn" data-dismiss aria-label="Close dialog">${icon('x',20)}</button>`;
+function fillItem() {
+  dialog.innerHTML = closeButton() + renderItem(context(),selectedItem);
+  bindEconomy(context(),dialog);
+}
+function resultList(query) {
+  const q = query.trim().toLowerCase();
+  const result = Object.entries(routes).map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
+  if (q) {
+    for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.items,'Item','items']]) {
+      for (const row of source) {
+        if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) result.push({id:row.id,name:row.name,shortName:row.shortName,kind,glyph});
+      }
+    }
+  }
+  const rank = r => r.name.toLowerCase() === q || r.shortName?.toLowerCase() === q ? 0 : r.name.toLowerCase().startsWith(q) ? 1 : 2;
+  const list = result.filter(r => r.kind !== 'Tool' || r.name.toLowerCase().includes(q)).sort((a,b) => rank(a)-rank(b)).slice(0,18);
+  return list.map(r => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span><small>${r.kind}</small></button>`).join('') || '<p class="no-results">No matching items, quests, skills, or tools.</p>';
+}
+function showOverlay(kind) {
+  overlay = kind;
+  dialog.className = 'modal modal-'+kind;
+  const titles = {search:'Search Tarkov Buddy',profile:'Local profile',item:'Item details',source:'Sources & data'};
+  dialog.setAttribute('aria-label',titles[kind]);
+  if (kind === 'item') fillItem();
+  if (kind === 'search') {
+    dialog.innerHTML = `${closeButton()}<div class="search-input-wrap">${icon('search',21)}<input type="search" aria-label="Search tools, items, quests and skills" placeholder="Search tools, items, quests, skills…" autofocus></div><div class="search-results">${resultList('')}</div>`;
+    dialog.querySelector('input').addEventListener('input',event => { dialog.querySelector('.search-results').innerHTML = resultList(event.target.value); });
+  }
+  if (kind === 'profile') {
+    dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><div class="eyebrow">PMC WORKSPACE</div><h2>Local profile</h2><p>Your quest progress, skills, and watchlist are saved in this browser.</p><form id="profile-form"><label>Operator name<input name="name" value="${esc(state.name)}" required maxlength="30" autocomplete="off"></label><button class="btn primary" type="submit">Save profile</button></form></div>`;
+    dialog.querySelector('form').addEventListener('submit',e => {e.preventDefault(); update({name:e.target.elements.name.value.trim() || 'Operator'}); dialog.close();});
+  }
+  if (kind === 'source') fillSource();
+  if (!dialog.open) dialog.showModal();
+  if (kind === 'search') dialog.querySelector('input').focus();
+}
+function fillSource() {
+  const source = data.source;
+  const when = new Date(source.fetchedAt || source.updatedAt);
+  const time = Number.isFinite(when.getTime()) ? when.toLocaleString() : 'Unavailable';
+  const labels = {snapshot:'Bundled snapshot',cached:'Browser cache',offline:'Offline snapshot or cache',live:'Live feed'};
+  dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><div class="eyebrow">INTELLIGENCE</div><h2>Sources &amp; data</h2><p>Items, prices, quests and crafts come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev PvP feed</a>. Prices are community observations and may change between scans.</p><dl class="source-details"><div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div></dl><button class="btn" id="sync-data" ${syncing ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncing ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
+  dialog.querySelector('#sync-data').addEventListener('click',() => sync(true));
+}
+// A price refresh keeps expanded recipes, the active control and its in-progress input.
+function preserveInteraction(container, render) {
+  const active = container.contains(document.activeElement) ? document.activeElement : null;
+  const selectorFor = el => {
+    if (!el) return null;
+    if (el.id) return '#' + CSS.escape(el.id);
+    const attrs = [...el.attributes].filter(a => a.name.startsWith('data-') || a.name === 'aria-label');
+    return attrs.length ? el.tagName + attrs.map(a => '[' + a.name + '="' + CSS.escape(a.value) + '"]').join('') : null;
+  };
+  const selector = selectorFor(active);
+  const draft = active?.tagName === 'INPUT' ? active.value : null;
+  const caret = draft !== null ? [active.selectionStart,active.selectionEnd] : null;
+  const openDetails = [...container.querySelectorAll('details[open]')].map(el => el.querySelector('summary')?.textContent);
+  render();
+  for (const el of container.querySelectorAll('details')) {
+    if (openDetails.includes(el.querySelector('summary')?.textContent)) el.open = true;
+  }
+  const replacement = selector && container.querySelector(selector);
+  if (!replacement) return;
+  if (draft !== null && replacement.tagName === 'INPUT') {
+    replacement.value = draft;
+    if (caret[0] !== null) replacement.setSelectionRange(...caret);
+  }
+  replacement.focus({preventScroll:true});
+}
+async function sync(force = false) {
+  if (syncing) return;
+  syncing = true;
+  if (dialog.open && overlay === 'source') fillSource();
+  try {
+    const next = await refreshData(data,{force});
+    if (next && (next.items !== data.items || force)) {
+      data = next;
+      preserveInteraction(content, renderPage);
+      if (dialog.open && overlay === 'item') preserveInteraction(dialog, fillItem);
+    } else if (next) data = next;
+  } catch { data = {...data,source:{...data.source,status:'offline'}}; }
+  finally {
+    syncing = false;
+    if (dialog.open && overlay === 'source') fillSource();
+  }
+}
+shell.addEventListener('click', e => {
+  const el = e.target.closest('button,a');
+  if (!el) return;
+  if (el.hasAttribute('data-nav-toggle')) setNav(!shell.classList.contains('nav-open'));
+  if (el.matches('a[href^="#"]')) setNav(false);
+  if (el.dataset.overlay) showOverlay(el.dataset.overlay);
+  if (el.dataset.openQuest) visitQuest(el.dataset.openQuest);
+  if (el.dataset.openItem) openItem(el.dataset.openItem);
+});
+dialog.addEventListener('click', e => {
+  const el = e.target.closest('button');
+  if (el?.hasAttribute('data-dismiss') || e.target === dialog && (e.clientX < dialog.getBoundingClientRect().left || e.clientX > dialog.getBoundingClientRect().right || e.clientY < dialog.getBoundingClientRect().top || e.clientY > dialog.getBoundingClientRect().bottom)) dialog.close();
+  if (!el?.dataset.result) return;
+  const {kind,result} = el.dataset;
+  if (kind === 'Tool') go(result);
+  else if (kind === 'Quest') visitQuest(result);
+  else if (kind === 'Skill') { focusSkill(result); go('skills'); }
+  else openItem(result);
+});
+dialog.addEventListener('close',() => { overlay = ''; });
+document.querySelector('.skip').addEventListener('click', e => {
+  e.preventDefault();
+  content?.focus();
+});
+matchMedia('(max-width:740px)').addEventListener('change',() => setNav(false));
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && data) { e.preventDefault(); showOverlay('search'); }
+  if (e.key === 'Escape') setNav(false);
+  if (e.key === 'Enter' && overlay === 'search' && e.target.matches('input')) dialog.querySelector('[data-result]')?.click();
+});
+document.addEventListener('error', e => {
+  if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';
+},true);
+window.addEventListener('storage', e => {
+  if (e.key !== storageKey || !content || storageFailed) return;
+  state = readProfile();
+  preserveInteraction(content,renderPage);
+  if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
+});
+window.addEventListener('hashchange',() => {
+  currentRoute = routeFromUrl();
+  setNav(false); if (dialog.open) dialog.close();
+  renderPage(); window.scrollTo(0,0);
+});
+try {
+  data = await loadData();
+  state = readProfile();
+  renderShell(); renderPage();
+  setInterval(drawClock, 5000);
+  let lastAttempt = Date.now();
+  function refreshIfDue() {
+    if (document.hidden || Date.now() - lastAttempt < 15 * 60 * 1000) return;
+    lastAttempt = Date.now();
+    void sync();
+  }
+  setInterval(refreshIfDue, 60000);
+  document.addEventListener('visibilitychange',refreshIfDue);
+  void sync();
+} catch (error) {
+  shell.innerHTML = '<div class="boot"><img src="/assets/brand.svg" alt="" width="36" height="40"><h1>Dashboard unavailable</h1><p>The local game data could not be loaded.</p><button class="btn" id="retry">Try again</button></div>';
+  shell.setAttribute('aria-busy','false');
+  document.querySelector('#retry').onclick = () => location.reload();
+  console.error('Unable to load Tarkov Buddy',error);
+}

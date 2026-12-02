@@ -1,0 +1,231 @@
+const FEED_ROOT = 'https://json.tarkov.dev/regular/';
+const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
+const REFRESH_INTERVAL = 15 * 60 * 1000;
+const SNAPSHOT_PATH = '/data/snapshot.json.gz';
+const REFERENCE_PATH = '/data/skill-reference.json';
+const CACHE_VERSION = 'regular-en-v1';
+
+const positive = value => Number.isFinite(value) && value > 0;
+const title = slug => (slug || '').split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+const localize = (dict, key, fallback) => dict[key] || fallback || '';
+const imageName = url => url?.split('/').pop();
+
+function imageUrl(url, bundled) {
+  if (!url || !url.startsWith('https://assets.tarkov.dev/')) return '';
+  const file = imageName(url);
+  return bundled.has(file) ? '/data/images/' + file : url;
+}
+
+// The Tarkov fee formula uses separate coefficients for the offered item and requested roubles.
+export function fleaFee(base, price, rates, count = 1) {
+  if (!positive(base) || !positive(price)) return null;
+  let itemExponent = Math.log10(base / price);
+  let cashExponent = -itemExponent;
+  if (base > price) itemExponent = itemExponent ** 1.08;
+  else cashExponent = cashExponent ** 1.08;
+  return Math.ceil(count * (base * rates.sellOfferFeeRate * 4 ** itemExponent
+    + price * rates.sellRequirementFeeRate * 4 ** cashExponent));
+}
+
+export async function fetchFeeds(fetcher = fetch) {
+  const values = await Promise.all(FEEDS.map(async name => {
+    const response = await fetcher(FEED_ROOT + name, {
+      cache: 'no-cache',
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) throw new Error('Tarkov.dev returned ' + response.status + ' for ' + name);
+    const { data } = await response.json();
+    if (!data || !Object.keys(data).length) throw new Error('Tarkov.dev returned an empty ' + name + ' feed.');
+    return { name, data, modified: response.headers.get('last-modified') };
+  }));
+  const feeds = Object.fromEntries(values.map(({ name, data }) => [name, data]));
+  const sourceTime = values.find(feed => feed.name === 'items').modified;
+  const itemTime = Object.values(feeds.items.items).reduce((latest, item) => item.updated > latest ? item.updated : latest, '');
+  return { feeds, updatedAt: new Date(sourceTime || itemTime).toISOString() };
+}
+
+function normalizeItems(feeds, traderNames, bundled) {
+  const { items, handbookCategories, itemCategories, fleaMarket } = feeds.items;
+  const language = feeds.items_en;
+  function offers(raw, descending = false) {
+    return (raw || []).filter(offer => positive(offer.priceRUB)).map(offer => ({
+      vendor: traderNames[offer.trader] || 'Trader',
+      price: offer.priceRUB,
+      level: offer.minTraderLevel || 0,
+      ...(offer.taskUnlock ? { taskUnlock: offer.taskUnlock } : {}),
+    })).sort((a, b) => descending ? b.price - a.price : a.price - b.price);
+  }
+  return Object.values(items).map(raw => {
+    const category = handbookCategories[raw.handbookCategories?.[0]] || itemCategories[raw.categories?.[0]];
+    const allowed = !raw.types.includes('noFlea') && fleaMarket.enabled;
+    const price = allowed && positive(raw.lastLowPrice) ? raw.lastLowPrice : null;
+    const name = localize(language, raw.name, title(raw.normalizedName));
+    const buyOffers = offers(raw.buyFromTrader);
+    const sellOffers = offers(raw.sellToTrader, true);
+    if (price) {
+      buyOffers.push({ vendor: 'Flea market', price, level: Math.max(fleaMarket.minPlayerLevel, raw.minLevelForFlea || 0) });
+      buyOffers.sort((a, b) => a.price - b.price);
+    }
+    const props = raw.properties;
+    const preset = props?.propertiesType === 'ItemPropertiesPreset' ? {
+      baseItem: props.baseItem, default: props.default, ergonomics: props.ergonomics,
+      recoilVertical: props.recoilVertical, recoilHorizontal: props.recoilHorizontal, moa: props.moa,
+      parts: (raw.containsItems || []).map(({ item, count }) => ({ itemId: item, count })),
+    } : undefined;
+    return {
+      id: raw.id, name, shortName: localize(language, raw.shortName, name), slug: raw.normalizedName,
+      category: localize(language, category?.name, title(category?.normalizedName) || 'Other'),
+      description: localize(language, raw.description),
+      image: imageUrl(raw.baseImageLink || raw.iconLink, bundled), inspectImage: imageUrl(raw.inspectImageLink, bundled),
+      price, averagePrice: allowed && positive(raw.avg24hPrice) ? raw.avg24hPrice : null,
+      change: allowed && Number.isFinite(raw.changeLast48hPercent) ? raw.changeLast48hPercent : null,
+      basePrice: raw.basePrice, weight: raw.weight, width: raw.width, height: raw.height,
+      buyOffers, sellOffers, url: 'https://tarkov.dev/item/' + raw.normalizedName, updatedAt: raw.lastScan || null,
+      types: raw.types, ...(preset ? { preset } : {}),
+    };
+  });
+}
+
+function normalizeQuests(feeds, traderNames, bundled) {
+  return Object.values(feeds.tasks.tasks).map(task => ({
+    id: task.id, name: localize(feeds.tasks_en, task.name, title(task.normalizedName)),
+    trader: traderNames[task.trader] || 'Unknown trader',
+    traderImage: imageUrl(feeds.traders[task.trader]?.imageLink, bundled),
+    map: task.map ? localize(feeds.maps_en, task.map + ' Name', 'Various maps') : 'Various maps',
+    level: task.minPlayerLevel || 1, xp: task.experience || 0,
+    objectives: (task.objectives || []).map(objective => ({
+      id: objective.id, description: localize(feeds.tasks_en, objective.description, title(objective.type)),
+      optional: Boolean(objective.optional), count: objective.count || 1,
+    })),
+    prerequisites: (task.taskRequirements || []).map(req => req.task),
+    requirements: (task.taskRequirements || []).map(req => ({ id: req.task, statuses: req.status })),
+    url: 'https://tarkov.dev/task/' + task.normalizedName,
+  }));
+}
+
+function normalizeSkills(feeds, reference, bundled) {
+  const rawSkills = new Map(feeds.items.skills.map(skill => [skill.id, skill]));
+  return Object.entries(reference.groups).flatMap(([category, group]) => Object.entries(group).flatMap(([id, effects]) => {
+    const skill = rawSkills.get(id);
+    if (!skill) return [];
+    return [{
+      id, name: localize(feeds.items_en, skill.name, title(skill.normalizedName)), category,
+      description: reference.descriptions?.[id] || '', effects, image: imageUrl(skill.imageLink, bundled), url: skill.wikiLink,
+    }];
+  }));
+}
+
+function normalizeCrafts(feeds, items) {
+  const byId = new Map(items.map(item => [item.id, item]));
+  return feeds.crafts.flatMap(recipe => {
+    const output = byId.get(recipe.productItem.item);
+    const station = feeds.hideout[recipe.station];
+    // The farm is continuous production and depends on installed GPU count.
+    if (!output || !station || station.normalizedName === 'bitcoin-farm') return [];
+    const count = recipe.productItem.count;
+    const inputs = recipe.requiredItems.map(row => {
+      const item = byId.get(row.item);
+      return {
+        itemId: row.item, name: item?.name || 'Unknown item', count: row.count,
+        price: item?.buyOffers[0]?.price ?? null, tool: Boolean(row.attributes?.tool),
+      };
+    });
+    const consumed = inputs.filter(input => !input.tool);
+    const cost = !recipe.requiredQuestItems?.length && consumed.every(input => positive(input.price))
+      ? consumed.reduce((sum, input) => sum + input.price * input.count, 0) : null;
+    const fee = fleaFee(output.basePrice, output.price, feeds.items.fleaMarket, count);
+    const fleaSale = fee == null ? 0 : output.price * count - fee;
+    const trader = output.sellOffers[0];
+    const traderSale = (trader?.price || 0) * count;
+    const revenue = Math.max(traderSale, fleaSale) || null;
+    const profit = cost != null && revenue != null ? Math.round(revenue - cost) : null;
+    return [{
+      id: recipe.id, itemId: output.id, name: output.name, image: output.image,
+      station: localize(feeds.hideout_en, station.name, title(station.normalizedName)), level: recipe.level,
+      duration: recipe.duration, count, cost, revenue, profit,
+      profitPerHour: profit != null && positive(recipe.duration) ? Math.round(profit * 3600 / recipe.duration) : null,
+      saleVendor: fleaSale > traderSale ? 'Flea market' : trader?.vendor || null, inputs,
+      taskUnlock: recipe.taskUnlock || null,
+    }];
+  });
+}
+
+export function normalizeFeeds({ feeds, updatedAt }, reference, bundledImages = [], status = 'live') {
+  const bundled = new Set(bundledImages);
+  const traderNames = Object.fromEntries(Object.values(feeds.traders).map(trader => [
+    trader.id, localize(feeds.traders_en, trader.name, title(trader.normalizedName)),
+  ]));
+  const items = normalizeItems(feeds, traderNames, bundled);
+  return {
+    items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
+    crafts: normalizeCrafts(feeds, items),
+    source: { provider: 'tarkov.dev', mode: 'regular', status, updatedAt, fetchedAt: new Date().toISOString(), bundledImages },
+  };
+}
+
+function validData(data) {
+  return data?.source?.mode === 'regular' && Number.isFinite(Date.parse(data.source.updatedAt))
+    && ['items', 'quests', 'skills', 'crafts'].every(key => Array.isArray(data[key]) && data[key].length);
+}
+
+// Cache the complete normalized result in one transaction so different feed revisions never mix.
+function cacheData(value) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('tarkov-buddy-feed', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('snapshots');
+    open.onblocked = () => reject(new Error('Data cache is busy.'));
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('snapshots', value ? 'readwrite' : 'readonly');
+      const table = tx.objectStore('snapshots');
+      const result = value ? table.put(value, CACHE_VERSION) : table.get(CACHE_VERSION);
+      tx.oncomplete = () => { db.close(); resolve(result.result); };
+      tx.onabort = tx.onerror = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
+async function bundledData() {
+  const response = await fetch(SNAPSHOT_PATH);
+  if (!response.ok) throw new Error('The bundled Tarkov data could not be loaded.');
+  // Some static hosts apply Content-Encoding to .gz files, which the browser decodes automatically.
+  const payload = await response.blob();
+  const magic = new Uint8Array(await payload.slice(0, 2).arrayBuffer());
+  const stream = magic[0] === 0x1f && magic[1] === 0x8b
+    ? payload.stream().pipeThrough(new DecompressionStream('gzip')) : payload.stream();
+  const snapshot = await new Response(stream).json();
+  if (!validData(snapshot)) throw new Error('The bundled Tarkov data is incomplete.');
+  return snapshot;
+}
+
+export async function loadData() {
+  const cached = await cacheData().catch(() => null);
+  if (validData(cached)) return { ...cached, source: { ...cached.source, status: 'cached' } };
+  return bundledData();
+}
+
+let refreshing;
+export function refreshData(current, { force = false } = {}) {
+  const age = Date.now() - Date.parse(current.source.fetchedAt);
+  if (!force && ['live', 'cached'].includes(current.source.status) && age >= 0 && age < REFRESH_INTERVAL) {
+    return Promise.resolve(current);
+  }
+  if (refreshing) return refreshing;
+  refreshing = Promise.all([
+    fetchFeeds(),
+    fetch(REFERENCE_PATH, { signal: AbortSignal.timeout(15_000) }).then(response => {
+      if (!response.ok) throw new Error('Skill reference is unavailable.');
+      return response.json();
+    }),
+  ]).then(async ([raw, reference]) => {
+    const next = normalizeFeeds(raw, reference, current.source.bundledImages);
+    if (!validData(next)) throw new Error('The feed is incomplete.');
+    await cacheData(next).catch(() => {});
+    return next;
+  }).catch(() => ({
+    ...current,
+    source: { ...current.source, status: 'offline' },
+  })).finally(() => { refreshing = undefined; });
+  return refreshing;
+}

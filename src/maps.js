@@ -145,6 +145,7 @@ function canvas(ctx, model) {
     const done = cluster.every(idx => completed(ctx, map.locations[idx]));
     return `<button type="button" class="qm-pin${active ? ' is-selected' : ''}${done ? ' is-done' : ''}" style="left:${p.x}%;top:${p.y}%" data-qm-pin="${cluster[0]}" aria-pressed="${active}" aria-label="${ctx.esc(name)}" title="${ctx.esc(name)}"><i aria-hidden="true">${done ? '✓' : ''}</i></button>`;
   }).join('');
+  const showContext = floor.id !== map.baseFloor && floor.image?.endsWith('.svg');
   const selected = map.locations[view.point];
   const selectedQuest = selected && quests.get(selected.questId);
   const selectedDescription = selectedQuest?.objectives.find(o => o.id === selected.objectiveId)?.description;
@@ -152,7 +153,7 @@ function canvas(ctx, model) {
   const license = map.licenseUrl?.startsWith('https://') ? ` · <a target="_blank" rel="noopener noreferrer" href="${ctx.esc(map.licenseUrl)}">${ctx.esc(map.license)}</a>` : '';
   return `<div class="qm-canvas-wrap">
     <div class="qm-canvas" tabindex="0" role="region" aria-label="${ctx.esc(map.name)} quest map, ${ctx.esc(floor.name)}" aria-describedby="qm-map-help">
-      <div class="qm-sheet"><img alt="${ctx.esc(map.name)} · ${ctx.esc(floor.image ? floor.name : floors(map).find(f => f.id === map.baseFloor)?.name || 'overview')} plan" draggable="false" src="${ctx.esc(floor.image || map.image)}">${labels}${markers}</div>
+      <div class="qm-sheet"><img alt="${ctx.esc(map.name)} · ${ctx.esc(floor.image ? floor.name : floors(map).find(f => f.id === map.baseFloor)?.name || 'overview')} plan" draggable="false" src="${ctx.esc(floor.image || map.image)}">${showContext ? `<img class="qm-context" alt="" aria-hidden="true" draggable="false" src="${ctx.esc(map.image)}">` : ''}${labels}${markers}</div>
       <div class="qm-controls" role="group" aria-label="Map controls"><button type="button" data-qm-camera="in" aria-label="Zoom in" title="Zoom in">${ctx.icon('plus',17)}</button><button type="button" data-qm-camera="out" aria-label="Zoom out" title="Zoom out"><b aria-hidden="true">−</b></button><button type="button" data-qm-camera="reset" aria-label="Reset map view" title="Reset map view">${ctx.icon('rotate-ccw',16)}</button></div>
       <span class="qm-zoom" aria-label="Map zoom">${Math.round(view.zoom * 100)}%</span>
       ${selectedQuest ? `<button type="button" class="qm-mobile-selection" data-qm-info><span><strong>${ctx.esc(selectedQuest.name)}</strong><small>${ctx.esc(selectedDescription)}</small></span>${ctx.icon('chevron-down',16)}</button>` : ''}

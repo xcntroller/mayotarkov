@@ -59,3 +59,4 @@
 .qm-select select:disabled{opacity:.7;cursor:default}
 .qm-reference-plan{margin:0;padding:.55rem .85rem;color:var(--text);background:var(--panel);border-bottom:1px solid var(--line);font-size:.82rem;line-height:1.4}
 .qm-off-floor{color:var(--muted);font-size:.8rem;line-height:1.4;margin:0;padding:.6rem .95rem;border-bottom:1px solid var(--line)}
+.qm-sheet{isolation:isolate}.qm-sheet>.qm-context{position:absolute;inset:0;z-index:-1;opacity:.24;filter:grayscale(.45)}

@@ -88,6 +88,8 @@ function browser(t, fetcher = fetchFixture) {
   };
 }
 
+const sideTasks = data => data.quests.filter(q => q.kind !== 'story');
+
 function setQuestFilter(page, key, value) {
   const select = page.get(`[data-q-filter="${key}"]`);
   select.value = value;
@@ -161,7 +163,7 @@ test('quest filters and sorting apply together across index pages', async t => {
   searchQuests(page, '');
   setQuestFilter(page, 'sort', 'xp');
   const ids = () => [...page.window.document.querySelectorAll('[data-quest-select]')].map(row => row.dataset.questSelect);
-  const expected = [...regular.quests].sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name));
+  const expected = sideTasks(regular).sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name));
   const size = ids().length;
   assert.ok(size > 1 && size < expected.length);
   assert.deepEqual(ids(), expected.slice(0, size).map(quest => quest.id));
@@ -355,7 +357,8 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
 
   get(`.qm-picked [data-qm-open="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
-  assert.equal(window.location.hash, '#quests');
+  assert.equal(window.location.hash.split('?')[0], '#quests');
+  assert.equal(get('[data-q-kind="side"]').getAttribute('aria-pressed'), 'true');
   assert.equal(get(`[data-quest-select="${quest}"]`).getAttribute('aria-current'), 'true');
   assert.ok(get(`#quest-detail-${quest} input[data-objective]`));
 });
@@ -393,7 +396,7 @@ test('quest lists and recorded objectives follow each character, including after
   async function changeCharacter(mode) {
     selectMode(page, mode);
     await waitForState(
-      () => page.window.document.querySelector('[data-quest-total]')?.textContent === String(data[mode].quests.length),
+      () => page.window.document.querySelector('[data-quest-total]')?.textContent === String(sideTasks(data[mode]).length),
       `Expected the bundled ${mode} quest list`
     );
     assert.equal(page.window.location.hash, '#quests');
@@ -414,7 +417,7 @@ test('quest lists and recorded objectives follow each character, including after
 
   const reloaded = await load('quests', undefined, page.window.localStorage);
   assert.equal(reloaded.get('[data-mode-select]').value, 'pve');
-  assert.equal(reloaded.get('[data-quest-total]').textContent, String(data.pve.quests.length));
+  assert.equal(reloaded.get('[data-quest-total]').textContent, String(sideTasks(data.pve).length));
   setQuestFilter(reloaded, 'scope', 'completed');
   assert.ok(reloaded.get(`[data-quest-select="${quest}"]`));
 });
@@ -485,14 +488,14 @@ test('a late PvE snapshot cannot replace a newer Seasonal selection', async t =>
   selectMode(page, 'pve');
   await requested.promise;
   selectMode(page, 'seasonal');
-  await waitForState(() => count() === String(data.seasonal.quests.length), 'Seasonal quests should display while PvE is still loading');
+  await waitForState(() => count() === String(sideTasks(data.seasonal).length), 'Seasonal quests should display while PvE is still loading');
   release.resolve();
   await consumed.promise;
   await nextTurn();
 
   assert.equal(page.get('[data-mode-select]').value, 'seasonal');
   assert.equal(page.window.localStorage.getItem(modeKey), 'seasonal');
-  assert.equal(count(), String(data.seasonal.quests.length));
+  assert.equal(count(), String(sideTasks(data.seasonal).length));
   assert.equal(page.window.location.hash, '#quests');
 });
 
@@ -563,10 +566,10 @@ test('the journal counts the current catalogue and counts required tasks on prev
   });
   const stat = label => Array.from(page.window.document.querySelectorAll('.record-stats dt'))
     .find(el => el.textContent === label).nextElementSibling.textContent.trim();
-  assert.equal(stat('Quests completed'), `1 / ${regular.quests.length.toLocaleString('en-US')}`);
+  assert.equal(stat('Side tasks completed'), `1 / ${regular.quests.length.toLocaleString('en-US')}`);
   const subtasks = regular.quests.reduce((count, quest) => count + quest.objectives.length, 0);
-  assert.equal(stat('Subtasks done'), `${finished.objectives.filter(obj => !obj.optional).length + 1} / ${subtasks.toLocaleString('en-US')}`);
-  assert.ok(Number(stat('Available quests')) > 0);
+  assert.equal(stat('Side subtasks done'), `${finished.objectives.filter(obj => !obj.optional).length + 1} / ${subtasks.toLocaleString('en-US')}`);
+  assert.ok(Number(stat('Available side tasks')) > 0);
 });
 
 test('level and faction can be set from the journal and are restored per character', async t => {
@@ -631,4 +634,44 @@ test('setting a trader record from a quest updates other quests and survives a r
   reloaded.get('#profile-form [type="submit"]').click();
   assert.equal(result(reloaded, 'reputation'), 'Unconfirmed');
   assert.equal(reloaded.profile().traderLevels[prapor], 3);
+});
+
+test('the journal and global search open the correct task category across navigation and reload', async t => {
+  const load = browser(t);
+  const page = await load('dashboard');
+  const storyLink = page.get('.record-story');
+  assert.match(storyLink.textContent, /0 \/ 10 complete/);
+  page.window.location.hash = storyLink.hash;
+  await page.window.happyDOM.waitUntilComplete();
+  assert.equal(page.get('[data-q-kind="story"]').getAttribute('aria-pressed'), 'true');
+  const openResult = async (term, label) => {
+    page.get('[data-overlay="search"]').click();
+    const search = page.get('dialog input[type="search"]');
+    search.value = term;
+    search.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+    const result = page.get('dialog [data-kind="Quest"]');
+    assert.equal(result.querySelector('small').textContent, label);
+    result.click();
+    await page.window.happyDOM.waitUntilComplete();
+    assert.equal(page.get('.q-dossier h2').textContent, term);
+  };
+  await openResult('A Wedge Between Us', 'Side task');
+  assert.equal(page.get('[data-q-kind="side"]').getAttribute('aria-pressed'), 'true');
+  await openResult('Boreas', 'Story chapter');
+  assert.equal(page.window.location.hash, '#quests?kind=story');
+  page.get('.q-dossier [data-complete]').click();
+  assert.equal(page.get('.q-dossier input[data-objective]').checked, false);
+  selectMode(page, 'pve');
+  await waitForState(() => page.window.document.title.includes('PvE') && page.window.document.querySelector('[data-q-kind="story"]')?.getAttribute('aria-pressed') === 'true', 'Expected the PvE Story tasks view');
+  assert.equal(page.window.location.hash, '#quests?kind=story');
+  selectMode(page, 'regular');
+  await waitForState(() => page.window.document.title.includes('PvP') && page.window.document.querySelector('.q-dossier-head .q-status')?.textContent.trim() === 'Completed', 'Expected the saved PvP chapter');
+  page.window.location.hash = 'dashboard';
+  await page.window.happyDOM.waitUntilComplete();
+  assert.match(page.get('.record-story').textContent, /1 \/ 10 complete/);
+  const reloaded = await load('quests?kind=side', page.profile());
+  assert.equal(reloaded.get('[data-q-kind="side"]').getAttribute('aria-pressed'), 'true');
+  reloaded.window.location.hash = 'quests?kind=story';
+  await reloaded.window.happyDOM.waitUntilComplete();
+  assert.equal(reloaded.get('[data-q-kind="story"]').getAttribute('aria-pressed'), 'true');
 });

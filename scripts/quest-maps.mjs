@@ -45,7 +45,11 @@ export function makeProjection(plan, zoom = 0) {
     const point = { x: rounded(100 * (px - ax) / width), y: rounded(100 * (py - ay) / height) };
     return Object.values(point).every(n => n >= 0 && n <= 100) ? point : null;
   }
-  return { ax, ay, width, height, position };
+  // Keep the affine transform alongside the map for later catalog overlays in the same game X/Z space.
+  const [x0, y0] = project(0, 0), [xx, yx] = project(1, 0), [xz, yz] = project(0, 1);
+  const worldToPercent = [100 * (xx - x0) / width, 100 * (xz - x0) / width, 100 * (x0 - ax) / width,
+    100 * (yx - y0) / height, 100 * (yz - y0) / height, 100 * (y0 - ay) / height].map(n => rounded(n, 12));
+  return { ax, ay, width, height, position, worldToPercent };
 }
 
 function floorModels(plan) {
@@ -219,7 +223,7 @@ async function main() {
         return point ? [{ name: label.text, ...point, floorIds }] : [];
       });
       for (const {record, output} of records) {
-        output.maps.push({...record, ...art, baseFloor:'base', floors:legend, author:plan.author, authorUrl:plan.authorLink, labels});
+        output.maps.push({...record, ...art, baseFloor:'base', floors:legend, author:plan.author, authorUrl:plan.authorLink, labels, worldToPercent:frame.worldToPercent});
       }
     }
     await writeFile(path.join(planDir, 'SVG-LICENSE.txt'), vectorLicense);

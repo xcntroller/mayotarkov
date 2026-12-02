@@ -42,7 +42,43 @@ function timerReason(quest, prerequisites, { recorded, profile, confirmed, now }
   return { ...reason, state: confirmed.has(key) ? 'met' : 'unknown', key, source: quest.url };
 }
 
+function availabilityResult(recordedState, reasons) {
+  if (recordedState) return { status: taskStates[recordedState], reasons };
+  if (reasons.some(reason => reason.state === 'unmet')) return { status: 'blocked', reasons };
+  if (reasons.some(reason => reason.state === 'unknown')) return { status: 'needs-confirmation', reasons };
+  return { status: 'available', reasons };
+}
+
+function evaluateStory(quest, { mode, recorded, confirmed, campaignStarted, storySeasonVerified, seasonId }) {
+  const reasons = [];
+  if (mode === 'pve') {
+    const key = 'pve-story-unlocked';
+    const reason = { label: 'The storyline is unlocked on this PvE character',
+      source: 'https://www.escapefromtarkov.com/news/id/411' };
+    reasons.push(campaignStarted ? { ...reason, state: 'met' }
+      : { ...reason, state: confirmed.has(key) ? 'met' : 'unknown', key });
+  }
+  if (mode === 'seasonal' && !storySeasonVerified) {
+    const key = 'seasonal-story-unlocked:' + (seasonId || 'unknown');
+    const label = 'Confirm that the campaign has opened for this seasonal character';
+    reasons.push(campaignStarted ? { label, state: 'met' }
+      : { label, key, state: confirmed.has(key) ? 'met' : 'unknown' });
+  }
+  if (quest.autoStart) {
+    reasons.push({ label: 'Opens at the start of the campaign', state: 'met', source: quest.url });
+  } else {
+    // Preceding chapters identify story context. A dialogue or choice can open the next
+    // chapter before the preceding chapter is complete.
+    const key = quest.id + ':story-start';
+    const label = quest.unlockLabel || 'Confirm that ' + quest.name + ' has opened in your in-game journal';
+    reasons.push(recorded.has(quest.id) ? { label, state: 'met', source: quest.url }
+      : { label, key, state: confirmed.has(key) ? 'met' : 'unknown', source: quest.url });
+  }
+  return availabilityResult(recorded.get(quest.id), reasons);
+}
+
 function evaluate(quest, context) {
+  if (quest.kind === 'story') return evaluateStory(quest, context);
   const { profile, confirmed, recorded, byId, mode } = context;
   const reasons = [];
   function add(label, state, details) { reasons.push({ label, state, ...details }); }
@@ -131,10 +167,7 @@ function evaluate(quest, context) {
       quest.id + ':verify-offer', quest.wikiUrl || quest.url);
   }
 
-  const ownState = recorded.get(quest.id);
-  const status = ownState ? taskStates[ownState] : reasons.some(reason => reason.state === 'unmet') ? 'blocked'
-    : reasons.some(reason => reason.state === 'unknown') ? 'needs-confirmation' : 'available';
-  return { status, reasons };
+  return availabilityResult(recorded.get(quest.id), reasons);
 }
 
 export function questAvailability(data, profile = {}, now = Date.now()) {
@@ -143,6 +176,10 @@ export function questAvailability(data, profile = {}, now = Date.now()) {
   for (const [ids, value] of [[profile.activeQuests, 'active'], [profile.failedQuests, 'failed'], [profile.completedQuests, 'complete']]) {
     for (const id of ids || []) recorded.set(id, value);
   }
-  const context = { profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, mode: data.source?.mode, now };
+  const campaignStarted = data.quests.some(quest => quest.kind === 'story' && recorded.has(quest.id));
+  const seasonId = data.source?.season?.id;
+  const storySeasonVerified = data.storySeasonVerified === true;
+  const context = { profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId,
+    mode: data.source?.mode, now, campaignStarted, storySeasonVerified, seasonId };
   return new Map(data.quests.map(quest => [quest.id, evaluate(quest, context)]));
 }

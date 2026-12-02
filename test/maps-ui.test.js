@@ -116,3 +116,96 @@ test('floor links restore the requested layer and objective jumps switch floors 
   assert.equal(el('[data-qm-select="floor"] option[selected]').value, 'base');
   assert.equal(body.querySelectorAll('.qm-pin').length,2);
 });
+
+test('loads the selected mode independently and ignores a late atlas after switching', async t => {
+  const maps = await import('../src/maps.js?test-mode');
+  const waiters = new Map();
+  t.mock.method(globalThis, 'fetch', url => new Promise(resolve => waiters.set(url, resolve)));
+  function respond(url, mode, ids) {
+    const records = ids.map(id => ({...groundZero, id, slug:id, name:`${mode} ${id}`, locations:[{...groundZero.locations[0], questId:mode}], unpositioned:[]}));
+    waiters.get(url)({ok:true, json:async () => ({mode, seasonId: mode === 'seasonal' ? 'test-season' : undefined, maps:records})});
+  }
+  const window = new Window(), body = window.document.body;
+  const quests = ['regular','pve','seasonal'].map(id => ({id, name:id, objectives:[{id:groundZero.locations[0].objectiveId, description:id}]}));
+  const ctx = {data:{quests, source:{season:{id:'test-season', name:'Test Season'}}}, state, esc, icon, mapEntry:1};
+  function mount(mode) {
+    const context = {...ctx, mode};
+    body.innerHTML = maps.renderMaps(context);
+    maps.bindMaps(context, body);
+    return maps.loadMaps(mode, context.data.source.season.id);
+  }
+  const regular = mount('regular');
+  respond('/data/quest-maps.json', 'regular', ['ground-zero','customs']);
+  await regular;
+  const region = body.querySelector('[data-qm-select="map"]');
+  region.value = 'customs'; region.dispatchEvent(new window.Event('change', {bubbles:true}));
+  const pve = mount('pve');
+  const seasonal = mount('seasonal');
+  respond('/data/quest-maps-seasonal.json', 'seasonal', ['ground-zero','customs']);
+  await seasonal;
+  respond('/data/quest-maps-pve.json', 'pve', ['ground-zero']);
+  await pve;
+  assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent, 'seasonal customs');
+  assert.equal(maps.hasQuestMap('seasonal','seasonal','test-season'), true);
+  assert.equal(maps.hasQuestMap('seasonal','pve'), false);
+  assert.equal(maps.hasQuestMap('pve','pve'), true);
+  await mount('pve');
+  assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent, 'pve ground-zero');
+});
+
+test('rejects a mismatched atlas and retries the same mode successfully', async t => {
+  const maps = await import('../src/maps.js?test-mode-validation');
+  const fetcher = t.mock.method(globalThis, 'fetch', async () => ({ok:true, json:async () => ({...rawAtlas, mode:'pve'})}));
+  fetcher.mock.mockImplementationOnce(async () => ({ok:true, json:async () => rawAtlas}));
+  await assert.rejects(maps.loadMaps('pve'), /Invalid pve quest atlas/);
+  assert.equal(maps.hasQuestMap(state.trackedQuests[0], 'pve'), false);
+  assert.equal((await maps.loadMaps('pve')).mode, 'pve');
+});
+
+test('a seasonal rollover hides cached coordinates and suppresses map links until matching artwork data arrives', async t => {
+  const maps = await import('../src/maps.js?test-season-rollover');
+  const window = new Window(), body = window.document.body;
+  const fetcher = t.mock.method(globalThis, 'fetch', async () => ({
+    ok:true, json:async () => ({...rawAtlas, mode:'seasonal', seasonId:'one'})
+  }));
+  const ctx = {data:{...snapshot, source:{season:{id:'one', name:'Season One'}}}, mode:'seasonal', state, esc, icon};
+  function mount() {body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);}
+  await maps.loadMaps('seasonal', 'one'); mount();
+  assert.ok(body.querySelector('[data-qm-pin]'));
+  ctx.data = {...snapshot, source:{season:{id:'two', name:'Season Two'}}};
+  mount();
+  assert.equal(body.querySelector('[data-qm-pin]'), null);
+  assert.equal(maps.hasQuestMap(state.trackedQuests[0], 'seasonal', 'two'), false);
+  assert.equal(maps.hasQuestMap(state.trackedQuests[0], 'seasonal'), false);
+  await assert.rejects(maps.loadMaps('seasonal', 'two'), /Season does not match/);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(body.textContent, /Quest coordinates for Season Two are unavailable\./);
+  assert.equal(body.querySelector('.qm-sheet'), null);
+  fetcher.mock.mockImplementation(async () => ({ok:true, json:async () => ({...rawAtlas, mode:'seasonal', seasonId:'two'})}));
+  body.querySelector('[data-qm-retry]').click();
+  await maps.loadMaps('seasonal', 'two');
+  assert.ok(body.querySelector('[data-qm-pin]'));
+  assert.equal(maps.hasQuestMap(state.trackedQuests[0], 'seasonal', 'two'), true);
+});
+
+test('a late response from last season cannot replace the active season on the map or in its cache', async t => {
+  const maps = await import('../src/maps.js?test-season-race');
+  const window = new Window(), body = window.document.body;
+  const pending = [];
+  t.mock.method(globalThis, 'fetch', () => new Promise(resolve => pending.push(resolve)));
+  const mount = seasonId => {
+    const ctx = {data:{...snapshot, source:{season:{id:seasonId, name:seasonId}}}, mode:'seasonal', state, esc, icon};
+    body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);
+    return maps.loadMaps('seasonal', seasonId);
+  };
+  const first = mount('old');
+  const next = mount('new');
+  assert.equal(pending.length, 2);
+  function response(seasonId) {
+    return {ok:true, json:async () => ({mode:'seasonal', seasonId, maps:[{...groundZero, name:seasonId}]})};
+  }
+  pending[1](response('new')); await next;
+  pending[0](response('old')); await first;
+  assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent,'new');
+  assert.equal((await maps.loadMaps('seasonal', 'new')).maps[0].name, 'new');
+});

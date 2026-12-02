@@ -1,27 +1,50 @@
 import { focusQuest } from './progress.js';
+import { MODES, questMapFile } from './modes.js';
 
-let atlas;
-let loading;
+const atlases = new Map();
+const requests = new Map();
+const boundViews = new WeakMap();
 let currentEntry;
+let viewMode;
 const view = {mapId: '', scope: 'tracked', quest: '', floor: 'base', point: -1, zoom: 1, dx: 0, dy: 0};
 
-export function loadMaps() {
-  if (atlas) return Promise.resolve(atlas);
-  if (!loading) {
-    loading = fetch('/data/quest-maps.json').then(async response => {
+class SeasonUnavailable extends Error {}
+
+const atlasKey = (mode, seasonId) => mode === 'seasonal' ? `seasonal:${seasonId}` : mode;
+function cachedAtlas(mode, seasonId) {
+  const atlas = atlases.get(atlasKey(mode, seasonId));
+  if (mode === 'seasonal' && (!seasonId || atlas?.seasonId !== seasonId)) return undefined;
+  return atlas;
+}
+
+export function loadMaps(mode = 'regular', seasonId) {
+  const file = questMapFile(mode);
+  if (mode === 'seasonal' && !seasonId) return Promise.reject(new SeasonUnavailable('Missing season identifier'));
+  const cached = cachedAtlas(mode, seasonId);
+  if (cached) return Promise.resolve(cached);
+  const key = atlasKey(mode, seasonId);
+  if (!requests.has(key)) {
+    // The seasonal filename is stable across deployments. Revalidate it for each new season.
+    const request = fetch(`/data/${file}`, mode === 'seasonal' ? {cache:'no-cache'} : undefined).then(async response => {
       if (!response.ok) throw new Error('Quest map data unavailable');
       const data = await response.json();
-      if (!Array.isArray(data.maps) || !data.maps.length) throw new Error('No quest maps in atlas');
-      atlas = data;
-      return atlas;
-    }).finally(() => { loading = undefined; });
+      // Older PvP snapshots predate the mode field.
+      if ((data.mode ?? 'regular') !== mode || !Array.isArray(data.maps) || !data.maps.length) {
+        throw new Error(`Invalid ${mode} quest atlas`);
+      }
+      if (mode === 'seasonal' && data.seasonId !== seasonId) throw new SeasonUnavailable('Season does not match the quest atlas');
+      atlases.set(key, data);
+      return data;
+    }).finally(() => { requests.delete(key); });
+    requests.set(key, request);
   }
-  return loading;
+  return requests.get(key);
 }
 
 const validPoint = p => [p.x, p.y].every(n => Number.isFinite(n) && n >= 0 && n <= 100);
 const mapWithQuest = (map, id) => map.locations.some(p => p.questId === id && validPoint(p));
-export const hasQuestMap = id => Boolean(atlas?.maps.some(map => mapWithQuest(map, id)));
+export const hasQuestMap = (id, mode = 'regular', seasonId) => Boolean(cachedAtlas(mode, seasonId)?.maps.some(map => mapWithQuest(map, id)));
+const mapsFor = ctx => cachedAtlas(ctx.mode || 'regular', ctx.data.source?.season?.id)?.maps;
 function floors(map) {
   return map.floors?.length ? map.floors : [{id: 'base', name: 'Area overview', image: map.image}];
 }
@@ -55,16 +78,21 @@ function selectQuest(map, questId, preserveFloor = false) {
   if (index >= 0) setPoint(map, index);
 }
 function chooseMap(ctx) {
-  const maps = atlas.maps;
-  if (!view.mapId || ctx.mapEntry !== currentEntry) {
+  const maps = mapsFor(ctx);
+  const mode = ctx.mode || 'regular';
+  const scope = atlasKey(mode, ctx.data.source?.season?.id);
+  const switching = viewMode && viewMode !== scope;
+  if (!view.mapId || ctx.mapEntry !== currentEntry || switching) {
     currentEntry = ctx.mapEntry;
+    viewMode = scope;
     const params = ctx.mapParams;
     const slug = params?.get('map');
     const quest = params?.get('quest');
     const starterMap = maps.find(m => m.slug === 'ground-zero') || maps[0];
     const requested = maps.find(m => m.slug === slug || m.id === slug);
     const questMap = quest && (mapWithQuest(starterMap, quest) ? starterMap : maps.find(m => mapWithQuest(m, quest)));
-    const map = requested || questMap || starterMap;
+    const previous = switching && maps.find(m => m.id === view.mapId);
+    const map = requested || questMap || previous || starterMap;
     setMap(map);
     view.scope = params?.get('scope') === 'all' || (quest && !ctx.state.trackedQuests.includes(quest)) ? 'all' : 'tracked';
     const requestedFloor = floors(map).find(floor => floor.id === params?.get('floor'));
@@ -118,7 +146,7 @@ function option(ctx, value, label, active) {
   return `<option value="${ctx.esc(value)}"${value === active ? ' selected' : ''}>${ctx.esc(label)}</option>`;
 }
 function toolbar(ctx, model) {
-  const maps = [...atlas.maps].sort((a,b) => a.name.localeCompare(b.name));
+  const maps = [...mapsFor(ctx)].sort((a,b) => a.name.localeCompare(b.name));
   const locations = maps.map(m => option(ctx, m.id, m.name, view.mapId)).join('');
   const levels = floors(model.map);
   const floorOptions = levels.map(f => option(ctx, f.id, f.image ? f.name : `${f.name} (reference only)`, view.floor)).join('');
@@ -212,7 +240,7 @@ function viewer(ctx) {
   </aside></div><div class="qm-footer"><span>${ctx.icon('layers',14)} ${ctx.esc(map.name)} · ${ctx.esc(floor)}</span><a href="https://tarkov.dev/map/${encodeURIComponent(map.slug)}" target="_blank" rel="noopener noreferrer">Source map ${ctx.icon('external-link',12)}</a></div>`;
 }
 export function renderMaps(ctx) {
-  return `<div class="qm-page"><header class="page-heading"><h1>Quest map</h1></header><section class="panel qm-atlas" data-qm-atlas>${atlas ? viewer(ctx) : '<div class="qm-loading" role="status">Loading quest maps…</div>'}</section></div>`;
+  return `<div class="qm-page"><header class="page-heading"><h1>Quest map</h1></header><section class="panel qm-atlas" data-qm-atlas>${mapsFor(ctx) ? viewer(ctx) : '<div class="qm-loading" role="status">Loading quest maps…</div>'}</section></div>`;
 }
 
 function adjustCamera(surface, map, action = '', point = null) {
@@ -261,7 +289,12 @@ function adjustCamera(surface, map, action = '', point = null) {
 export function bindMaps(ctx, container) {
   const surface = container.querySelector('[data-qm-atlas]');
   if (!surface) return;
-  const activeMap = () => atlas?.maps.find(m => m.id === view.mapId);
+  const mode = ctx.mode || 'regular';
+  // Mark the current mount so an older pending request cannot paint over a mode switch.
+  const mounted = {surface, mode};
+  boundViews.set(container, mounted);
+  const isMounted = () => boundViews.get(container) === mounted && container.contains(surface);
+  const activeMap = () => mapsFor(ctx)?.find(m => m.id === view.mapId);
   function draw(focusSelector, centerPoint = false) {
     surface.innerHTML = viewer(ctx);
     const map = activeMap();
@@ -271,13 +304,17 @@ export function bindMaps(ctx, container) {
   }
   function requestData() {
     surface.innerHTML = '<div class="qm-loading" role="status">Loading quest maps…</div>';
-    loadMaps().then(() => {
-      if (container.contains(surface)) draw();
-    }).catch(() => {
-      if (container.contains(surface)) surface.innerHTML = '<div class="qm-loading" role="status"><p>Quest maps could not be loaded.</p><button class="btn" type="button" data-qm-retry>Retry</button></div>';
+    const season = ctx.data.source?.season;
+    loadMaps(mode, season?.id).then(() => {
+      if (isMounted()) draw();
+    }).catch(error => {
+      const message = error instanceof SeasonUnavailable
+        ? `Quest coordinates for ${ctx.esc(season?.name || 'this season')} are unavailable.`
+        : `${ctx.esc(MODES[mode])} quest maps could not be loaded.`;
+      if (isMounted()) surface.innerHTML = `<div class="qm-loading" role="status"><p>${message}</p><button class="btn" type="button" data-qm-retry>Retry</button></div>`;
     });
   }
-  if (!atlas) requestData();
+  if (!mapsFor(ctx)) requestData();
   else {
     const map = activeMap();
     syncUrl(ctx, map);
@@ -287,7 +324,7 @@ export function bindMaps(ctx, container) {
   surface.addEventListener('change', event => {
     const key = event.target.dataset.qmSelect;
     if (key === 'map') {
-      const map = atlas.maps.find(m => m.id === event.target.value);
+      const map = mapsFor(ctx).find(m => m.id === event.target.value);
       if (map) setMap(map);
     } else if (key === 'quest') { selectQuest(activeMap(), event.target.value); resetCamera(); }
     else if (key === 'floor') { view.floor = event.target.value; view.point = -1; }

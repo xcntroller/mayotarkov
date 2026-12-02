@@ -154,3 +154,17 @@ test('a stale open tab preserves the other tab’s quest and watchlist changes',
   assert.deepEqual(profile().completedQuests, ['other-quest']);
   assert.deepEqual(profile().watchlist, ['other-watch', id]);
 });
+
+test('successive edits survive a storage quota failure for the current session', async t => {
+  const { get, window } = await browser(t)('items', { watchlist: [] });
+  const ids = [...window.document.querySelectorAll('main [data-econ-watch]')].slice(0, 2).map(el => el.dataset.econWatch);
+  const oldStore = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: key => oldStore.getItem(key), setItem() { throw new Error('Quota exceeded'); } }
+  });
+  const selector = id => 'main [data-econ-watch="' + id + '"]';
+  for (const id of ids) get(selector(id)).click();
+  assert.ok(get('.storage-notice').textContent.includes('this session'));
+  for (const id of ids) assert.equal(get(selector(id)).getAttribute('aria-pressed'),'true');
+});

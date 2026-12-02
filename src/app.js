@@ -71,7 +71,7 @@ function applyProfileChange(latest, previous, patch) {
   return merged;
 }
 function update(patch) {
-  state = applyProfileChange(readProfile(state),state,patch);
+  state = applyProfileChange(storageFailed ? state : readProfile(state),state,patch);
   try { localStorage.setItem(storageKey,JSON.stringify(state)); storageFailed = false; }
   catch { storageFailed = true; }
   renderPage();
@@ -249,7 +249,7 @@ document.addEventListener('error', e => {
   if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';
 },true);
 window.addEventListener('storage', e => {
-  if (e.key !== storageKey || !content) return;
+  if (e.key !== storageKey || !content || storageFailed) return;
   state = readProfile();
   preserveInteraction(content,renderPage);
   if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);

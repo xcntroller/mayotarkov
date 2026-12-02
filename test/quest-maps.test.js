@@ -43,3 +43,36 @@ test('map records have renderable local backgrounds and markers tied to actual o
     }
   }
 });
+
+test('Saving the Mole separates the car park from the second-floor office and hard drive', async () => {
+  const quest = snapshot.quests.find(quest => quest.name === 'Saving the Mole');
+  const map = atlas.maps.find(map => map.slug === 'ground-zero');
+  const marks = map.locations.filter(mark => mark.questId === quest.id);
+  const carPark = quest.objectives.find(obj => obj.description.includes('parking lot'));
+  const office = quest.objectives.find(obj => obj.description.includes('office'));
+  assert.deepEqual(marks.find(mark => mark.objectiveId === carPark.id).floorIds, ['base']);
+  assert.equal(marks.find(mark => mark.objectiveId === office.id).floorIds[0], '2nd-floor');
+  assert.ok(marks.filter(mark => mark.kind === 'item').every(mark => mark.floorIds[0] === '2nd-floor'));
+
+  // Verify the actual assets a floor selector loads. Both preserve the same projection,
+  // and a second-floor image must contain that geometry rather than a relabeled base image.
+  const second = map.floors.find(floor => floor.id === '2nd-floor');
+  const baseArt = await readFile(new URL(map.image.slice(1), root), 'utf8');
+  const secondArt = await readFile(new URL(second.image.slice(1), root), 'utf8');
+  assert.match(baseArt, /<g id="Ground_Level"/);
+  assert.doesNotMatch(baseArt, /<g id="Second_Floor"/);
+  assert.match(secondArt, /<g id="Second_Floor"/);
+  assert.doesNotMatch(secondArt, /<g id="Ground_Level"/);
+  assert.equal(baseArt.match(/viewBox="([^"]+)"/)[1], secondArt.match(/viewBox="([^"]+)"/)[1]);
+});
+
+test('each assigned floor has matching artwork and raster maps label the displayed deck', () => {
+  for (const map of atlas.maps) {
+    for (const point of map.locations) {
+      for (const id of point.floorIds) assert.ok(map.floors.find(f => f.id === id)?.image, map.name + ' ' + id);
+    }
+  }
+  const icebreaker = atlas.maps.find(m => m.slug === 'icebreaker');
+  assert.equal(icebreaker.floors.find(f => f.id === icebreaker.baseFloor).name, 'Infirmary');
+  assert.ok(icebreaker.locations.some(l => l.floorIds.some(id => id !== icebreaker.baseFloor)));
+});

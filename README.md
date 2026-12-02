@@ -18,7 +18,7 @@ Open `http://localhost:3000`. Set `PORT` to choose another port. The build outpu
 ## Tools
 
 - Track quests and individual objectives, check prerequisites, and record completions.
-- Browse the quest map by location or tracked quest. Select a marker to inspect its objective, or use **Show on map** from the quest tracker. The objective index lists assigned tasks that lack published coordinates.
+- Browse the quest map by location, floor, or tracked quest. Select a marker to inspect its objective, or use **Show on map** from the quest tracker. Bookmark the current URL to return to the same map, quest and floor. The objective index lists assigned tasks that lack published coordinates.
 - Record skill levels and read their effects, including elite perks.
 - Search the item database, compare trader and flea prices, and save a personal watchlist. Price changes cover 48 hours.
 - Compare hideout crafts by total profit or profit per hour. Estimates use quoted ingredient costs, sale proceeds after the base flea fee, and the recipe's base duration. Fuel, bonuses and trader unlocks affect realized returns.
@@ -36,6 +36,6 @@ Skill descriptions and effects supplement the feed with the game localization re
 
 ## Map and image credits
 
-Quest coordinates come from the regular tarkov.dev feed. The bundled atlas projects X/Z coordinates onto versioned map plans and shows reported in-game elevation. Map variants may share a plan. Regenerate the atlas with `node scripts/quest-maps.mjs` using Node 22+ and ImageMagick 7. [Atlas credits and licenses](public/data/maps/CREDITS.txt)
+Quest coordinates come from the regular tarkov.dev feed. The bundled atlas projects X/Z coordinates onto versioned map plans and shows reported in-game elevation. Map variants may share a plan. Regenerate the atlas with `node scripts/quest-maps.mjs` using Node 22+, Python 3 and ImageMagick 7. [Atlas credits and licenses](public/data/maps/CREDITS.txt)
 
 The journal photograph is *Ground Zero Showcase 20* by Battlestate Games, cropped from the Escape from Tarkov Wiki. The vector map artwork is distributed under CC BY-NC-SA 4.0 with attribution in the atlas. [Original Ground Zero image](https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png) · [Escape from Tarkov SVG Maps Project](https://github.com/the-hideout/tarkov-dev-svg-maps)

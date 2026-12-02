@@ -1,7 +1,7 @@
-SVG plans by Shebuka and the Escape from Tarkov SVG Maps Project. Ground-level groups selected and scaled for display.
+SVG plans by Shebuka and the Escape from Tarkov SVG Maps Project. Calibrated floor groups selected and scaled into standalone images.
 https://github.com/the-hideout/tarkov-dev-svg-maps/tree/5a8b6115d1c0cf56f2ebaac1a96fa5ae3074d178
 CC BY-NC-SA 4.0. See SVG-LICENSE.txt. The project prohibits use in cheating software.
-Labs and Labyrinth base tiles by Tarkov.dev. Icebreaker base tiles by TarkovBOT.eu. Tiles combined into game-map overviews.
+Labs, Labyrinth and ground-plan overlay tiles by Tarkov.dev. Icebreaker tiles by TarkovBOT.eu. Tiles combined into game-map overviews.
 Map bounds, labels and projection configuration from Tarkov.dev. See CONFIG-LICENSE.txt.
 https://raw.githubusercontent.com/the-hideout/tarkov-dev/0d4ade4df72acbadb01787faf82ea355716af979/src/data/maps.json
 Quest positions and game map names from the regular Tarkov.dev feed.

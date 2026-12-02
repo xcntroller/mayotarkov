@@ -1,4 +1,4 @@
-// Regenerate with Node 22+ and ImageMagick 7 ("magick") on PATH.
+// Regenerate with Node 22+, Python 3 and ImageMagick 7 ("magick") on PATH.
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -48,21 +48,48 @@ export function makeProjection(plan, zoom = 0) {
   return { ax, ay, width, height, position };
 }
 
-async function vectorMap(plan, frame) {
+function floorModels(plan) {
+  const baseLayer = plan.layers?.find(layer => layer.tilePath && layer.tilePath === plan.tilePath);
+  const baseName = baseLayer?.name || (plan.key === 'the-lab' ? 'First level' : plan.svgLayer ? 'Ground level' : 'Area overview');
+  const base = { id: 'base', name: baseName, svgLayer: plan.svgLayer, extents: plan.heightRange ? [{ height: plan.heightRange }] : [] };
+  return [base, ...(plan.layers || []).filter(layer => layer !== baseLayer && layer.extents?.length).map(layer => ({
+    ...layer, id: layer.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, ''),
+  }))];
+}
+
+// Floor boundaries and optional building rectangles are defined in the upstream interactive map config.
+export function classifyFloor(floors, point, bottom = point.y, top = point.y) {
+  if (!Number.isFinite(point.y)) return [];
+  function matches(floor, low, high) {
+    return floor.extents.some(extent => {
+      if (high < extent.height[0] || low >= extent.height[1]) return false;
+      return !extent.bounds || extent.bounds.some(([[xa, za], [xb, zb]]) =>
+        point.x >= Math.min(xa, xb) && point.x <= Math.max(xa, xb)
+        && point.z >= Math.min(za, zb) && point.z <= Math.max(za, zb));
+    });
+  }
+  const [base, ...overlays] = floors;
+  const centered = overlays.filter(floor => matches(floor, point.y, point.y));
+  // A building-specific overlay takes precedence over a broad base range.
+  if (!centered.length && matches(base, point.y, point.y)) centered.push(base);
+  const intersecting = overlays.filter(floor => matches(floor, bottom, top));
+  if (!centered.length && matches(base, bottom, top)) intersecting.push(base);
+  return [...new Set([...centered, ...intersecting].map(floor => floor.id))];
+}
+
+async function vectorMap(plan, frame, floors) {
   const filename = new URL(plan.svgPath).pathname.split('/').pop();
   const original = await (await request(artworkRoot + '/' + filename)).text();
-  const level = plan.svgLayer;
-  if (!/^[\w-]+$/.test(level) || !original.includes('id="' + level + '"')) throw new Error('Ground layer missing for ' + filename);
   const width = rounded(1000 * frame.width / frame.height);
   const height = 1000;
-  // The upstream overlay displays only the base layer and groups explicitly tied to it.
-  const css = '<style>svg>g[id]{display:none}svg>g#' + level
-    + ',svg>g[data-keep-with-group="' + level + '"]{display:inline}</style>';
-  const svg = original.replace(/<svg\b[^>]*>/, tag => tag.replace(/\s(?:width|height)="[^"]*"/g, '')
-    .replace('<svg ', '<svg width="' + width + '" height="' + height + '" '))
-    .replace('</svg>', css + '</svg>');
-  await writeFile(path.join(planDir, filename), svg);
-  return { image: '/data/maps/' + filename, width, height,
+  const images = floors.filter(floor => floor.svgLayer).map(floor => {
+    const name = floor.id === 'base' ? filename : filename.replace('.svg', '-' + floor.id + '.svg');
+    floor.image = '/data/maps/' + name;
+    return { filename: name, group: floor.svgLayer };
+  });
+  const extractor = fileURLToPath(new URL('./map-floors.py', import.meta.url));
+  execFileSync('python3', [extractor, JSON.stringify({ width, height, directory: planDir, floors: images })], { input: original });
+  return { image: floors[0].image, width, height,
     license: 'CC BY-NC-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/4.0/' };
 }
 
@@ -96,12 +123,12 @@ async function tiledMap(plan, frame, temporary) {
   return { image: '/data/maps/' + filename, width, height };
 }
 
-function addObjectives(record, tasks, position) {
+function addObjectives(record, tasks, position, floors) {
   const seen = new Set();
   for (const task of Object.values(tasks)) {
     for (const objective of task.objectives) {
       let mapped = false;
-      function add(mapId, point, kind) {
+      function add(mapId, point, kind, bottom, top) {
         if (mapId !== record.id || !point || (point.x === 0 && point.y === 0 && point.z === 0)) return;
         const projected = position(point.x, point.z);
         if (!projected) return;
@@ -109,10 +136,10 @@ function addObjectives(record, tasks, position) {
         const key = [task.id, objective.id, point.x, point.y, point.z].join(':');
         if (seen.has(key)) return;
         seen.add(key);
-        record.locations.push({ questId: task.id, objectiveId: objective.id, ...projected,
+        record.locations.push({ questId: task.id, objectiveId: objective.id, ...projected, floorIds: classifyFloor(floors, point, bottom, top),
           elevation: Number.isFinite(point.y) ? rounded(point.y, 1) : null, kind });
       }
-      for (const zone of objective.zones || []) add(zone.map, zone.position, 'zone');
+      for (const zone of objective.zones || []) add(zone.map, zone.position, 'zone', zone.bottom, zone.top);
       for (const group of objective.possibleLocations || []) {
         for (const point of group.positions) add(group.map, point, 'item');
       }
@@ -144,25 +171,50 @@ async function main() {
       const plan = region.maps.find(entry => entry.projection === 'interactive');
       if (!plan || !plan.svgPath && !plan.tilePath) continue;
       const frame = makeProjection(plan, plan.svgPath ? 0 : 2);
-      const art = plan.svgPath ? await vectorMap(plan, frame) : await tiledMap(plan, frame, temporary);
+      const floors = floorModels(plan);
+      const art = plan.svgPath ? await vectorMap(plan, frame, floors) : await tiledMap(plan, frame, temporary);
+      floors[0].image = art.image;
+      // Use raster alternate floors where the upstream SVG has no equivalent. Icebreaker decks
+      // without quest coordinates still have a named entry in the legend.
+      const variants = new Set([plan.key, ...(plan.altMaps || [])]);
+      const ids = new Set(Object.values(mapFeed.data.maps).filter(row => variants.has(row.normalizedName)).map(row => row.id));
+      const relevant = new Set();
+      for (const id of ids) {
+        const sample = { id, locations: [], unpositioned: [] };
+        addObjectives(sample, tasks, frame.position, floors);
+        sample.locations.forEach(row => row.floorIds.forEach(floor => relevant.add(floor)));
+      }
+      const tiledFloors = floors.filter(floor => floor.tilePath && !floor.image && relevant.has(floor.id));
+      const tileFrame = makeProjection(plan, 2);
+      for (const floor of tiledFloors) {
+        const tiled = await tiledMap({ ...plan, key: plan.key + '-' + floor.id, tilePath: floor.tilePath }, tileFrame, temporary);
+        floor.image = tiled.image;
+      }
+      const legend = floors.map(floor => ({
+        id: floor.id, name: floor.name, image: floor.image || null,
+        elevationRanges: floor.extents.map(extent => extent.height),
+      }));
       const labels = (plan.labels || []).flatMap(label => {
         const point = frame.position(label.position[0], label.position[1]);
-        return point ? [{ name: label.text, ...point }] : [];
+        const [x, z, y] = label.position;
+        const elevation = y ?? (Number.isFinite(label.top) && Number.isFinite(label.bottom) ? (label.top + label.bottom) / 2 : null);
+        const floorIds = classifyFloor(floors, { x, z, y: elevation }, label.bottom, label.top);
+        return point ? [{ name: label.text, ...point, floorIds }] : [];
       });
       const aliases = new Set([plan.key, ...(plan.altMaps || [])]);
       for (const variant of Object.values(mapFeed.data.maps).filter(row => aliases.has(row.normalizedName))) {
         const record = { id: variant.id, name: mapNames.data[variant.name], slug: variant.normalizedName,
-          ...art, author: plan.author, authorUrl: plan.authorLink, labels, locations: [], unpositioned: [] };
-        addObjectives(record, tasks, frame.position);
+          ...art, baseFloor: 'base', floors: legend, author: plan.author, authorUrl: plan.authorLink, labels, locations: [], unpositioned: [] };
+        addObjectives(record, tasks, frame.position, floors);
         output.maps.push(record);
       }
     }
     await writeFile(path.join(planDir, 'SVG-LICENSE.txt'), vectorLicense);
     await writeFile(path.join(planDir, 'CONFIG-LICENSE.txt'), configLicense);
     await writeFile(path.join(planDir, 'CREDITS.txt'), [
-      'SVG plans by Shebuka and the Escape from Tarkov SVG Maps Project. Ground-level groups selected and scaled for display.',
+      'SVG plans by Shebuka and the Escape from Tarkov SVG Maps Project. Calibrated floor groups selected and scaled into standalone images.',
       output.artworkSource, 'CC BY-NC-SA 4.0. See SVG-LICENSE.txt. The project prohibits use in cheating software.',
-      'Labs and Labyrinth base tiles by Tarkov.dev. Icebreaker base tiles by TarkovBOT.eu. Tiles combined into game-map overviews.',
+      'Labs, Labyrinth and ground-plan overlay tiles by Tarkov.dev. Icebreaker tiles by TarkovBOT.eu. Tiles combined into game-map overviews.',
       'Map bounds, labels and projection configuration from Tarkov.dev. See CONFIG-LICENSE.txt.', configUrl,
       'Quest positions and game map names from the regular Tarkov.dev feed.', output.source, '',
     ].join('\n'));

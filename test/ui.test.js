@@ -6,6 +6,7 @@ import { Window } from 'happy-dom';
 const markup = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const profileKey = 'tarkov-buddy.profile.v1';
 const snapshot = await readFile(new URL('../public/data/snapshot.json.gz', import.meta.url));
+const atlas = await readFile(new URL('../public/data/quest-maps.json', import.meta.url));
 let loadNumber = 0;
 
 // Boot the real application against its offline snapshot. A new window simulates
@@ -15,6 +16,7 @@ function browser(t) {
   const original = new Map();
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === '/data/snapshot.json.gz') return new Response(snapshot);
+    if (url === '/data/quest-maps.json') return new Response(atlas);
     throw new Error('Offline test');
   });
   t.mock.method(globalThis, 'setInterval', () => 0);
@@ -167,4 +169,47 @@ test('successive edits survive a storage quota failure for the current session',
   for (const id of ids) get(selector(id)).click();
   assert.ok(get('.storage-notice').textContent.includes('this session'));
   for (const id of ids) assert.equal(get(selector(id)).getAttribute('aria-pressed'),'true');
+});
+
+test('a mapped starter quest opens its Ground Zero objective and returns to the expanded quest', async t => {
+  const { window, get } = await browser(t)('quests');
+  const trackerButton = [...window.document.querySelectorAll('[data-expand]')].find(
+    button => button.querySelector('strong').textContent === 'First in Line'
+  );
+  assert.ok(trackerButton, 'First in Line should be visible in the tracker');
+  const quest = trackerButton.dataset.expand;
+  if (trackerButton.getAttribute('aria-expanded') !== 'true') trackerButton.click();
+  await window.happyDOM.waitUntilComplete();
+
+  get(`[data-show-map="${quest}"]`).click();
+  await window.happyDOM.waitUntilComplete();
+  assert.ok(window.location.hash.startsWith('#maps?'));
+  assert.equal(new URLSearchParams(window.location.hash.split('?')[1]).get('quest'),quest);
+  assert.match(get('.qm-canvas').getAttribute('aria-label'), /^Ground Zero quest map/);
+  assert.equal(get('[data-qm-select="quest"] option[selected]').value, quest);
+  assert.equal(get('.qm-picked h3').textContent, 'First in Line');
+  assert.ok(get('[data-qm-pin][aria-pressed="true"]'));
+
+  get(`.qm-picked [data-qm-open="${quest}"]`).click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(window.location.hash, '#quests');
+  assert.equal(get(`[data-expand="${quest}"]`).getAttribute('aria-expanded'), 'true');
+  assert.ok(get(`#quest-detail-${quest} input[data-objective]`));
+});
+
+
+test('a bookmarked untracked quest opens on its saved map after reload', async t => {
+  const shoreline = JSON.parse(atlas).maps.find(map => map.slug === 'shoreline');
+  const quest = shoreline.locations[0].questId;
+  const route = 'maps?' + new URLSearchParams({map:'shoreline',quest,scope:'all'});
+  const load = browser(t);
+  const first = await load(route, {trackedQuests:[]});
+  await first.window.happyDOM.waitUntilComplete();
+  assert.match(first.get('.qm-canvas').getAttribute('aria-label'), /^Shoreline quest map/);
+  assert.equal(first.get('[data-qm-select="map"] option[selected]').value, shoreline.id);
+  assert.equal(first.get('[data-qm-select="quest"] option[selected]').value, quest);
+  assert.equal(first.get('[data-qm-scope="all"]').getAttribute('aria-pressed'),'true');
+  const again = await load(first.window.location.hash.slice(1),{trackedQuests:[]});
+  await again.window.happyDOM.waitUntilComplete();
+  assert.equal(again.get('[data-qm-select="quest"] option[selected]').value,quest);
 });

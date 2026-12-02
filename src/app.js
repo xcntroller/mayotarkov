@@ -2,7 +2,7 @@ import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderBuilds, bindBuilds } from './builds.js';
-import { renderMaps, bindMaps, focusMapQuest, loadMaps, hasQuestMap } from './maps.js';
+import { renderMaps, bindMaps, loadMaps, hasQuestMap } from './maps.js';
 import { renderOverview } from './overview.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
 
@@ -17,11 +17,23 @@ let questIndexReady = false;
 let questIndexRequest;
 let data, state, content, overlay = '', selectedItem = '', syncing = false, storageFailed = false;
 let currentRoute = routeFromUrl();
-const context = () => ({route: currentRoute, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, hasQuestMap, showQuestMap});
+let mapEntry = 0;
+const context = () => ({route: currentRoute, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, hasQuestMap, showQuestMap,
+  mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams});
 
 function showQuestMap(id) {
-  focusMapQuest(id);
-  go('maps');
+  if (dialog.open) dialog.close();
+  location.hash = 'maps?' + new URLSearchParams({quest:id});
+}
+function setMapParams({map,quest,scope,floor}) {
+  if (currentRoute !== 'maps') return;
+  const params = new URLSearchParams();
+  if (map) params.set('map',map);
+  if (scope === 'all') params.set('scope',scope);
+  if (quest) params.set('quest',quest);
+  if (floor) params.set('floor',floor);
+  const target = '#maps' + (params.size ? '?' + params : '');
+  if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
 function prepareQuestIndex() {
   if (questIndexReady || questIndexRequest) return;
@@ -33,7 +45,7 @@ function prepareQuestIndex() {
   }).finally(() => { questIndexRequest = undefined; });
 }
 function routeFromUrl() {
-  const name = location.hash.slice(1);
+  const name = location.hash.slice(1).split('?')[0];
   return Object.hasOwn(routes, name) ? name : 'dashboard';
 }
 function go(route) {
@@ -279,6 +291,7 @@ window.addEventListener('storage', e => {
 });
 window.addEventListener('hashchange',() => {
   currentRoute = routeFromUrl();
+  mapEntry++;
   setNav(false); if (dialog.open) dialog.close();
   renderPage(); window.scrollTo(0,0);
 });

@@ -56,3 +56,6 @@
 @media(max-width:550px){.qm-toolbar{padding:.65rem;gap:.55rem}.qm-select{flex:1 1 45%;display:block}.qm-select>span{display:block;font-size:.77rem;margin-bottom:.2rem}.qm-select select{width:100%;max-width:none}.qm-select>svg{bottom:.6rem}.qm-legend{gap:.5rem}.qm-footer{padding:.65rem}.qm-help{font-size:.75rem}}
 .qm-mobile-selection{display:none}
 @media(max-width:800px){.qm-mobile-selection{position:absolute;bottom:.6rem;left:4.2rem;right:.65rem;display:flex;align-items:center;justify-content:space-between;gap:.45rem;background:#1a1d1af5;color:#eee9d9;border:1px solid #6d7268;border-left:3px solid #ffbf5d;border-radius:.25rem;padding:.4rem .55rem;text-align:left;cursor:pointer}.qm-mobile-selection>span{min-width:0}.qm-mobile-selection>svg{flex:none}.qm-mobile-selection strong,.qm-mobile-selection small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qm-mobile-selection strong{font:600 .85rem var(--body)}.qm-mobile-selection small{font:.77rem var(--body);color:#c6c8bc;margin-top:.15rem}}
+.qm-select select:disabled{opacity:.7;cursor:default}
+.qm-reference-plan{margin:0;padding:.55rem .85rem;color:var(--text);background:var(--panel);border-bottom:1px solid var(--line);font-size:.82rem;line-height:1.4}
+.qm-off-floor{color:var(--muted);font-size:.8rem;line-height:1.4;margin:0;padding:.6rem .95rem;border-bottom:1px solid var(--line)}

@@ -1,6 +1,6 @@
-const aliases = { dashboard: 'layout-dashboard', quests: 'clipboard-list', skills: 'activity', market: 'trending-up', items: 'package', crafts: 'hammer', cultist: 'circle-dot', builds: 'crosshair' };
+const aliases = { dashboard: 'book-open', maps: 'map', quests: 'clipboard-list', skills: 'activity', market: 'trending-up', items: 'package', crafts: 'hammer', cultist: 'circle-dot', builds: 'crosshair' };
 export const routes = {
-  dashboard: 'Dashboard', quests: 'Quest tracker', skills: 'Skills', market: 'Flea market',
+  dashboard: 'Raid journal', maps: 'Quest map', quests: 'Quest tracker', skills: 'Skills', market: 'Flea market',
   items: 'Item database', builds: 'Weapon builds', crafts: 'Craft calculator', cultist: 'Cultist circle'
 };
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));

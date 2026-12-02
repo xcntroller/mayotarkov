@@ -1,9 +1,9 @@
-const FEED_ROOT = 'https://json.tarkov.dev/regular/';
+import { providerMode, snapshotFile } from './modes.js';
+
+const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
 const REFRESH_INTERVAL = 15 * 60 * 1000;
-const SNAPSHOT_PATH = '/data/snapshot.json.gz';
 const REFERENCE_PATH = '/data/skill-reference.json';
-const CACHE_VERSION = 'regular-en-v1';
 
 const positive = value => Number.isFinite(value) && value > 0;
 const title = slug => (slug || '').split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
@@ -27,9 +27,22 @@ export function fleaFee(base, price, rates, count = 1) {
     + price * rates.sellRequirementFeeRate * 4 ** cashExponent));
 }
 
-export async function fetchFeeds(fetcher = fetch) {
-  const values = await Promise.all(FEEDS.map(async name => {
-    const response = await fetcher(FEED_ROOT + name, {
+function validSeason(season) {
+  return typeof season?.id === 'string' && season.id.length > 0
+    && typeof season.name === 'string' && season.name.length > 0
+    && Number.isFinite(season.start) && Number.isFinite(season.end) && season.start < season.end;
+}
+
+function activeSeason(season) {
+  const now = Date.now();
+  return validSeason(season) && season.start <= now && now < season.end;
+}
+
+export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
+  const prefix = FEED_ROOT + providerMode(mode) + '/';
+  const endpoints = mode === 'seasonal' ? [...FEEDS, 'season', 'season_en'] : FEEDS;
+  const values = await Promise.all(endpoints.map(async name => {
+    const response = await fetcher(prefix + name, {
       cache: 'no-cache',
       signal: AbortSignal.timeout(45_000),
     });
@@ -39,9 +52,12 @@ export async function fetchFeeds(fetcher = fetch) {
     return { name, data, modified: response.headers.get('last-modified') };
   }));
   const feeds = Object.fromEntries(values.map(({ name, data }) => [name, data]));
+  if (mode === 'seasonal' && (!activeSeason(feeds.season) || !feeds.season_en[feeds.season.name])) {
+    throw new Error('Current season metadata is unavailable.');
+  }
   const sourceTime = values.find(feed => feed.name === 'items').modified;
   const itemTime = Object.values(feeds.items.items).reduce((latest, item) => item.updated > latest ? item.updated : latest, '');
-  return { feeds, updatedAt: new Date(sourceTime || itemTime).toISOString() };
+  return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString() };
 }
 
 function normalizeItems(feeds, traderNames, bundled) {
@@ -150,7 +166,7 @@ function normalizeCrafts(feeds, items) {
   });
 }
 
-export function normalizeFeeds({ feeds, updatedAt }, reference, bundledImages = [], status = 'live') {
+export function normalizeFeeds({ feeds, mode = 'regular', updatedAt }, reference, bundledImages = [], status = 'live') {
   const bundled = new Set(bundledImages);
   const traderNames = Object.fromEntries(Object.values(feeds.traders).map(trader => [
     trader.id, localize(feeds.traders_en, trader.name, title(trader.normalizedName)),
@@ -159,17 +175,23 @@ export function normalizeFeeds({ feeds, updatedAt }, reference, bundledImages = 
   return {
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
     crafts: normalizeCrafts(feeds, items),
-    source: { provider: 'tarkov.dev', mode: 'regular', status, updatedAt, fetchedAt: new Date().toISOString(), bundledImages },
+    source: {
+      provider: 'tarkov.dev', mode, status, updatedAt, fetchedAt: new Date().toISOString(), bundledImages,
+      ...(feeds.season ? { season: { id: feeds.season.id, name: localize(feeds.season_en, feeds.season.name),
+        start: feeds.season.start, end: feeds.season.end } } : {}),
+    },
   };
 }
 
-function validData(data) {
-  return data?.source?.mode === 'regular' && Number.isFinite(Date.parse(data.source.updatedAt))
+function validData(data, mode) {
+  return data?.source?.mode === mode && Number.isFinite(Date.parse(data.source.updatedAt))
+    && (mode !== 'seasonal' || validSeason(data.source.season))
     && ['items', 'quests', 'skills', 'crafts'].every(key => Array.isArray(data[key]) && data[key].length);
 }
 
 // Cache the complete normalized result in one transaction so different feed revisions never mix.
-function cacheData(value) {
+function cacheData(mode, value) {
+  const key = mode + '-en-v1';
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('tarkov-buddy-feed', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('snapshots');
@@ -179,15 +201,15 @@ function cacheData(value) {
       const db = open.result;
       const tx = db.transaction('snapshots', value ? 'readwrite' : 'readonly');
       const table = tx.objectStore('snapshots');
-      const result = value ? table.put(value, CACHE_VERSION) : table.get(CACHE_VERSION);
+      const result = value ? table.put(value, key) : table.get(key);
       tx.oncomplete = () => { db.close(); resolve(result.result); };
       tx.onabort = tx.onerror = () => { db.close(); reject(tx.error); };
     };
   });
 }
 
-async function bundledData() {
-  const response = await fetch(SNAPSHOT_PATH);
+async function bundledData(mode) {
+  const response = await fetch('/data/' + snapshotFile(mode));
   if (!response.ok) throw new Error('The bundled Tarkov data could not be loaded.');
   // Some static hosts apply Content-Encoding to .gz files, which the browser decodes automatically.
   const payload = await response.blob();
@@ -195,37 +217,50 @@ async function bundledData() {
   const stream = magic[0] === 0x1f && magic[1] === 0x8b
     ? payload.stream().pipeThrough(new DecompressionStream('gzip')) : payload.stream();
   const snapshot = await new Response(stream).json();
-  if (!validData(snapshot)) throw new Error('The bundled Tarkov data is incomplete.');
+  if (!validData(snapshot, mode)) throw new Error('The bundled ' + mode + ' data is unavailable or incomplete.');
   return snapshot;
 }
 
-export async function loadData() {
-  const cached = await cacheData().catch(() => null);
-  if (validData(cached)) return { ...cached, source: { ...cached.source, status: 'cached' } };
-  return bundledData();
+export async function loadData(mode = 'regular') {
+  providerMode(mode);
+  const cached = await cacheData(mode).catch(() => null);
+  if (!validData(cached, mode)) return bundledData(mode);
+  if (mode === 'seasonal' && !activeSeason(cached.source.season)) {
+    // A later deployment can ship a new season before this browser has refreshed its old one.
+    const bundled = await bundledData(mode).catch(() => null);
+    if (bundled && (bundled.source.season.start > cached.source.season.start
+      || bundled.source.season.id === cached.source.season.id && Date.parse(bundled.source.updatedAt) > Date.parse(cached.source.updatedAt))) {
+      return bundled;
+    }
+  }
+  return { ...cached, source: { ...cached.source, status: 'cached' } };
 }
 
-let refreshing;
+const refreshing = new Map();
 export function refreshData(current, { force = false } = {}) {
+  const mode = current.source.mode;
+  providerMode(mode);
+  if (refreshing.has(mode)) return refreshing.get(mode);
   const age = Date.now() - Date.parse(current.source.fetchedAt);
-  if (!force && ['live', 'cached'].includes(current.source.status) && age >= 0 && age < REFRESH_INTERVAL) {
+  const seasonIsCurrent = mode !== 'seasonal' || activeSeason(current.source.season);
+  if (!force && seasonIsCurrent && ['live', 'cached'].includes(current.source.status) && age >= 0 && age < REFRESH_INTERVAL) {
     return Promise.resolve(current);
   }
-  if (refreshing) return refreshing;
-  refreshing = Promise.all([
-    fetchFeeds(),
+  const request = Promise.all([
+    fetchFeeds(fetch, mode),
     fetch(REFERENCE_PATH, { signal: AbortSignal.timeout(15_000) }).then(response => {
       if (!response.ok) throw new Error('Skill reference is unavailable.');
       return response.json();
     }),
   ]).then(async ([raw, reference]) => {
     const next = normalizeFeeds(raw, reference, current.source.bundledImages);
-    if (!validData(next)) throw new Error('The feed is incomplete.');
-    await cacheData(next).catch(() => {});
+    if (!validData(next, mode)) throw new Error('The feed is incomplete.');
+    await cacheData(mode, next).catch(() => {});
     return next;
   }).catch(() => ({
     ...current,
     source: { ...current.source, status: 'offline' },
-  })).finally(() => { refreshing = undefined; });
-  return refreshing;
+  })).finally(() => { refreshing.delete(mode); });
+  refreshing.set(mode, request);
+  return request;
 }

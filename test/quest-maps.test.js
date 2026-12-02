@@ -76,3 +76,24 @@ test('each assigned floor has matching artwork and raster maps label the display
   assert.equal(icebreaker.floors.find(f => f.id === icebreaker.baseFloor).name, 'Infirmary');
   assert.ok(icebreaker.locations.some(l => l.floorIds.some(id => id !== icebreaker.baseFloor)));
 });
+
+test('each mode atlas has positions and map assignments from quests available in that mode', async () => {
+  const {MODES, providerMode, questMapFile, snapshotFile} = await import('../src/modes.js');
+  for (const mode of Object.keys(MODES)) {
+    const index = JSON.parse(await readFile(new URL('data/' + questMapFile(mode), root)));
+    const data = JSON.parse(gunzipSync(await readFile(new URL('data/' + snapshotFile(mode), root))));
+    const objectives = new Map(data.quests.map(q => [q.id, new Set(q.objectives.map(o => o.id))]));
+    assert.equal(index.mode, mode);
+    if (mode === 'seasonal') assert.equal(index.seasonId, data.source.season.id);
+    assert.equal(index.feedRoot, `https://json.tarkov.dev/${providerMode(mode)}/`);
+    assert.ok(index.maps.length);
+    for (const map of index.maps) {
+      for (const mark of [...map.locations, ...map.unpositioned]) {
+        assert.ok(objectives.get(mark.questId)?.has(mark.objectiveId), `${mode}/${map.slug}: ${mark.questId}, ${mark.objectiveId}`);
+      }
+      for (const point of map.locations) {
+        assert.ok(point.floorIds.every(id => map.floors.some(f => f.id === id && f.image)));
+      }
+    }
+  }
+});

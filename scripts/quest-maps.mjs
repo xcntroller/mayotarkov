@@ -4,13 +4,13 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODES, providerMode, questMapFile } from '../src/modes.js';
 
 const configRevision = '0d4ade4df72acbadb01787faf82ea355716af979';
 const artworkRevision = '5a8b6115d1c0cf56f2ebaac1a96fa5ae3074d178';
 const configRoot = 'https://raw.githubusercontent.com/the-hideout/tarkov-dev/' + configRevision;
 const artworkRoot = 'https://raw.githubusercontent.com/the-hideout/tarkov-dev-svg-maps/' + artworkRevision;
 const configUrl = configRoot + '/src/data/maps.json';
-const feed = 'https://json.tarkov.dev/regular/';
 const directory = fileURLToPath(new URL('../public/data/', import.meta.url));
 const planDir = path.join(directory, 'maps');
 
@@ -152,18 +152,32 @@ function addObjectives(record, tasks, position, floors) {
   }
 }
 
-async function main() {
-  const [config, mapFeed, mapNames, taskResponse, vectorLicense, configLicense] = await Promise.all([
-    json(configUrl), json(feed + 'maps'), json(feed + 'maps_en'), request(feed + 'tasks'),
-    request(artworkRoot + '/LICENSE.md').then(r => r.text()), request(configRoot + '/LICENSE').then(r => r.text()),
+async function loadModeFeed(mode) {
+  const feedRoot = `https://json.tarkov.dev/${providerMode(mode)}/`;
+  const readSeason = async () => (await json(feedRoot + 'season')).data?.id;
+  const seasonId = mode === 'seasonal' ? await readSeason() : null;
+  const [mapFeed, mapNames, taskResponse] = await Promise.all([
+    json(feedRoot + 'maps'), json(feedRoot + 'maps_en'), request(feedRoot + 'tasks'),
   ]);
   const tasks = (await taskResponse.json()).data.tasks;
+  if (mode === 'seasonal' && (!seasonId || seasonId !== await readSeason())) {
+    throw new Error('Season changed or could not be verified while generating the quest atlas. Retry the generation.');
+  }
+  if (!Object.keys(tasks).length || !Object.keys(mapFeed.data.maps).length) throw new Error(`Empty ${mode} map or quest feed`);
   const output = {
-    updatedAt: new Date(taskResponse.headers.get('last-modified') || Date.now()).toISOString(),
+    mode, feedRoot, ...(seasonId ? {seasonId} : {}), updatedAt: new Date(taskResponse.headers.get('last-modified') || Date.now()).toISOString(),
     source: 'https://json.tarkov.dev/endpoints', configUrl,
     artworkSource: 'https://github.com/the-hideout/tarkov-dev-svg-maps/tree/' + artworkRevision,
     maps: [],
   };
+  return { variants: Object.values(mapFeed.data.maps), names: mapNames.data, tasks, output };
+}
+
+async function main() {
+  const [config, modes, vectorLicense, configLicense] = await Promise.all([
+    json(configUrl), Promise.all(Object.keys(MODES).map(loadModeFeed)),
+    request(artworkRoot + '/LICENSE.md').then(r => r.text()), request(configRoot + '/LICENSE').then(r => r.text()),
+  ]);
   await mkdir(planDir, { recursive: true });
   const temporary = await mkdtemp(path.join(tmpdir(), 'tarkov-map-'));
   try {
@@ -172,18 +186,21 @@ async function main() {
       if (!plan || !plan.svgPath && !plan.tilePath) continue;
       const frame = makeProjection(plan, plan.svgPath ? 0 : 2);
       const floors = floorModels(plan);
+      const aliases = new Set([plan.key, ...(plan.altMaps || [])]);
+      const records = [];
+      const relevant = new Set();
+      for (const {variants, names, tasks, output} of modes) {
+        for (const variant of variants.filter(v => aliases.has(v.normalizedName))) {
+          const record = {id:variant.id, name:names[variant.name], slug:variant.normalizedName, locations:[], unpositioned:[]};
+          addObjectives(record, tasks, frame.position, floors);
+          record.locations.forEach(row => row.floorIds.forEach(floor => relevant.add(floor)));
+          records.push({record, output});
+        }
+      }
+      if (!records.length) continue;
+      // All three modes use the same coordinate system and artwork, including floors needed by just one mode.
       const art = plan.svgPath ? await vectorMap(plan, frame, floors) : await tiledMap(plan, frame, temporary);
       floors[0].image = art.image;
-      // Use raster alternate floors where the upstream SVG has no equivalent. Icebreaker decks
-      // without quest coordinates still have a named entry in the legend.
-      const variants = new Set([plan.key, ...(plan.altMaps || [])]);
-      const ids = new Set(Object.values(mapFeed.data.maps).filter(row => variants.has(row.normalizedName)).map(row => row.id));
-      const relevant = new Set();
-      for (const id of ids) {
-        const sample = { id, locations: [], unpositioned: [] };
-        addObjectives(sample, tasks, frame.position, floors);
-        sample.locations.forEach(row => row.floorIds.forEach(floor => relevant.add(floor)));
-      }
       const tiledFloors = floors.filter(floor => floor.tilePath && !floor.image && relevant.has(floor.id));
       const tileFrame = makeProjection(plan, 2);
       for (const floor of tiledFloors) {
@@ -201,26 +218,24 @@ async function main() {
         const floorIds = classifyFloor(floors, { x, z, y: elevation }, label.bottom, label.top);
         return point ? [{ name: label.text, ...point, floorIds }] : [];
       });
-      const aliases = new Set([plan.key, ...(plan.altMaps || [])]);
-      for (const variant of Object.values(mapFeed.data.maps).filter(row => aliases.has(row.normalizedName))) {
-        const record = { id: variant.id, name: mapNames.data[variant.name], slug: variant.normalizedName,
-          ...art, baseFloor: 'base', floors: legend, author: plan.author, authorUrl: plan.authorLink, labels, locations: [], unpositioned: [] };
-        addObjectives(record, tasks, frame.position, floors);
-        output.maps.push(record);
+      for (const {record, output} of records) {
+        output.maps.push({...record, ...art, baseFloor:'base', floors:legend, author:plan.author, authorUrl:plan.authorLink, labels});
       }
     }
     await writeFile(path.join(planDir, 'SVG-LICENSE.txt'), vectorLicense);
     await writeFile(path.join(planDir, 'CONFIG-LICENSE.txt'), configLicense);
     await writeFile(path.join(planDir, 'CREDITS.txt'), [
       'SVG plans by Shebuka and the Escape from Tarkov SVG Maps Project. Calibrated floor groups selected and scaled into standalone images.',
-      output.artworkSource, 'CC BY-NC-SA 4.0. See SVG-LICENSE.txt. The project prohibits use in cheating software.',
+      modes[0].output.artworkSource, 'CC BY-NC-SA 4.0. See SVG-LICENSE.txt. The project prohibits use in cheating software.',
       'Labs, Labyrinth and ground-plan overlay tiles by Tarkov.dev. Icebreaker tiles by TarkovBOT.eu. Tiles combined into game-map overviews.',
       'Map bounds, labels and projection configuration from Tarkov.dev. See CONFIG-LICENSE.txt.', configUrl,
-      'Quest positions and game map names from the regular Tarkov.dev feed.', output.source, '',
+      'Quest positions and map variants from the corresponding PvP, PvE, or Seasonal Tarkov.dev feed.', modes[0].output.source, '',
     ].join('\n'));
-    await writeFile(path.join(directory, 'quest-maps.json'), JSON.stringify(output) + '\n');
-    console.log('Generated ' + output.maps.length + ' map variants and '
-      + output.maps.reduce((sum, map) => sum + map.locations.length, 0) + ' quest markers.');
+    for (const {output} of modes) {
+      const filename = questMapFile(output.mode);
+      await writeFile(path.join(directory, filename), JSON.stringify(output) + '\n');
+      console.log(`${output.mode}: ${output.maps.length} map variants, ${output.maps.reduce((n, m) => n + m.locations.length, 0)} quest markers.`);
+    }
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }
 

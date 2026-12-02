@@ -4,5 +4,5 @@ CC BY-NC-SA 4.0. See SVG-LICENSE.txt. The project prohibits use in cheating soft
 Labs, Labyrinth and ground-plan overlay tiles by Tarkov.dev. Icebreaker tiles by TarkovBOT.eu. Tiles combined into game-map overviews.
 Map bounds, labels and projection configuration from Tarkov.dev. See CONFIG-LICENSE.txt.
 https://raw.githubusercontent.com/the-hideout/tarkov-dev/0d4ade4df72acbadb01787faf82ea355716af979/src/data/maps.json
-Quest positions and game map names from the regular Tarkov.dev feed.
+Quest positions and map variants from the corresponding PvP, PvE, or Seasonal Tarkov.dev feed.
 https://json.tarkov.dev/endpoints

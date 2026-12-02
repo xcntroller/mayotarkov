@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
+import { loadData, refreshData } from '../src/data.js';
+import { MODES, providerMode, snapshotFile } from '../src/modes.js';
+
+const snapshots = {};
+for (const mode of Object.keys(MODES)) {
+  const file = await readFile(new URL('../public/data/' + snapshotFile(mode), import.meta.url));
+  snapshots[mode] = JSON.parse(gunzipSync(file));
+}
+
+function stubCache(t, entries = new Map()) {
+  const fakeDB = {
+    open() {
+      const open = { result: {
+        close() {},
+        transaction() {
+          const transaction = { objectStore() { return {
+            get(key) {
+              queueMicrotask(() => transaction.oncomplete());
+              return { result: entries.get(key) };
+            },
+            put(value, key) {
+              entries.set(key, value);
+              queueMicrotask(() => transaction.oncomplete());
+              return { result: key };
+            },
+          }; } };
+          return transaction;
+        },
+      } };
+      queueMicrotask(() => open.onsuccess());
+      return open;
+    },
+  };
+  Object.defineProperty(globalThis, 'indexedDB', { value: fakeDB, configurable: true });
+  t.after(() => delete globalThis.indexedDB);
+  return entries;
+}
+
+test('every bundled mode uses its own market, quest roster and seasonal metadata', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(url);
+    const mode = Object.keys(MODES).find(key => url === '/data/' + snapshotFile(key));
+    assert.ok(mode);
+    return Response.json(snapshots[mode]);
+  });
+  const result = await Promise.all(Object.keys(MODES).map(mode => loadData(mode)));
+  assert.deepEqual(result.map(data => data.source.mode), Object.keys(MODES));
+  assert.equal(new Set(calls).size, 3);
+  assert.notDeepEqual(result[0].quests.map(q => q.id), result[1].quests.map(q => q.id));
+  assert.notDeepEqual(result[0].quests.map(q => q.id), result[2].quests.map(q => q.id));
+  assert.ok(result[0].items.some((item, index) => item.price !== result[1].items[index]?.price));
+  assert.ok(result[2].source.season.id && result[2].source.season.name);
+});
+
+test('legacy PvP cache remains usable and a mismatched cache or bundle is rejected', async t => {
+  stubCache(t, new Map([['regular-en-v1', snapshots.regular], ['pve-en-v1', snapshots.regular]]));
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(snapshots.regular));
+  assert.equal((await loadData()).source.status, 'cached');
+  assert.equal(mock.mock.callCount(), 0);
+  await assert.rejects(loadData('pve'), /pve data/);
+  assert.equal(mock.mock.calls[0].arguments[0], '/data/snapshot-pve.json.gz');
+  await assert.rejects(loadData('typo'), /Unknown game mode/);
+});
+
+function rawFetcher(url, ended = false) {
+  if (url.startsWith('/')) return Response.json({ groups: { Physical: { Endurance: ['Increases stamina'] } } });
+  const [provider, endpoint] = new URL(url).pathname.slice(1).split('/');
+  const mode = Object.keys(MODES).find(key => providerMode(key) === provider);
+  assert.ok(mode);
+  const itemId = 'item-' + mode;
+  const price = { regular: 10, pve: 20, seasonal: 30 }[mode];
+  const data = {
+    items: { items: { [itemId]: { id: itemId, normalizedName: itemId, name: itemId, types: [], lastLowPrice: price, basePrice: price } },
+      skills: [{ id: 'Endurance', name: 'Endurance' }], handbookCategories: {}, itemCategories: {},
+      fleaMarket: { enabled: true, minPlayerLevel: 15, sellOfferFeeRate: .05, sellRequirementFeeRate: .05 } },
+    items_en: { [itemId]: itemId },
+    tasks: { tasks: { q: { id: mode, trader: 't', name: 'quest', normalizedName: 'quest' } } },
+    tasks_en: { quest: 'Quest' }, traders: { t: { id: 't', name: 't' } }, traders_en: { t: 'Trader' },
+    crafts: [{ id: mode, productItem: { item: itemId, count: 1 }, requiredItems: [], station: 's', duration: 60 }],
+    hideout: { s: { name: 'workbench', normalizedName: 'workbench' } }, hideout_en: { workbench: 'Workbench' },
+    maps_en: { map: 'Map' }, season: { id: 'season-test', name: 'season-name', start: 1, end: ended ? 2 : Date.now() + 1e8 },
+    season_en: { 'season-name': 'Test season' },
+  };
+  assert.ok(Object.hasOwn(data, endpoint));
+  return Response.json({ data: data[endpoint] }, { headers: { 'Last-Modified': new Date().toUTCString() } });
+}
+
+test('overlapping refreshes coalesce by mode and write isolated live caches', async t => {
+  const entries = stubCache(t);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async url => { calls.push(url); return rawFetcher(url); });
+  const pending = Object.keys(MODES).map(mode => refreshData(snapshots[mode], { force: true }));
+  assert.equal(refreshData(snapshots.pve, { force: true }), pending[1]);
+  const fresh = await Promise.all(pending);
+  assert.deepEqual(fresh.map(data => data.source.status), ['live', 'live', 'live']);
+  assert.deepEqual(fresh.map(data => data.items[0].price), [10, 20, 30]);
+  for (const data of fresh) {
+    const mode = data.source.mode;
+    assert.equal(data.quests[0].id, mode);
+    assert.equal(calls.filter(url => url.endsWith('/' + providerMode(mode) + '/items')).length, 1);
+    assert.equal(entries.get(mode + '-en-v1').source.mode, mode);
+    assert.equal((await loadData(mode)).items[0].price, data.items[0].price);
+  }
+  assert.equal(fresh[2].source.season.id, 'season-test');
+});
+
+test('a season with expired metadata retains its own dated offline data', async t => {
+  t.mock.method(globalThis, 'fetch', async url => rawFetcher(url, true));
+  const result = await refreshData(snapshots.seasonal, { force: true });
+  assert.equal(result.source.status, 'offline');
+  assert.deepEqual(result.source.season, snapshots.seasonal.source.season);
+  assert.equal(result.items, snapshots.seasonal.items);
+});
+
+test('a bundled new season takes precedence over an expired cached season', async t => {
+  const prior = { ...snapshots.seasonal, source: { ...snapshots.seasonal.source,
+    season: { id: 'previous', name: 'Previous season', start: 1, end: 2 } } };
+  stubCache(t, new Map([['seasonal-en-v1', prior]]));
+  t.mock.method(globalThis, 'fetch', async () => Response.json(snapshots.seasonal));
+  const result = await loadData('seasonal');
+  assert.equal(result.source.season.id, snapshots.seasonal.source.season.id);
+  assert.equal(result.source.status, 'snapshot');
+});

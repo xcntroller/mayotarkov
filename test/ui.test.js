@@ -91,6 +91,15 @@ test('record a skill level and restore it from the serialized profile', async t 
     reloaded.get('[data-expand="Endurance"]').click();
   }
   assert.equal(reloaded.get('[data-skill-level="Endurance"]').value, '2');
+
+  reloaded.get('[data-skill="Endurance"][data-step="-1"]').click();
+  reloaded.get('[data-skill="Endurance"][data-step="-1"]').click();
+  assert.equal(reloaded.profile().skillLevels.Endurance ?? 0, 0);
+  const reset = await load('skills', reloaded.profile());
+  if (reset.get('[data-expand="Endurance"]').getAttribute('aria-expanded') === 'false') {
+    reset.get('[data-expand="Endurance"]').click();
+  }
+  assert.equal(reset.get('[data-skill-level="Endurance"]').value, '0');
 });
 
 test('reopening item details produces one watchlist change per click', async t => {

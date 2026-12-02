@@ -60,6 +60,9 @@ function applyProfileChange(latest, previous, patch) {
   for (const key of ['skillLevels','completedObjectives']) {
     if (!patch[key]) continue;
     merged[key] = {...latest[key]};
+    for (const id of Object.keys(previous[key])) {
+      if (!Object.hasOwn(patch[key],id)) delete merged[key][id];
+    }
     for (const [id,value] of Object.entries(patch[key])) {
       if (value === previous[key][id]) continue;
       merged[key][id] = key === 'skillLevels' ? value : applySelection(latest[key][id] || [],previous[key][id] || [],value);

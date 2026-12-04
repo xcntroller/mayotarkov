@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import { Window } from 'happy-dom';
 import archives from '../src/event-reference.json' with { type: 'json' };
+import { withEventCatalog } from '../src/event-catalog.js';
 import { bindEvents, renderEvents } from '../src/events.js';
+import { focusQuest, renderQuests } from '../src/quests.js';
 import { questHeader, questLocation } from '../src/quest-workspace.js';
+import { withTaskCatalog } from '../src/task-catalog.js';
 import { esc, icon } from '../src/ui.js';
 
 function setup(t, overrides = {}) {
@@ -101,6 +106,91 @@ test('active event task controls preserve shared progress semantics and remain o
   assert.deepEqual(ctx.state.activeQuests,[]);
   action('failed');
   assert.deepEqual(ctx.state.failedQuests,[]);
+});
+
+test('recording completion preserves the chosen route and leaves other branches unchecked', t => {
+  const { ctx, render, find } = setup(t, {
+    event:{startsAt:'2000-01-01',endsAt:'2099-01-01'}, params:{event:'seasonal-event',quest:'begin'},
+  });
+  const task = ctx.data.quests.find(q => q.id === 'begin');
+  task.objectives.push(
+    { id:'skier-step', description:'Skier route · Deliver the supplies', route:'Skier' },
+    { id:'therapist-step', description:'Therapist route · Deliver the supplies', route:'Therapist' },
+  );
+  render();
+  const step = id => find(`[data-ev-step="${id}"]`);
+  const complete = () => find('[data-ev-task="begin"] [data-ev-action="completed"]').click();
+  step('skier-step').click();
+  complete();
+  assert.deepEqual(new Set(ctx.state.completedObjectives.begin),new Set(['skier-step','signal']));
+  assert.equal(step('therapist-step').checked,false);
+  step('skier-step').click();
+  assert.deepEqual(ctx.state.completedQuests,['begin']);
+  assert.deepEqual(ctx.state.completedObjectives.begin,['signal']);
+
+  delete ctx.state.completedObjectives.begin;
+  render();
+  assert.equal(step('signal').checked,true);
+  assert.equal(step('skier-step').checked,false);
+  assert.equal(step('therapist-step').checked,false);
+});
+
+test('completed Halloween dossiers show only recorded objectives from the alternative routes', t => {
+  const { ctx, render, find } = setup(t,{readOnly:true});
+  ctx.data = withEventCatalog({ source:{mode:'pve'}, quests:[] });
+  for (const slug of ['halloween-tightening-the-quarantine','halloween-a-new-vaccine']) {
+    const task = ctx.data.quests.find(q => q.slug === slug);
+    const selected = task.objectives.find(o => o.route === 'Skier');
+    assert.ok(selected);
+    ctx.state.completedQuests = [task.id];
+    ctx.state.completedObjectives = { [task.id]:[selected.id] };
+    ctx.eventParams = new URLSearchParams({ event:task.eventId, quest:task.id });
+    render();
+    const rows = [...find('.ev-task[open]').querySelectorAll('.ev-objectives li')];
+    assert.deepEqual(rows.filter(li => li.textContent.startsWith('Checked ·')).map(li => li.textContent),
+      ['Checked · ' + selected.description]);
+    assert.ok(rows.some(li => li.textContent.startsWith('Unchecked · Therapist route')));
+  }
+});
+
+test('Shifting Balance links its three reissued quests to their current PvE dossiers without sharing progress', async t => {
+  const { ctx, container, render, find } = setup(t);
+  const bytes = await readFile(new URL('../public/data/snapshot-pve.json.gz',import.meta.url));
+  ctx.data = withTaskCatalog(JSON.parse(gunzipSync(bytes)),{ source:{modes:[]}, chapters:[] });
+  const event = ctx.data.events.find(e => e.id === 'shifting-balance-2026');
+  ctx.eventParams = new URLSearchParams({event:event.id});
+  const history = ctx.data.quests.filter(q => q.kind === 'event' && q.eventId === event.id);
+  const reissue = history.find(q => q.name === 'Scope the Clearing');
+  ctx.state.completedQuests = [reissue.id];
+  ctx.availability = undefined;
+  render();
+  const linked = [...container.querySelectorAll('.ev-task-body a[href^="#quests/side"]')];
+  assert.deepEqual(linked.map(a => a.closest('details').querySelector('strong').textContent).sort(),
+    ['A Familiar Face...', 'Ease the Move', 'Scope the Clearing']);
+  const detail = find(`[data-ev-task="${reissue.id}"]`);
+  assert.equal(detail.querySelector('.q-status').textContent,'Completed');
+  const sideHref = detail.querySelector('a[href^="#quests/side"]').getAttribute('href');
+  const sideId = new URLSearchParams(sideHref.split('?')[1]).get('quest');
+  assert.equal(sideId,reissue.providerQuestId);
+  assert.notEqual(sideId,reissue.id);
+  ctx.questTab = 'side';
+  focusQuest(sideId);
+  container.innerHTML = renderQuests(ctx);
+  assert.equal(find('.q-dossier h2').textContent,'Scope the Clearing');
+  assert.notEqual(find('.q-dossier-head .q-status').textContent,'Completed');
+  const archive = find('.q-links a[href^="#quests/events"]');
+  assert.equal(archive.textContent,'Shifting Balance archive');
+  const target = new URLSearchParams(archive.getAttribute('href').split('?')[1]);
+  assert.equal(target.get('event'),event.id);
+  assert.equal(target.get('quest'),reissue.id);
+
+  ctx.data.quests = ctx.data.quests.filter(q => q.id !== sideId);
+  ctx.data.quests.push({id:'similarly-named-side',kind:'side',name:reissue.name});
+  render();
+  assert.equal(find(`[data-ev-task="${reissue.id}"] a[href^="#quests/side"]`),null);
+  focusQuest('similarly-named-side');
+  container.innerHTML = renderQuests(ctx);
+  assert.equal(find('.q-links a[href^="#quests/events"]'),null);
 });
 
 test('upcoming events, unknown windows and archived characters present task details for reading', t => {

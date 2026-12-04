@@ -86,7 +86,8 @@ export function withTaskCatalog(data, reference) {
   });
 
   const storySeasonVerified = mode === 'seasonal' ? Boolean(season && reference.source.seasonIds?.includes(season)) : null;
-  const catalog = { ...data, quests: [...addAccessChain(side, mode), ...story], storySource: reference.source, storyScope: scope, storySeasonVerified };
-  const permanent = withKappaRoute(withQuestStartReference(catalog));
-  return { ...permanent, events: eventCatalog.events, quests: [...permanent.quests, ...eventQuests] };
+  const catalog = withQuestStartReference({ ...data, quests: [...addAccessChain(side, mode), ...story, ...eventQuests],
+    storySource: reference.source, storyScope: scope, storySeasonVerified });
+  const permanent = withKappaRoute({ ...catalog, quests: catalog.quests.filter(q => q.kind !== 'event') });
+  return { ...permanent, events: eventCatalog.events, quests: [...permanent.quests, ...catalog.quests.filter(q => q.kind === 'event')] };
 }

@@ -24,7 +24,7 @@
 .ev-file-head dt { color: var(--muted); font: .83rem/1.4 var(--body); }
 .ev-file-head dd { margin: .15rem 0 0; font: .84rem/1.45 var(--mono); }
 .ev-sources { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
-.ev-sources a, .ev-task-body > a { display: inline-flex; align-items: center; gap: .28rem; min-height: 2rem; color: var(--accent); font-size: .9rem; }
+.ev-sources a { display: inline-flex; align-items: center; gap: .28rem; min-height: 2rem; color: var(--accent); font-size: .9rem; }
 .ev-note { margin: .7rem 0 1rem; color: var(--muted); font-size: .95rem; }
 .ev-note a, .ev-relations a { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
 .ev-task-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1rem; margin: 1.3rem 0 0; padding: .5rem 0; border-bottom: 1px solid #676c58; }

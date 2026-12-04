@@ -242,42 +242,48 @@
             "description": "Skier route · Hand over 5 found-in-raid medkits that stop heavy bleeding.",
             "count": 5,
             "optional": false,
-            "maps": []
+            "maps": [],
+            "route": "Skier"
           },
           {
             "id": "event-step:halloween-tightening-the-quarantine:skier-balm",
             "description": "Skier route · Hand over 2 found-in-raid medical balms.",
             "count": 2,
             "optional": false,
-            "maps": []
+            "maps": [],
+            "route": "Skier"
           },
           {
             "id": "event-step:halloween-tightening-the-quarantine:skier-surgery",
             "description": "Skier route · Hand over 2 found-in-raid surgical kits.",
             "count": 2,
             "optional": false,
-            "maps": []
+            "maps": [],
+            "route": "Skier"
           },
           {
             "id": "event-step:halloween-tightening-the-quarantine:therapist-medkits",
             "description": "Therapist route · Hand over 7 found-in-raid medkits that stop heavy bleeding.",
             "count": 7,
             "optional": false,
-            "maps": []
+            "maps": [],
+            "route": "Therapist"
           },
           {
             "id": "event-step:halloween-tightening-the-quarantine:therapist-balm",
             "description": "Therapist route · Hand over 3 found-in-raid medical balms.",
             "count": 3,
             "optional": false,
-            "maps": []
+            "maps": [],
+            "route": "Therapist"
           },
           {
             "id": "event-step:halloween-tightening-the-quarantine:therapist-surgery",
             "description": "Therapist route · Hand over 3 found-in-raid surgical kits.",
             "count": 3,
             "optional": false,
-            "maps": []
+            "maps": [],
+            "route": "Therapist"
           }
         ],
         "requirements": [
@@ -622,7 +628,8 @@
             "optional": false,
             "maps": [
               "Infected Factory"
-            ]
+            ],
+            "route": "Skier"
           },
           {
             "id": "event-step:halloween-a-new-vaccine:lab",
@@ -631,21 +638,24 @@
             "optional": false,
             "maps": [
               "Infected Lab"
-            ]
+            ],
+            "route": "Skier"
           },
           {
             "id": "event-step:halloween-a-new-vaccine:exit-item",
             "description": "Skier route · Find the special extraction item.",
             "count": 1,
             "optional": true,
-            "maps": []
+            "maps": [],
+            "route": "Skier"
           },
           {
             "id": "event-step:halloween-a-new-vaccine:dollars",
             "description": "Skier route · Hand over 2,000 US dollars.",
             "count": 2000,
             "optional": false,
-            "maps": []
+            "maps": [],
+            "route": "Skier"
           },
           {
             "id": "event-step:halloween-a-new-vaccine:survive",
@@ -655,7 +665,8 @@
             "maps": [
               "Infected Factory",
               "Infected Lab"
-            ]
+            ],
+            "route": "Therapist"
           }
         ],
         "requirements": [
@@ -915,6 +926,510 @@
         "gates": {},
         "idSourceUrl": "https://www.tarkovhead.com/en/quest/regular/halloween-the-final-push",
         "description": "The archived objective count reflects the later Halloween balance update."
+      }
+    ]
+  },
+  {
+    "id": "shifting-balance-2026",
+    "name": "Shifting Balance",
+    "startsAt": "2026-09-08",
+    "endsAt": null,
+    "verifiedEndedAt": "2026-10-30T08:12:10.296Z",
+    "modes": [
+      "regular",
+      "pve",
+      "seasonal"
+    ],
+    "sourceUrl": "https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503",
+    "archiveUrl": "https://tarkov-market.com/events/shifting-balance",
+    "endSourceUrl": "https://tarkov-market.com/events/shifting-balance",
+    "modeSourceUrl": "https://tarkovforge.com/task-guide/callsign-malachite",
+    "tasks": [
+      {
+        "id": "6a7637fed31fb1191903fc07",
+        "slug": "fog-of-war",
+        "name": "Fog of War",
+        "trader": "Prapor",
+        "url": "https://tarkov-market.com/progression/quests?quest=dd5e64b1-7826-54f4-804d-6db97d78ea3a",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Fog_of_War",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "6a7638da551e8b1d9833cbf2",
+            "description": "Scout the BRDM position at the north end of the water treatment plant.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "6a76390d6df68206a60d6ee0",
+            "description": "Scout the checkpoint tower southwest of the plant.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "6a763953deb7bbb88ff01714",
+            "description": "Survey the plant from a building rooftop.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [],
+        "gates": {
+          "excludes": [],
+          "traders": [
+            {
+              "traderId": "54cb50c76803fa8b248b4571",
+              "trader": "Prapor",
+              "type": "level",
+              "compare": ">=",
+              "value": 2,
+              "source": "https://tarkov-market.com/progression/quests?quest=dd5e64b1-7826-54f4-804d-6db97d78ea3a"
+            }
+          ]
+        }
+      },
+      {
+        "id": "6a763a2fce9a947b4d0918a6",
+        "slug": "number-temporarily-unavailable",
+        "name": "Number Temporarily Unavailable",
+        "trader": "Prapor",
+        "url": "https://tarkov-market.com/progression/quests?quest=8ac9b35a-53e8-5fa6-9bcb-29b9b2ecb854",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Number_Temporarily_Unavailable",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:762a2a54-5747-512b-bf41-e4f1b7b97e7f",
+            "description": "Stash three electronic components in Prapor’s camp.",
+            "count": 3,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:96db4b34-0ca4-5847-8e2e-313d3f4bade3",
+            "description": "Leave a military cable at Prapor’s camp.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:0a9cc68b-7cb5-574e-a218-4a71ac727b16",
+            "description": "Stash three capacitors in the camp.",
+            "count": 3,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a7637fed31fb1191903fc07",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://tarkov-market.com/progression/quests?quest=8ac9b35a-53e8-5fa6-9bcb-29b9b2ecb854"
+          }
+        ],
+        "gates": {
+          "excludes": []
+        }
+      },
+      {
+        "id": "6a763c7bd31fb1191903fc15",
+        "slug": "all-inclusive-support",
+        "name": "All-Inclusive Support",
+        "trader": "Prapor",
+        "url": "https://tarkov-market.com/progression/quests?quest=54f26f2c-5126-5422-98e8-12a7e7196097",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/All-Inclusive_Support",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:9ce8e32d-8516-51c3-99a8-6b57d5f85818",
+            "description": "Eliminate 15 targets on Lighthouse.",
+            "count": 15,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:a0a5b970-e109-5aaf-95a9-efebda58701d",
+            "description": "Transit from Lighthouse to Reserve.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:bb3ada65-f9af-50e1-863c-85564b939c73",
+            "description": "Fire a red signal flare at the abandoned mountain lake cabin.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a763a2fce9a947b4d0918a6",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://tarkov-market.com/progression/quests?quest=54f26f2c-5126-5422-98e8-12a7e7196097"
+          }
+        ],
+        "gates": {
+          "excludes": []
+        }
+      },
+      {
+        "id": "event:shifting-balance-2026:6a763df2161e4b45b1015663",
+        "providerQuestId": "6a763df2161e4b45b1015663",
+        "separateSideOffer": true,
+        "slug": "a-familiar-face",
+        "name": "A Familiar Face...",
+        "trader": "Skier",
+        "url": "https://consolepcgaming.com/escape-from-tarkov-a-familiar-face-event-quest-guide/",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/A_Familiar_Face...",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:0a5970b5-5318-5ca8-8811-7a0be509ea22",
+            "description": "Use the Armored Train extract on Lighthouse while wearing Kirasa-N or NFM THOR CRV armor.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a763c7bd31fb1191903fc15",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://consolepcgaming.com/escape-from-tarkov-a-familiar-face-event-quest-guide/"
+          }
+        ],
+        "gates": {
+          "excludes": []
+        },
+        "idSourceUrl": "https://tarkov-market.com/progression/quests?quest=5af957c2-6d4d-5d3a-92dd-b1b0c10c925f"
+      },
+      {
+        "id": "event:shifting-balance-2026:6a763f35ce9a947b4d0918b6",
+        "providerQuestId": "6a763f35ce9a947b4d0918b6",
+        "separateSideOffer": true,
+        "slug": "scope-the-clearing",
+        "name": "Scope the Clearing",
+        "trader": "Skier",
+        "url": "https://consolepcgaming.com/escape-from-tarkov-scope-the-clearing-event-quest-guide/",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Scope_the_Clearing",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:53bd5263-065e-5843-9add-799868b8faee",
+            "description": "Place a Wi-Fi Camera at the first train-platform position.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:e01558d8-d0b3-5e56-b651-63a52f4be950",
+            "description": "Place a second camera at the other train-platform position.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:9bec2680-a82c-5d25-8f48-1cc4f904cf74",
+            "description": "Place the third camera near the Woods transit.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a763df2161e4b45b1015663",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://consolepcgaming.com/escape-from-tarkov-scope-the-clearing-event-quest-guide/"
+          }
+        ],
+        "gates": {
+          "excludes": []
+        },
+        "idSourceUrl": "https://tarkov-market.com/progression/quests?quest=d5e41fbd-a484-54b8-b77f-00d6e5186153"
+      },
+      {
+        "id": "6a76422ae432ba0a190a7fe4",
+        "slug": "lose-the-tail",
+        "name": "Lose the Tail",
+        "trader": "Prapor",
+        "url": "https://tarkov-market.com/progression/quests?quest=b901bb65-43a9-5cdb-badf-1de518edc826",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Lose_the_Tail",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:b8d19b68-6e29-5177-ba41-f82587c784e4",
+            "description": "Eliminate five of Glukhar’s guards on Lighthouse.",
+            "count": 5,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:b52a27af-6543-579e-a479-64e70fcd0352",
+            "description": "Eliminate Glukhar on Lighthouse.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a763c7bd31fb1191903fc15",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://tarkov-market.com/progression/quests?quest=b901bb65-43a9-5cdb-badf-1de518edc826"
+          }
+        ],
+        "gates": {
+          "excludes": []
+        }
+      },
+      {
+        "id": "6a764367850f975dc00bc5bd",
+        "slug": "callsign-malachite",
+        "name": "Callsign Malachite",
+        "trader": "Prapor",
+        "url": "https://tarkov-market.com/progression/quests?quest=d63d29a8-4ca7-5013-bae1-a8d5cf41b549",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Callsign_Malachite",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:fb59790f-3fe2-52d6-818a-3e1c28d03a12",
+            "description": "Recover the BEAR operative’s personnel file on Lighthouse.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:6d8a653d-9d2c-54ab-8a85-87e23cb143d9",
+            "description": "Deliver the file to Prapor.",
+            "count": 1,
+            "optional": false,
+            "maps": []
+          },
+          {
+            "id": "tarkov-market:65854c9b-8c63-5498-9e4b-184c9ad2e3fe",
+            "description": "Read Tretyakov’s file.",
+            "count": 1,
+            "optional": true,
+            "maps": []
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a76422ae432ba0a190a7fe4",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://tarkov-market.com/progression/quests?quest=d63d29a8-4ca7-5013-bae1-a8d5cf41b549"
+          }
+        ],
+        "gates": {
+          "excludes": []
+        }
+      },
+      {
+        "id": "event:shifting-balance-2026:6a764462e432ba0a190a7fe9",
+        "providerQuestId": "6a764462e432ba0a190a7fe9",
+        "separateSideOffer": true,
+        "slug": "ease-the-move",
+        "name": "Ease the Move",
+        "trader": "Peacekeeper",
+        "url": "https://consolepcgaming.com/escape-from-tarkov-ease-the-move-event-quest-guide/",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Ease_the_Move",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:22eff7b7-bb2d-5a7c-ab71-4fb530c11d50",
+            "description": "Mark the first Rogue stash in the island village with an MS2000.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:bb188ac1-766f-5ac1-8b38-9580b19f8be1",
+            "description": "Mark the second village stash with an MS2000.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          },
+          {
+            "id": "tarkov-market:2f7abb7b-4e0d-504b-b5c2-a0dc6872fd91",
+            "description": "Mark the stash by the grotto with an MS2000.",
+            "count": 1,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a764367850f975dc00bc5bd",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://consolepcgaming.com/escape-from-tarkov-ease-the-move-event-quest-guide/"
+          }
+        ],
+        "gates": {
+          "excludes": []
+        },
+        "idSourceUrl": "https://tarkov-market.com/progression/quests?quest=17806d38-689f-5604-bde1-a2130dd83ae6"
+      },
+      {
+        "id": "event:shifting-balance-2026:6a76466e752258ce02073d07",
+        "providerQuestId": "6a76466e752258ce02073d07",
+        "separateSideOffer": true,
+        "slug": "cut-down-to-the-root",
+        "name": "Cut Down to the Root",
+        "trader": "Jaeger",
+        "url": "https://consolepcgaming.com/escape-from-tarkov-cut-down-to-the-root-event-quest-guide/",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Cut_Down_to_the_Root",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:f7eff5eb-0091-5465-824f-4701f526da1e",
+            "description": "Eliminate 15 Rogues on Lighthouse.",
+            "count": 15,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a764367850f975dc00bc5bd",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://consolepcgaming.com/escape-from-tarkov-cut-down-to-the-root-event-quest-guide/"
+          }
+        ],
+        "gates": {
+          "excludes": [
+            {
+              "id": "6a885ad91006f9d30a0ed61b",
+              "statuses": [
+                "complete"
+              ],
+              "source": "https://consolepcgaming.com/escape-from-tarkov-cut-down-to-the-root-event-quest-guide/"
+            }
+          ]
+        },
+        "idSourceUrl": "https://tarkov-market.com/progression/quests?quest=450540be-29ae-59d9-b5a7-db99c06d116c"
+      },
+      {
+        "id": "event:shifting-balance-2026:6a885ad91006f9d30a0ed61b",
+        "providerQuestId": "6a885ad91006f9d30a0ed61b",
+        "separateSideOffer": true,
+        "slug": "preserve-a-valuable-piece",
+        "name": "Preserve a Valuable Piece",
+        "trader": "Lightkeeper",
+        "url": "https://consolepcgaming.com/escape-from-tarkov-preserve-a-valuable-piece-event-quest-guide/",
+        "wikiUrl": "https://escapefromtarkov.fandom.com/wiki/Preserve_a_Valuable_Piece",
+        "maps": [
+          "Lighthouse"
+        ],
+        "objectives": [
+          {
+            "id": "tarkov-market:990504a0-ca7a-4297-bbbb-03af0e78d9e5",
+            "description": "Eliminate seven PMCs on Lighthouse.",
+            "count": 7,
+            "optional": false,
+            "maps": [
+              "Lighthouse"
+            ]
+          }
+        ],
+        "requirements": [
+          {
+            "id": "6a764367850f975dc00bc5bd",
+            "statuses": [
+              "complete"
+            ],
+            "source": "https://consolepcgaming.com/escape-from-tarkov-preserve-a-valuable-piece-event-quest-guide/"
+          }
+        ],
+        "gates": {
+          "excludes": [
+            {
+              "id": "6a76466e752258ce02073d07",
+              "statuses": [
+                "complete"
+              ],
+              "source": "https://consolepcgaming.com/escape-from-tarkov-preserve-a-valuable-piece-event-quest-guide/"
+            }
+          ]
+        },
+        "idSourceUrl": "https://tarkov-market.com/progression/quests?quest=7b1add04-5728-4f6a-a4ab-5f37a7a1c11e"
       }
     ]
   },

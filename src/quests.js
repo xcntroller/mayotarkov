@@ -1,6 +1,7 @@
 import { questAvailability } from './availability.js';
 import { editionObjectiveWaiver } from './editions.js';
 import { traderUnlockRewards } from './quest-milestones.js';
+import { questLink } from './quest-workspace.js';
 import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
 
 const pageSize = 25;
@@ -17,9 +18,12 @@ function initialView(kind) {
 
 export function focusQuest(id) { requestedQuest = id; }
 
+// Completing a task does not establish which of its alternative routes was taken.
+const requiredOnEveryRoute = objective => !objective.optional && !objective.route;
+
 export function objectiveDone(state, questId, objective, kind = 'side') {
   return Boolean(state.completedObjectives?.[questId]?.includes(objective.id)
-    || (kind !== 'story' && !objective.optional && state.completedQuests?.includes(questId)));
+    || (kind !== 'story' && requiredOnEveryRoute(objective) && state.completedQuests?.includes(questId)));
 }
 
 function modeView(ctx) {
@@ -285,6 +289,21 @@ function traderRewardLines(ctx, quest) {
   return [...lines].map(([line, source]) => `<p class="q-trader-reward">${ctx.icon('user-round', 16)}${ctx.esc(line)} ${sourceLink(ctx,source,'Source')}</p>`).join('');
 }
 
+export function isCurrentSideOffer(eventTask, sideTask) {
+  return eventTask.kind === 'event' && eventTask.separateSideOffer === true && sideTask.kind === 'side'
+    && eventTask.id !== sideTask.id && eventTask.providerQuestId === sideTask.id;
+}
+
+function eventArchiveLinks(ctx, sideTask) {
+  if (sideTask.kind !== 'side') return '';
+  return ctx.data.quests.filter(q => isCurrentSideOffer(q,sideTask)).map(q => {
+    const event = ctx.data.events?.find(e => e.id === q.eventId);
+    if (!event) return '';
+    const target = questLink('events',{event:event.id,quest:q.id});
+    return `<a href="${ctx.esc(target)}">${ctx.icon('calendar',16)}${ctx.esc(event.name)} archive</a>`;
+  }).join('');
+}
+
 function dossier(ctx, q, result) {
   if (!q) return '';
   const { esc, state } = ctx;
@@ -313,7 +332,7 @@ function dossier(ctx, q, result) {
     ${story && q.description ? `<p class="q-chapter-description">${esc(q.description)}</p>` : ''}
     ${story ? storyFacts(ctx, q) : `<dl class="q-facts"><div><dt>Location</dt><dd>${esc(maps.length ? maps.join(', ') : q.map || 'Unlisted')}</dd></div><div><dt>Minimum PMC level</dt><dd>${q.level ?? (q.gates?.minimumLevel === 0 ? 'No listed minimum' : 'Unknown')}</dd></div><div><dt>Faction</dt><dd>${esc(q.faction === 'Any' ? 'Both' : q.faction || 'Unlisted')}</dd></div><div><dt>Experience</dt><dd>${Number(q.xp || 0).toLocaleString('en-US')} XP</dd></div></dl>`}
     <div class="q-links"><button type="button" data-track="${esc(q.id)}" aria-pressed="${tracked}"${disabled}>${ctx.icon('bookmark', 16)}${tracked ? 'Tracked' : story ? 'Track chapter' : 'Track quest'}</button>
-      ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}${sourceLink(ctx, q.wikiUrl || q.url, story ? 'Chapter source' : q.wikiUrl ? 'Wiki reference' : 'Quest reference')}</div>
+      ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}${eventArchiveLinks(ctx,q)}${sourceLink(ctx, q.wikiUrl || q.url, story ? 'Chapter source' : q.wikiUrl ? 'Wiki reference' : 'Quest reference')}</div>
     ${story ? statusSections + objectiveSection : objectiveSection + statusSections}
   </article>`;
 }
@@ -357,7 +376,7 @@ export function recordStatus(ctx, q, newStatus) {
   if (newStatus === 'completed') {
     patch.trackedQuests = membership(state.trackedQuests, q.id, false);
     if (q.kind !== 'story') {
-      const required = (q.objectives || []).filter(o => !o.optional).map(o => o.id);
+      const required = (q.objectives || []).filter(requiredOnEveryRoute).map(o => o.id);
       patch.completedObjectives = { ...state.completedObjectives, [q.id]: [...new Set([...(state.completedObjectives?.[q.id] || []), ...required])] };
     }
   } else if (completed) {
@@ -373,12 +392,12 @@ export function recordObjective(ctx, quest, objectiveId, checked) {
   const completedSideTask = quest.kind !== 'story' && state.completedQuests?.includes(quest.id);
   const recorded = new Set(state.completedObjectives?.[quest.id] || []);
   if (completedSideTask) {
-    for (const step of quest.objectives) if (!step.optional) recorded.add(step.id);
+    for (const step of quest.objectives) if (requiredOnEveryRoute(step)) recorded.add(step.id);
   }
   if (checked) recorded.add(objectiveId);
   else recorded.delete(objectiveId);
   const patch = { completedObjectives: { ...state.completedObjectives, [quest.id]: [...recorded] } };
-  if (completedSideTask && !objective.optional && !checked) {
+  if (completedSideTask && requiredOnEveryRoute(objective) && !checked) {
     patch.completedQuests = membership(state.completedQuests, quest.id, false);
     patch.activeQuests = membership(state.activeQuests, quest.id, true);
     patch.trackedQuests = membership(state.trackedQuests, quest.id, true);

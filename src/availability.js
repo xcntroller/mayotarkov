@@ -151,7 +151,7 @@ function eventWindow(quest, context) {
   const reason = {
     label:inMode ? eventLabels[status] : 'This event is unavailable in the selected mode',
     state:!inMode ? 'unmet' : status === 'active' ? 'met' : status === 'unknown' ? 'unknown' : 'unmet',
-    source:event?.sourceUrl,
+    source:status === 'archived' ? event?.endSourceUrl || event?.extensionSourceUrl || event?.archiveUrl || event?.sourceUrl : event?.sourceUrl,
   };
   if (reason.state === 'unknown') reason.unknownKind = 'source';
   if (next) reason.nextCheckAt = next;

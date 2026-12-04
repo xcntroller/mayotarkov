@@ -9,8 +9,17 @@ const guideUrl = slug => guide + slug + '/';
 const wiki = 'https://escapefromtarkov.fandom.com/wiki/';
 const observedUrl = 'https://raw.githubusercontent.com/szepiz/tarkov-quest-data/26e334a29f68743eedce4bd175a6e608354afb59/api/firstparty/quests.json';
 const starterGuide = 'https://tarkov.aquapado.com/guide/en/start/';
-const eventSource = 'https://tarkov-market.com/events/shifting-balance';
-const shiftingBalance = new Set(['6a763df2161e4b45b1015663', '6a763f35ce9a947b4d0918b6', '6a764462e432ba0a190a7fe9']);
+// TarkovGuide recorded these tasks again on November 28 (https://www.tarkovquesting.com/wiki/changes).
+// All three mode feeds now carry the revised starts.
+// The September event journal has its own archived prerequisite graph.
+const reissuedTasks = new Map([
+  ['6a763df2161e4b45b1015663', {slug:'a-familiar-face', source:'https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face...',
+    note:'Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.'}],
+  ['6a763f35ce9a947b4d0918b6', {slug:'scope-the-clearing', source:'https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing',
+    note:'The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.'}],
+  ['6a764462e432ba0a190a7fe9', {slug:'ease-the-move', source:'https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move',
+    note:'The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.'}],
+]);
 // Current starter guide names these seven offers once the giver opens. The pinned 1.1.0
 // PvE journal corroborates their identities and section; a section alone cannot establish
 // a start gate. In particular, Health Care Privacy appears under Essential, not LL1.
@@ -109,10 +118,10 @@ function collect(mode, raw, trackerData, seasonId, observed) {
         'The community guide lists ' + traders.get(q.trader) + ' loyalty level ' + manual.loyalty
           + '. This condition has no separate seasonal verification.', manual.source);
     }
-    if (shiftingBalance.has(q.id)) {
-      patch.offerCheck = { id: q.id + ':verify-offer',
-        label: 'Confirm that ' + traders.get(q.trader) + ' currently offers this Shifting Balance task', source: eventSource };
-      addNote(patch, 'This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.', eventSource);
+    const reissued = reissuedTasks.get(q.id);
+    if (reissued) {
+      assert.equal(q.normalizedName, reissued.slug);
+      addNote(patch, reissued.note, reissued.source);
     }
     if (starterOffers.has(q.id) && empty && tt) {
       const shot = observed.get(q.id);

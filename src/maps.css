@@ -111,3 +111,27 @@
   .qm-reference>summary{min-height:3rem}
   .qm-locations button,.qm-reference .qm-quest-link{min-height:2rem}
 }
+
+.qm-quest.is-quest-highlighted > summary,
+.qm-picked.is-quest-highlighted {
+  box-shadow: inset 3px 0 #f6ce83;
+  background-color: #3a3629;
+}
+.qm-pin.is-quest-highlighted:not(.is-selected) {
+  z-index: 3;
+}
+.qm-pin.is-quest-highlighted i {
+  box-shadow: 0 0 0 2px #382e19, 0 0 0 4px #ffdc8a, 0 0 0 6px #18190edb;
+}
+.qm-areas polygon.is-quest-highlighted {
+  stroke: #ffe2a0;
+  stroke-width: 3px;
+  stroke-dasharray: none;
+  fill: #ffd37768;
+}
+.qm-areas polygon.is-quest-highlighted.is-done {
+  fill: #a6cf8e68;
+}
+.qm-sheet.has-quest-highlight :is(.qm-pin, .qm-areas polygon):not(.is-quest-highlighted, .is-selected, :focus-visible, :hover) {
+  opacity: .4;
+}

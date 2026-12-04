@@ -66,6 +66,8 @@ test('confirmation status hides quest map links, default map choice, polygons, p
   assert.doesNotMatch(app.body.textContent,/Unconfirmed/);
   availability.set('side',{status:'completed'});
   app.render();
+  assert.equal(app.find('[data-qm-quest="side"]'),null);
+  app.find('[data-qm-scope="all"]').click();
   assert.match(app.find('[data-qm-quest="side"]').textContent,/Unconfirmed task/);
 });
 
@@ -125,7 +127,7 @@ test('map dossier distinguishes alternative objective keys, quantities, quest ke
   const quest = {id:'q',name:'Door check',neededKeys:[{map:'Ground Zero',itemIds:['a','b','c']},{map:'Customs',itemIds:['other']}],
     objectives:[{id:'pick',description:'Check the locked room',raid:{keyGroups:[['a','b'],['c']]},itemNeeds:[{itemIds:['a','b'],role:'use',count:2,consumed:true}]}]};
   const map = {...blank,locations:[{questId:'q',objectiveId:'pick',x:10,y:20}]};
-  const app = await setup(t,[map],[quest],new Map(),'quest=q',items);
+  const app = await setup(t,[map],[quest],new Map([['q',{status:'active'}]]),'quest=q',items);
   const picked = app.find('.qm-picked');
   assert.match(picked.textContent,/2 × Key a or Key b/);
   assert.match(picked.textContent,/Consumed/);
@@ -160,7 +162,8 @@ test('Cargo X shows either room key, Provocation lists both Kiba door keys, and 
   const {maps} = JSON.parse(await readFile(new URL('../public/data/quest-maps.json',import.meta.url)));
   const data = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot.json.gz',import.meta.url))));
   const get = name => data.quests.find(q => q.name === name).id;
-  const app = await setup(t,maps,data.quests,new Map(),'quest=' + get('Cargo X'),data.items);
+  const availability = new Map(['Cargo X','Provocation','Saving the Mole'].map(name => [get(name),{status:'active'}]));
+  const app = await setup(t,maps,data.quests,availability,'quest=' + get('Cargo X'),data.items);
   const cargo = app.find('[data-qm-objective="5a28183186f774398675d127"] .qm-keys');
   assert.match(cargo.textContent,/room 306 key or Health Resort east wing room 308 key/);
   assert.equal(cargo.querySelectorAll('li').length,1);
@@ -191,5 +194,84 @@ test('mode-specific extract panel resolves published Police Cordon payment, Fact
       app.navigate('map=ground-zero&layer=locks');
       assert.match(app.find('.qm-reference-list').textContent,/Locked trunk/);
     });
+  }
+});
+
+test('all four scopes filter pins, polygons, unplaced rows, and quest choices by the character’s evaluated statuses',async t => {
+  const cases = [
+    ['available','available'], ['running','active'], ['locked','blocked'], ['finished','completed'],
+    ['lost','failed'], ['unresolved','needs-confirmation'], ['missing',null]
+  ];
+  const quests = cases.map(([id]) => ({id,kind:'story',name:id,objectives:['pin','area','unplaced'].map(type => ({id:type,description:type}))}));
+  const availability = new Map(cases.filter(([,status])=>status).map(([id,status])=>[id,{status}]));
+  const map = {...blank,locations:quests.flatMap((q,i) => {
+    const x = 5 + i * 10;
+    return [
+      {questId:q.id,objectiveId:'pin',x,y:20},
+      {questId:q.id,objectiveId:'area',x,y:40,vertices:[{x,y:40},{x:x+2,y:40},{x,y:42}]}
+    ];
+  }),unpositioned:quests.map(q => ({questId:q.id,objectiveId:'unplaced'}))};
+  const app = await setup(t,[map],quests,availability);
+  app.ctx.state.trackedQuests = ['running','locked','missing','unresolved'];
+  app.render();
+  function check(scope, expected) {
+    const elements = selector => [...app.body.querySelectorAll(selector)];
+    const ids = nodes => nodes.map(e => e.closest('[data-qm-quest]').dataset.qmQuest).sort();
+    const shown = [...expected].sort();
+    assert.equal(app.params().scope,scope);
+    assert.equal(app.find('[data-qm-scope="' + scope + '"]').getAttribute('aria-pressed'),'true');
+    assert.deepEqual(ids(elements('[data-qm-quest]')),shown);
+    assert.deepEqual(ids(elements('.qm-unplaced [data-qm-objective]')),shown);
+    assert.deepEqual(elements('[data-qm-select="quest"] option').map(o=>o.value).filter(Boolean).sort(),shown);
+    assert.deepEqual(elements('[data-qm-pin]').map(p=>map.locations[Number(p.dataset.qmPin)].questId).sort(),shown);
+    assert.deepEqual(elements('[data-qm-area]').map(p=>map.locations[Number(p.dataset.qmArea)].questId).sort(),shown);
+  }
+  check('available',['available']);
+  app.find('[data-qm-scope="active"]').click();
+  check('active',['running']);
+  const saved = new URLSearchParams(app.params());
+  app.find('[data-qm-scope="tracked"]').click();
+  check('tracked',['running','locked']);
+  app.find('[data-qm-scope="all"]').click();
+  check('all',['available','running','locked','finished','lost']);
+  app.navigate(saved);
+  check('active',['running']);
+  app.navigate('scope=unknown-scope');
+  check('available',['available']);
+  assert.equal(app.ui.hasQuestMap('missing','regular',undefined,quests,availability),false);
+  assert.equal(app.ui.hasQuestMap('unresolved','regular',undefined,quests,availability),false);
+  availability.set('available',{status:'active'});
+  app.render();
+  check('available',[]);
+  app.find('[data-qm-scope="active"]').click();
+  check('active',['available','running']);
+});
+
+test('direct quest links reveal a known quest in its matching scope and respect an explicit conflicting filter',async t => {
+  const cases = [['available','available'],['running','active'],['locked','blocked'],['finished','completed'],['unknown','needs-confirmation'],['missing',null]];
+  const quests = cases.map(([id])=>({id,name:id,objectives:[{id:'p',description:'Go here'}]}));
+  const availability = new Map(cases.filter(([,s])=>s).map(([id,status])=>[id,{status}]));
+  const map = {...city,locations:quests.map((q,i)=>({questId:q.id,objectiveId:'p',x:i*10+5,y:30}))};
+  const app = await setup(t,[blank,map],quests,availability);
+  for (const [id,scope] of [['available','available'],['running','active'],['locked','all'],['finished','all']]) {
+    app.navigate('quest=' + id);
+    assert.equal(app.params().map,map.slug);
+    assert.equal(app.params().scope,scope);
+    assert.equal(app.params().quest,id);
+    assert.equal(app.find('[data-qm-select="quest"] option[selected]').value,id);
+    assert.equal(app.find('.qm-picked h3').textContent,id);
+  }
+  app.navigate('map=' + map.slug + '&scope=available&quest=running');
+  assert.equal(app.params().scope,'available');
+  assert.equal(app.params().quest,'');
+  assert.equal(app.find('[data-qm-select="quest"] option[selected]').value,'');
+  assert.equal(app.find('.qm-picked'),null);
+  assert.equal(app.find('[data-qm-quest="running"]'),null);
+  assert.ok(app.find('[data-qm-quest="available"]'));
+  for (const id of ['unknown','missing','not-in-catalog']) {
+    app.navigate('quest=' + id);
+    assert.equal(app.params().map,blank.slug);
+    assert.equal(app.params().scope,'available');
+    assert.equal(app.params().quest,'');
   }
 });

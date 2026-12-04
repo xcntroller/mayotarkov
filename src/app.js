@@ -39,7 +39,7 @@ function context() {
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
     questTab, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
-    openMap: map => navigateHash(questLink('map', {map, mode})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
+    openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
     get availability() {
       if (availability) return availability;
       availability = questAvailability(data,state);
@@ -91,7 +91,7 @@ function setMapParams({map,quest,scope,floor,layer,faction}) {
   if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
-  if (scope === 'all' || scope === 'tracked') params.set('scope',scope);
+  if (scope) params.set('scope',scope);
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
   if (['extracts','locks'].includes(layer)) params.set('layer',layer);

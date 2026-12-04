@@ -619,6 +619,12 @@ export function bindSweep(ctx, container) {
     ctx.rerender();
     container.querySelector('[data-sweep-map]')?.focus();
   });
-  container.querySelector('[data-sweep-map]')?.addEventListener('click', event => ctx.openMap(event.currentTarget.dataset.sweepMap));
+  container.querySelector('[data-sweep-map]')?.addEventListener('click', () => {
+    const {plan} = prepared;
+    let scope = 'all';
+    if (plan.active === plan.rows.length) scope = 'active';
+    if (plan.active === 0) scope = 'available';
+    ctx.openMap(plan.map,scope);
+  });
   for (const button of container.querySelectorAll('[data-sweep-quest]')) button.addEventListener('click', () => ctx.openQuest(button.dataset.sweepQuest));
 }

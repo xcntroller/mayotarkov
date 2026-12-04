@@ -10,6 +10,7 @@ const snapshot = JSON.parse(gunzipSync(await readFile(new URL('../public/data/sn
 const groundZero = rawAtlas.maps.find(m => m.slug === 'ground-zero');
 const customs = rawAtlas.maps.find(m => m.slug === 'customs');
 const state = {trackedQuests: [groundZero.locations[0].questId], completedQuests: [], completedObjectives: {}};
+const known = (quests, status) => new Map(quests.map(q => [q.id,{status}]));
 
 test('loads the atlas once, retries a failed request and exposes actual quest map coverage', async t => {
   const maps = await import('../src/maps.js?test-load');
@@ -33,7 +34,7 @@ test('selects maps, filters tracked quests, opens objectives and supports focus 
   const body = window.document.body;
   let destination = '';
   let synced;
-  const ctx = {data:snapshot, state, esc, icon, mapEntry: 1, mapParams: new URLSearchParams(), setMapParams: params => {synced = params;}, go: route => {destination = route;}};
+  const ctx = {data:snapshot, state, esc, icon, availability:known(snapshot.quests,'blocked'), mapEntry: 1, mapParams: new URLSearchParams('scope=all'), setMapParams: params => {synced = params;}, go: route => {destination = route;}};
   function navigate(query) {ctx.mapEntry++; ctx.mapParams = new URLSearchParams(query); render();}
   function render() {body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);}
   const el = selector => body.querySelector(selector);
@@ -99,7 +100,7 @@ test('floor links restore the requested layer and objective jumps switch floors 
   t.mock.method(window, 'matchMedia', () => ({matches:true}));
   const scroll = t.mock.method(window.HTMLElement.prototype, 'scrollIntoView', () => {});
   let synced;
-  const ctx = {data:{quests:[quest]}, state, esc, icon, mapEntry:1, mapParams:new URLSearchParams('map=ground-zero&quest=q&floor=upper'), setMapParams:params => {synced = params;}};
+  const ctx = {data:{quests:[quest]}, availability:known([quest],'active'), state, esc, icon, mapEntry:1, mapParams:new URLSearchParams('map=ground-zero&quest=q&floor=upper'), setMapParams:params => {synced = params;}};
   function render() {body.innerHTML=maps.renderMaps(ctx); maps.bindMaps(ctx,body);}
   const el = selector => body.querySelector(selector);
   render();
@@ -134,7 +135,8 @@ test('loads the selected mode independently and ignores a late atlas after switc
   }
   const window = new Window(), body = window.document.body;
   const quests = ['regular','pve','seasonal'].map(id => ({id, name:id, objectives:[{id:groundZero.locations[0].objectiveId, description:id}]}));
-  const ctx = {data:{quests, source:{season:{id:'test-season', name:'Test Season'}}}, state, esc, icon, mapEntry:1};
+  const ctx = {data:{quests, source:{season:{id:'test-season', name:'Test Season'}}}, availability:known(quests,'available'), state, esc, icon,
+    mapEntry:1, mapParams:new URLSearchParams(), setMapParams(params) {ctx.mapParams = new URLSearchParams(params);}};
   function mount(mode) {
     const context = {...ctx, mode};
     body.innerHTML = maps.renderMaps(context);
@@ -158,8 +160,10 @@ test('loads the selected mode independently and ignores a late atlas after switc
   assert.equal(maps.hasQuestMap('seasonal','seasonal','test-season'), true);
   assert.equal(maps.hasQuestMap('seasonal','pve'), false);
   assert.equal(maps.hasQuestMap('pve','pve'), true);
+  ctx.mapEntry++; ctx.mapParams = new URLSearchParams();
   await mount('pve');
   assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent, 'pve ground-zero');
+  assert.equal(body.querySelector('[data-qm-scope="available"]').getAttribute('aria-pressed'),'true');
 });
 
 test('rejects a mismatched atlas and retries the same mode successfully', async t => {
@@ -177,7 +181,7 @@ test('a seasonal rollover hides cached coordinates and suppresses map links unti
   const fetcher = t.mock.method(globalThis, 'fetch', async () => ({
     ok:true, json:async () => ({...rawAtlas, mode:'seasonal', seasonId:'one'})
   }));
-  const ctx = {data:{...snapshot, source:{season:{id:'one', name:'Season One'}}}, mode:'seasonal', state, esc, icon};
+  const ctx = {data:{...snapshot, source:{season:{id:'one', name:'Season One'}}}, mode:'seasonal', availability:known(snapshot.quests,'blocked'), mapParams:new URLSearchParams('scope=all'), state, esc, icon};
   function mount() {body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);}
   await maps.loadMaps('seasonal', 'one'); mount();
   assert.ok(body.querySelector('[data-qm-pin]'));
@@ -203,7 +207,7 @@ test('a late response from last season cannot replace the active season on the m
   const pending = [];
   t.mock.method(globalThis, 'fetch', () => new Promise(resolve => pending.push(resolve)));
   const mount = seasonId => {
-    const ctx = {data:{...snapshot, source:{season:{id:seasonId, name:seasonId}}}, mode:'seasonal', state, esc, icon};
+    const ctx = {data:{...snapshot, source:{season:{id:seasonId, name:seasonId}}}, mode:'seasonal', availability:known(snapshot.quests,'blocked'), mapParams:new URLSearchParams('scope=all'), state, esc, icon};
     body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);
     return maps.loadMaps('seasonal', seasonId);
   };
@@ -224,7 +228,7 @@ test('wheel zoom keeps the map point under the cursor and lets the page scroll o
   t.mock.method(globalThis, 'fetch', async () => ({ok:true, json:async () => rawAtlas}));
   await maps.loadMaps();
   const window = new Window(), body = window.document.body;
-  const ctx = {data:snapshot, state, esc, icon};
+  const ctx = {data:snapshot, availability:known(snapshot.quests,'blocked'), mapParams:new URLSearchParams('scope=all'), state, esc, icon};
   body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);
   const canvas = body.querySelector('.qm-canvas');
   t.mock.method(canvas, 'getBoundingClientRect', () => ({left:10, top:20, width:400, height:400}));
@@ -260,7 +264,7 @@ test('the inspector identifies the trader and shows canonical objective state fo
   const base = snapshot.quests.find(q => q.name === 'Saving the Mole');
   const optionalId = groundZero.locations.find(p => p.questId === base.id).objectiveId;
   const quest = {...base, objectives:base.objectives.map(o => ({...o, optional:o.id === optionalId}))};
-  const ctx = {data:{...snapshot,quests:[quest]}, state:{...state, completedQuests:[quest.id]}, esc, icon};
+  const ctx = {data:{...snapshot,quests:[quest]}, availability:known([quest],'completed'), mapParams:new URLSearchParams('scope=all'), state:{...state, completedQuests:[quest.id]}, esc, icon};
   body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);
   const card = body.querySelector(`[data-qm-quest="${quest.id}"]`);
   assert.equal(card.querySelector('summary img').getAttribute('src'), quest.traderImage);

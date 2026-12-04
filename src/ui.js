@@ -1,7 +1,7 @@
-const aliases = { dashboard: 'book-open', maps: 'map', quests: 'clipboard-list', skills: 'activity', market: 'trending-up', items: 'package', crafts: 'hammer', cultist: 'circle-dot', builds: 'crosshair' };
+const aliases = { hideout: 'factory', 'needed-items': 'list-checks', dashboard: 'book-open', maps: 'map', quests: 'clipboard-list', skills: 'activity', market: 'trending-up', items: 'package', crafts: 'hammer', cultist: 'circle-dot', builds: 'crosshair' };
 export const routes = {
   dashboard: 'Raid journal', maps: 'Quest map', quests: 'Quests', skills: 'Skills', market: 'Flea market',
-  items: 'Item database', builds: 'Weapon builds', crafts: 'Craft calculator', cultist: 'Cultist circle'
+  hideout: 'Hideout', 'needed-items': 'Needed items', items: 'Item database', builds: 'Weapon builds', crafts: 'Craft calculator', cultist: 'Cultist circle'
 };
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 export const icon = (name, size = 18) => `<svg class="icon" width="${Number(size)}" height="${Number(size)}" aria-hidden="true" focusable="false"><use href="/icons/lucide.svg#${esc(aliases[name] || name)}"></use></svg>`;

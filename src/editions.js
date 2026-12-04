@@ -1,4 +1,5 @@
 import { MODES, providerMode } from './modes.js';
+import { supplementalQuestGates } from './quest-gates.js';
 
 export const EDITIONS = Object.freeze([
   { id:'standard', name:'Standard Edition' },
@@ -36,6 +37,21 @@ export function eodEntitlement(profile) {
   if (typeof profile.eodEntitlement === 'boolean') return profile.eodEntitlement;
   if (profile.confirmedGates?.includes('edge-of-darkness-entitlement')) return true;
   return null;
+}
+
+// An accepted or completed EoD-only quest can confirm otherwise unknown account history.
+export function eodQuestEntitlement(profile, byId, recorded, mode) {
+  const value = eodEntitlement(profile);
+  if (value !== null) return { value };
+  for (const [id, status] of recorded) {
+    if (status !== 'active' && status !== 'complete') continue;
+    const quest = byId.get(id);
+    if (!quest || quest.kind === 'event') continue;
+    if (supplementalQuestGates(id,mode,quest.slug).some(gate => gate.profileField === 'eodEntitlement')) {
+      return { value:true, evidenceLabel:quest.name + ' · ' + (status === 'complete' ? 'completed' : 'active') };
+    }
+  }
+  return { value:null };
 }
 
 export function traderStanding(profile, traderId, mode) {

@@ -6,6 +6,8 @@ import { Window } from 'happy-dom';
 import { collectNeededItems, groupNeededItems, renderNeededItems, bindNeededItems } from '../src/needed-items.js';
 import { esc, icon } from '../src/ui.js';
 import { withTaskCatalog } from '../src/task-catalog.js';
+import { withHideoutCatalog } from '../src/hideout-data.js';
+import { questAvailability } from '../src/availability.js';
 
 const salewa = {id:'salewa', name:'Salewa first aid kit', shortName:'Salewa', category:'Medkits'};
 const bandage = {id:'bandage', name:'Aseptic bandage', shortName:'Bandage'};
@@ -168,7 +170,7 @@ test('the three bundled character catalogs include real side supplies and review
   for (const suffix of ['', '-pve', '-seasonal']) {
     const raw = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot' + suffix + '.json.gz',import.meta.url))));
     const catalog = withTaskCatalog(raw,reference);
-    const rows = collectNeededItems(catalog,{});
+    const rows = collectNeededItems(catalog,{}).filter(row => row.quest);
     assert.ok(rows.every(r => r.options.every(o => o.name && (!o.unlisted || r.need.questItemName))));
     assert.equal(new Set(rows.filter(r => r.quest.kind === 'story').map(r => r.quest.id)).size,reference.chapters.length);
     const shortage = rows.filter(r => r.quest.name === 'Shortage');
@@ -189,4 +191,129 @@ test('the three bundled character catalogs include real side supplies and review
     assert.equal(collectNeededItems(catalog,{completedObjectives:{[shared[0].quest.id]:[shared[0].objective.id]}}).some(
       r => r.need.batchId === shared[0].need.batchId),false);
   }
+});
+
+test('the three construction catalogues use the recorded level, edition baseline and mode-specific FiR rule', async () => {
+  for (const suffix of ['', '-pve', '-seasonal']) {
+    const raw = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot' + suffix + '.json.gz',import.meta.url))));
+    const catalog = withHideoutCatalog(raw);
+    const station = slug => catalog.hideoutStations.find(s => s.slug === slug).id;
+    const bench = station('workbench'), stash = station('stash'), circle = station('cultist-circle');
+    const base = {edition:'standard',hideoutLevels:{[bench]:1}};
+    const rows = collectNeededItems(catalog, base);
+    const workbench = groupNeededItems(rows, {kind:'hideout',station:bench,scope:'next'});
+    assert.equal(workbench.length,5);
+    assert.ok(workbench.every(g => g.rows.every(r => r.level === 2 && r.next)));
+    const kits = workbench.find(g => g.name === 'Toolset');
+    assert.equal(kits.required,3, 'Toolset is a consumed construction material even though its item category is Tools');
+    assert.equal(kits.reusable,0);
+    const elite = groupNeededItems(rows,{kind:'hideout',station:bench,search:'Pliers Elite'})[0];
+    assert.equal(elite.required,2);
+    assert.deepEqual([...elite.fir], [suffix === '-seasonal' ? 'unrestricted' : 'required']);
+    assert.ok(rows.some(r => r.station?.id === stash && r.level === 2 && r.next));
+    assert.ok(rows.some(r => r.station?.id === circle && r.next));
+    const upgraded = collectNeededItems(catalog,{edition:'unheard',hideoutLevels:{[bench]:2}});
+    assert.ok(!upgraded.some(r => [stash,circle].includes(r.station?.id)));
+    assert.ok(upgraded.some(r => r.station?.id === bench && r.level === 3 && r.next));
+    const corrected = collectNeededItems(catalog,{edition:'unheard',hideoutLevels:{[stash]:2}});
+    assert.ok(corrected.some(r => r.station?.id === stash && r.level === 3 && r.next));
+    assert.ok(!corrected.some(r => r.station?.id === stash && r.level < 3));
+  }
+});
+
+const roubles = {id:'roubles', name:'Roubles', category:'Money'};
+const material = (itemId,count,foundInRaid,extra={}) => ({id:itemId,itemId,count,foundInRaid,...extra});
+const depot = {id:'depot',name:'Depot',slug:'depot',levels:[
+  {level:1,itemRequirements:[material('salewa',2,false),material('roubles',1000,false),material('bandage',2,false,{consumed:false})]},
+  {level:2,itemRequirements:[material('salewa',4,true),material('bandage',1,false,{consumed:false})]},
+]};
+const storage = {id:'storage',name:'Storage',slug:'storage',levels:[{level:1,itemRequirements:[material('salewa',1,null)]}]};
+const combined = {...data, items:[...data.items,roubles], hideoutStations:[depot,storage]};
+
+test('a shared quest and construction item shows quantities by source, level, usage, and FiR', () => {
+  const rows = collectNeededItems(combined,{});
+  const all = item(groupNeededItems(rows),'salewa');
+  assert.equal(all.required,12);
+  assert.deepEqual([...all.upgrades],['depot/1','depot/2','storage/1']);
+  assert.deepEqual(all.quests,new Set(['shortage','supplies']));
+  assert.equal(item(groupNeededItems(rows,{kind:'quests'}),'salewa').required,5);
+  assert.equal(item(groupNeededItems(rows,{kind:'hideout'}),'salewa').required,7);
+  assert.equal(item(groupNeededItems(rows,{scope:'next'}),'salewa').required,3);
+  assert.equal(item(groupNeededItems(rows,{kind:'hideout',fir:'unknown'}),'salewa').required,1);
+  assert.equal(item(groupNeededItems(rows,{search:'Depot level 2'}),'salewa').required,4);
+  const updated = collectNeededItems(combined,{hideoutLevels:{depot:1},completedQuests:['supplies']});
+  assert.equal(item(groupNeededItems(updated),'salewa').required,8);
+  assert.equal(item(groupNeededItems(updated,{kind:'hideout',station:'depot',scope:'next'}),'salewa').required,4);
+  const tools = item(groupNeededItems(rows,{kind:'hideout'}),'bandage');
+  assert.equal(tools.required,0); assert.equal(tools.reusable,2);
+});
+
+test('edition-incompatible quest needs and their dependent quests are excluded, with uncertain entitlement kept conditional', () => {
+  const gated = {...shortage,id:'666314b4d7f171c4c20226c3'};
+  const followup = {...shortage,id:'later',requirements:[{id:gated.id,statuses:['complete']}]};
+  const editionCatalog = {...combined, quests:[gated,followup]};
+  assert.equal(groups({edition:'standard'},{kind:'quests'},editionCatalog).length,0);
+  assert.equal(item(groups({edition:'edge-of-darkness'},{kind:'quests'},editionCatalog),'salewa').required,6);
+  assert.equal(item(groups({edition:'unheard'},{kind:'quests'},editionCatalog),'salewa').conditional,2);
+  assert.equal(item(groups({edition:'unheard',eodEntitlement:false},{},editionCatalog),'salewa').required,7);
+});
+
+test('Quality Standard uses the same EoD ownership evidence as its dossier when planning the US-version LEDX', async () => {
+  const snapshot = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot.json.gz',import.meta.url))));
+  const goodTimes = snapshot.quests.find(q => q.slug === 'the-good-times-part-1');
+  const quality = snapshot.quests.find(q => q.slug === 'quality-standard');
+  const airmail = snapshot.quests.find(q => q.slug === 'airmail');
+  const catalog = {source:snapshot.source,items:snapshot.items,quests:[goodTimes,quality,airmail]};
+  function compare(state, expected, proof) {
+    const gate = questAvailability(catalog,state).get(quality.id).reasons.find(r => r.profileField === 'eodEntitlement');
+    assert.equal(gate.state,expected);
+    assert.equal(gate.evidenceLabel,proof);
+    const demands = collectNeededItems(catalog,state).filter(r => r.quest.id === quality.id);
+    if (expected === 'unmet') return assert.equal(demands.length,0);
+    const [item] = groupNeededItems(demands);
+    assert.equal(item.name,'LEDX Skin Transilluminator (US Version)');
+    assert.equal(item.required,expected === 'met' ? 1 : 0);
+    assert.equal(item.conditional,expected === 'unknown' ? 1 : 0);
+  }
+  compare({edition:'unheard',activeQuests:[goodTimes.id]},'met',goodTimes.name + ' · active');
+  compare({edition:'unheard',completedQuests:[goodTimes.id]},'met',goodTimes.name + ' · completed');
+  compare({edition:'unheard',trackedQuests:[goodTimes.id],failedQuests:[airmail.id]},'unknown');
+  compare({edition:'unheard',eodEntitlement:false,activeQuests:[goodTimes.id]},'unmet');
+  compare({edition:'standard',eodEntitlement:true,activeQuests:[goodTimes.id]},'unmet');
+});
+
+test('standalone ledger restores source links and stations, keeps edits on rerender, and links to the correct payment and upgrade', t => {
+  const window = new Window(), root = window.document.body;
+  t.after(() => window.happyDOM.close());
+  let route;
+  const ctx = {data:combined,state:{},mode:'hideout-ledger-test',esc,icon,neededItemsEntry:1,
+    neededItemsParams:new URLSearchParams('source=hideout&station=depot&scope=next'),
+    setNeededItemsParams(params) { route = params; }};
+  const render = () => {root.innerHTML = renderNeededItems(ctx); bindNeededItems(ctx,root);};
+  const field = name => root.querySelector(`[data-ni-filter="${name}"]`);
+  function filter(name,value) {
+    const el = field(name); el.value = value;
+    el.dispatchEvent(new window.Event(name === 'search' ? 'input' : 'change',{bubbles:true}));
+  }
+  render();
+  assert.equal(root.querySelector('h1').textContent,'Needed items');
+  assert.equal(field('kind').value,'hideout'); assert.equal(field('station').value,'depot'); assert.equal(field('scope').value,'next');
+  filter('search','Roubles'); root.querySelector('[data-ni-expand]').click();
+  assert.equal(root.querySelector('.ni-upgrade [data-ni-station]').getAttribute('href'),'#hideout?station=depot');
+  assert.match(root.querySelector('.ni-upgrade').textContent,/Next upgrade[\s\S]*Depot · Level 1[\s\S]*1,000 ×[\s\S]*Construction payment/);
+  assert.equal(root.querySelector('[data-ni-item]').dataset.niItem,'roubles');
+  filter('search',''); filter('station','storage');
+  assert.deepEqual(route,{source:'hideout',scope:'next',station:'storage'});
+  render();
+  assert.equal(field('station').value,'storage');
+  filter('kind','quests');
+  assert.ok(field('station').closest('label').hidden);
+  assert.equal(field('scope').value,'all');
+  assert.deepEqual(route,{source:'quests',scope:'all',station:''});
+  ctx.neededItemsEntry = 2; ctx.neededItemsParams = new URLSearchParams();
+  render();
+  filter('search','Salewa'); root.querySelector('[data-ni-expand]').click();
+  assert.match(root.querySelector('.ni-summary .ni-count').textContent,/2 quests · 3 upgrades/);
+  assert.equal(root.querySelectorAll('[data-ni-station]').length,3);
+  assert.equal(root.querySelectorAll('[data-ni-quest]').length,2);
 });

@@ -1,5 +1,6 @@
 import { providerMode, snapshotFile } from './modes.js';
 import { withTaskCatalog } from './task-catalog.js';
+import { hideoutSource, normalizeHideout, withHideoutCatalog } from './hideout-data.js';
 import { missingGateFields, objectiveFacts, questFacts } from './quest-objectives.js';
 import storyReference from './story-chapters.json' with { type: 'json' };
 
@@ -60,10 +61,13 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     throw new Error('Current season metadata is unavailable.');
   }
   const sourceTime = values.find(feed => feed.name === 'items').modified;
-  const taskTime = Date.parse(values.find(feed => feed.name === 'tasks').modified);
+  const modified = name => {
+    const time = Date.parse(values.find(feed => feed.name === name).modified);
+    return Number.isFinite(time) ? new Date(time).toISOString() : null;
+  };
   const itemTime = Object.values(feeds.items.items).reduce((latest, item) => item.updated > latest ? item.updated : latest, '');
-  return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString(),
-    questUpdatedAt: Number.isFinite(taskTime) ? new Date(taskTime).toISOString() : null };
+  return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString(), questUpdatedAt: modified('tasks'),
+    hideoutUpdatedAt: modified('hideout'), hideoutLocalizedAt: modified('hideout_en') };
 }
 
 function normalizeItems(feeds, traderNames, bundled) {
@@ -225,7 +229,8 @@ export function traderLevelFloors(traders) {
   return floors;
 }
 
-export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null }, reference, bundledImages = [], status = 'live') {
+export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null, hideoutUpdatedAt = null, hideoutLocalizedAt = null },
+  reference, bundledImages = [], status = 'live') {
   const bundled = new Set(bundledImages);
   const traderNames = Object.fromEntries(Object.values(feeds.traders).map(trader => [
     trader.id, localize(feeds.traders_en, trader.name, title(trader.normalizedName)),
@@ -234,6 +239,8 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdate
   return {
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
     crafts: normalizeCrafts(feeds, items), traderLevelFloors: traderLevelFloors(feeds.traders),
+    hideoutStations: normalizeHideout(feeds.hideout, feeds.hideout_en),
+    hideoutSource: { ...hideoutSource(mode, hideoutUpdatedAt, hideoutLocalizedAt, feeds.season?.id), status },
     source: {
       provider: 'tarkov.dev', mode, questSchema: QUEST_SCHEMA, status, updatedAt, questUpdatedAt, fetchedAt: new Date().toISOString(), bundledImages,
       ...(feeds.season ? { season: { id: feeds.season.id, name: localize(feeds.season_en, feeds.season.name),
@@ -295,8 +302,12 @@ async function loadProviderData(mode) {
   return { ...cached, source: { ...cached.source, status: 'cached' } };
 }
 
+function withCatalogs(data) {
+  return withTaskCatalog(withHideoutCatalog(data), storyReference);
+}
+
 export async function loadData(mode = 'regular') {
-  return withTaskCatalog(await loadProviderData(mode), storyReference);
+  return withCatalogs(await loadProviderData(mode));
 }
 
 const refreshing = new Map();
@@ -307,7 +318,7 @@ export function refreshData(current, { force = false } = {}) {
   const age = Date.now() - Date.parse(current.source.fetchedAt);
   const seasonIsCurrent = mode !== 'seasonal' || activeSeason(current.source.season);
   if (!force && seasonIsCurrent && ['live', 'cached'].includes(current.source.status) && age >= 0 && age < REFRESH_INTERVAL) {
-    return Promise.resolve(withTaskCatalog(current, storyReference));
+    return Promise.resolve(withCatalogs(current));
   }
   const request = Promise.all([
     fetchFeeds(fetch, mode),
@@ -319,11 +330,11 @@ export function refreshData(current, { force = false } = {}) {
     const next = normalizeFeeds(raw, reference, current.source.bundledImages);
     if (!validData(next, mode)) throw new Error('The feed is incomplete.');
     await cacheData(mode, next).catch(() => {});
-    return withTaskCatalog(next, storyReference);
-  }).catch(() => withTaskCatalog({
+    return withCatalogs(next);
+  }).catch(() => withCatalogs({
     ...current,
     source: { ...current.source, status: 'offline' },
-  }, storyReference)).finally(() => { refreshing.delete(mode); });
+  })).finally(() => { refreshing.delete(mode); });
   refreshing.set(mode, request);
   return request;
 }

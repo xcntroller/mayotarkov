@@ -1,5 +1,5 @@
 import { eventStatus, nextEventBoundary } from './event-catalog.js';
-import { eodEntitlement, isEdition, traderStanding } from './editions.js';
+import { eodQuestEntitlement, isEdition, traderStanding } from './editions.js';
 import { countedMilestone, questGiverAccess, recordedQuestStates, traderProgress } from './quest-milestones.js';
 import { MODES, providerMode } from './modes.js';
 import { supplementalQuestGates, ticketCaseGate } from './quest-gates.js';
@@ -307,10 +307,9 @@ function evaluate(quest, context) {
       add(gate.label, known ? met(profile.edition !== gate.excludedEdition) : 'unknown', { profileField:'edition', source:gate.source });
     } else if (gate.profileField === 'eodEntitlement') {
       const field = { profileField: gate.profileField };
-      const entitled = eodEntitlement(profile);
-      if (entitled !== null) add(gate.label, met(entitled), { ...field, source: gate.source });
-      else if (context.eodProof) add(gate.label, 'met', { ...field, source: gate.source, evidenceLabel: context.eodProof.name + ' · ' + taskStates[recorded.get(context.eodProof.id)] });
-      else manual(gate.label, gate.id, gate.source, field);
+      const { value, evidenceLabel } = context.entitlement;
+      if (value === null) manual(gate.label, gate.id, gate.source, field);
+      else add(gate.label, met(value), { ...field, source:gate.source, ...(evidenceLabel && { evidenceLabel }) });
     } else manual(gate.label, gate.id, gate.source);
   }
 
@@ -338,7 +337,7 @@ export function questAvailability(data, profile = {}, now = Date.now(), progress
   const recorded = recordedQuestStates(profile);
   const accepted = [...recorded].filter(([, state]) => state === 'active' || state === 'complete')
     .map(([id]) => byId.get(id)).filter(Boolean);
-  const eodProof = accepted.find(q => q.kind !== 'event' && supplementalQuestGates(q.id, data.source?.mode, q.slug).some(g => g.profileField === 'eodEntitlement'));
+  const entitlement = eodQuestEntitlement(profile, byId, recorded, data.source?.mode);
   const chapters = data.quests.filter(quest => quest.kind === 'story');
   const checkedStory = new Map();
   for (const chapter of chapters) {
@@ -353,7 +352,7 @@ export function questAvailability(data, profile = {}, now = Date.now(), progress
   const mode = data.source?.mode;
   const storyRulesVerified = mode === 'regular' || mode === 'pve' || (mode === 'seasonal' && storySeasonVerified);
   const events = new Map((data.events || []).map(event => [event.id,event]));
-  const context = { events, profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, checkedStory, eodProof,
+  const context = { events, profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, checkedStory, entitlement,
     data, progress,
     mode, now, campaignStarted, storySeasonVerified, storyRulesVerified, seasonId };
   return new Map(data.quests.map(quest => [quest.id, evaluate(quest, context)]));

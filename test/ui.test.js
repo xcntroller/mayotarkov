@@ -10,6 +10,8 @@ import storyReference from '../src/story-chapters.json' with {type:'json'};
 const markup = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const profileKey = 'tarkov-buddy.profile.v1';
 const modeKey = 'tarkov-buddy.mode.v1';
+const workbenchId = '5d484fda654e7600681d9315';
+const workbenchLevel = `[data-ho-level="${workbenchId}"]`;
 const publicData = new URL('../public/data/', import.meta.url);
 const atlas = await readFile(new URL('quest-maps.json', publicData));
 const modes = ['regular', 'pve', 'seasonal'];
@@ -799,7 +801,7 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
   const offering = seasonal.items.find(row => row.slug === 'sas-drive');
   const key = `${profileKey}.seasonal.${season.id}`;
   const archived = JSON.stringify({
-    trackedQuests: [quest.id], skillLevels: { Endurance: 2 }, cultistSlots: [offering.id], watchlist: []
+    trackedQuests: [quest.id], skillLevels: { Endurance: 2 }, cultistSlots: [offering.id], watchlist: [], hideoutLevels:{[workbenchId]:1}
   });
   page.window.localStorage.setItem(key, archived);
   selectMode(page, 'seasonal');
@@ -832,6 +834,10 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
   assertDisabled('[data-step="-1"]');
   assertDisabled('[data-step="1"]');
 
+  await browse('hideout?station=' + workbenchId);
+  assert.equal(page.get(workbenchLevel).value,'1');
+  assertDisabled(workbenchLevel);
+  selectField(page,workbenchLevel,'2');
   await browse('items');
   assertDisabled('main [data-econ-watch]');
   page.get('main [data-ec-item]').click();
@@ -1007,7 +1013,8 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
     el.value = value;
     el.dispatchEvent(new window.Event(event,{bubbles:true}));
   };
-  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,7);
+  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,6);
+  assert.equal(window.document.querySelector('[data-quest-tab="items"]'),null);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
   for (const [goal,tasks] of [['kappa',12],['kappa-options',29],['lightkeeper',9]]) {
     filter('[data-to-filter="goal"]',goal);
@@ -1028,7 +1035,10 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   await waitForState(() => window.document.querySelector('[data-qm-select="map"] option[selected]')?.textContent.includes('Ground Zero'),'Sweep should open its recommended map');
   assert.equal(get('[data-qm-scope="active"]').getAttribute('aria-pressed'),'true');
   assert.ok(get(`[data-qm-quest="${shootingCans.id}"]`));
-  await visit('items');
+  get('[data-nav="needed-items"]').click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(get('[data-nav="needed-items"]').getAttribute('aria-current'),'page');
+  filter('[data-ni-filter="kind"]','side');
   filter('[data-ni-filter="search"]','Salewa','input');
   get('[data-ni-expand]').click();
   get('[data-ni-item]').click();
@@ -1169,4 +1179,127 @@ test('global search opens an archived event dossier, restores its deep link and 
   assert.equal(restored.window.document.querySelector(result),null);
   globalSearch(restored,'Halloween: Rumors');
   assert.equal(restored.get('dialog [data-result="6aba40a15ef26da1360746b8"] small').textContent,'Event task');
+});
+
+test('Hideout and Needed items have distinct top-level links, search results and reloadable station bookmarks',async t => {
+  const load = browser(t);
+  const legacyQuery = new URLSearchParams({source:'hideout',station:workbenchId,scope:'next'});
+  const page = await load('quests/items?' + legacyQuery);
+  const {get,window} = page;
+  const toolLink = route => get(`nav[aria-label="Companion tools"] [data-nav="${route}"]`);
+  for (const [route,name] of [['hideout','Hideout'],['needed-items','Needed items'],['items','Item database']]) {
+    assert.equal(toolLink(route).getAttribute('href'),'#' + route);
+    assert.equal(toolLink(route).textContent.trim().toLowerCase(),name.toLowerCase());
+  }
+  assert.equal(window.location.hash.split('?')[0],'#needed-items');
+  const current = new URLSearchParams(window.location.hash.split('?')[1]);
+  for (const [key,value] of legacyQuery) assert.equal(current.get(key),value);
+  assert.equal(toolLink('needed-items').getAttribute('aria-current'),'page');
+  assert.equal(get('[data-ni-filter="kind"]').value,'hideout');
+  assert.equal(get('[data-ni-filter="station"]').value,workbenchId);
+  assert.equal(get('[data-ni-filter="scope"]').value,'next');
+
+  toolLink('items').click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(toolLink('items').getAttribute('aria-current'),'page');
+  assert.ok(get('main [data-ec-item]'));
+  globalSearch(page,'Needed items');
+  get('dialog [data-kind="Tool"][data-result="needed-items"]').click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(toolLink('needed-items').getAttribute('aria-current'),'page');
+  globalSearch(page,'Item database');
+  get('dialog [data-kind="Tool"][data-result="items"]').click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(toolLink('items').getAttribute('aria-current'),'page');
+  globalSearch(page,'Hideout');
+  get('dialog [data-kind="Tool"][data-result="hideout"]').click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(toolLink('hideout').getAttribute('aria-current'),'page');
+  globalSearch(page,'Workbench');
+  const station = get(`dialog [data-kind="Station"][data-result="${workbenchId}"]`);
+  assert.match(station.textContent,/Workbench/);
+  station.click();
+  await window.happyDOM.waitUntilComplete();
+  const link = window.location.hash;
+  assert.equal(link.split('?')[0],'#hideout');
+  assert.equal(new URLSearchParams(link.split('?')[1]).get('station'),workbenchId);
+  assert.ok(get(workbenchLevel));
+  const reopened = await load(link.slice(1),undefined,window.localStorage);
+  assert.equal(reopened.get('[data-nav="hideout"]').getAttribute('aria-current'),'page');
+  assert.ok(reopened.get(workbenchLevel));
+});
+
+test('recording a Workbench upgrade changes next-level materials and their linked station in Needed items',async t => {
+  const page = await browser(t)('hideout?station=' + workbenchId,{name:'Legacy operator',faction:'USEC',edition:'standard'});
+  const {get,window} = page;
+  async function nextUpgrade() {
+    const link = get(`a[data-ho-needed][href*="station=${workbenchId}"]`);
+    link.click();
+    await window.happyDOM.waitUntilComplete();
+    assert.equal(get('[data-ni-filter="kind"]').value,'hideout');
+    assert.equal(get('[data-ni-filter="station"]').value,workbenchId);
+    selectField(page,'[data-ni-filter="scope"]','next');
+    const search = get('[data-ni-filter="search"]');
+    search.value = 'Bolts';
+    search.dispatchEvent(new window.Event('input',{bubbles:true}));
+    const row = [...window.document.querySelectorAll('[data-ni-expand]')].find(el => el.querySelector('strong')?.textContent === 'Bolts');
+    assert.ok(row,'The current Workbench upgrade should list Bolts');
+    if (row.getAttribute('aria-expanded') === 'false') row.click();
+    return {amount:Number(row.querySelector('.ni-total').textContent),source:get(`.ni-upgrade [data-ni-station="${workbenchId}"]`)};
+  }
+  assert.equal(get(workbenchLevel).value,'');
+  const before = await nextUpgrade();
+  assert.equal(before.amount,2);
+  assert.match(before.source.closest('.ni-upgrade').textContent,/Level 1/i);
+  before.source.click();
+  await window.happyDOM.waitUntilComplete();
+  const securityId = '5d484fb3654e7600681d9314';
+  window.localStorage.setItem(profileKey,JSON.stringify({...page.profile(),hideoutLevels:{[securityId]:2}}));
+  selectField(page,workbenchLevel,'1');
+  assert.deepEqual(page.profile().hideoutLevels,{[securityId]:2,[workbenchId]:1});
+  assert.equal(page.profile().name,'Legacy operator');
+  const after = await nextUpgrade();
+  assert.equal(after.amount,10);
+  assert.match(after.source.closest('.ni-upgrade').textContent,/Level 2/i);
+  after.source.click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(get(workbenchLevel).value,'1');
+});
+
+test('hideout progress survives reload and stays separate for PvP, PvE and the current season',async t => {
+  const {seasonal} = await gameDataByMode();
+  const {id,start,end} = seasonal.source.season;
+  t.mock.method(Date,'now',() => Math.floor((start + end)/2));
+  const load = browser(t);
+  const route = 'hideout?station=' + workbenchId;
+  const page = await load(route);
+  const previousSeason = JSON.stringify({hideoutLevels:{[workbenchId]:2}});
+  const previousKey = profileKey + '.seasonal.previous-season';
+  page.window.localStorage.setItem(previousKey,previousSeason);
+  async function changeMode(current,mode) {
+    selectMode(current,mode);
+    await waitForState(() => current.window.localStorage.getItem(modeKey) === mode
+      && current.window.document.querySelector(workbenchLevel),'Expected the ' + mode + ' Workbench');
+  }
+  assert.equal(page.get(workbenchLevel).value,'');
+  selectField(page,workbenchLevel,'1');
+  await changeMode(page,'pve');
+  assert.equal(page.get(workbenchLevel).value,'');
+  selectField(page,workbenchLevel,'2');
+  await changeMode(page,'seasonal');
+  assert.equal(page.get(workbenchLevel).value,'');
+  selectField(page,workbenchLevel,'3');
+  const storage = page.window.localStorage;
+  assert.equal(page.profile().hideoutLevels[workbenchId],1);
+  assert.equal(JSON.parse(storage.getItem(profileKey + '.pve')).hideoutLevels[workbenchId],2);
+  assert.equal(JSON.parse(storage.getItem(profileKey + '.seasonal.' + id)).hideoutLevels[workbenchId],3);
+  assert.equal(storage.getItem(previousKey),previousSeason);
+  const reloaded = await load(route,undefined,storage);
+  assert.equal(reloaded.get(workbenchLevel).value,'3');
+  await changeMode(reloaded,'regular');
+  assert.equal(reloaded.get(workbenchLevel).value,'1');
+  selectField(reloaded,workbenchLevel,'');
+  assert.equal(reloaded.profile().hideoutLevels[workbenchId],undefined);
+  await changeMode(reloaded,'pve');
+  assert.equal(reloaded.get(workbenchLevel).value,'2');
 });

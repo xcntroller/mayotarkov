@@ -7,7 +7,6 @@ export const questTabs = {
   events: 'Events',
   map: 'Quest map',
   sweep: 'Optimal Next Sweep',
-  items: 'Needed items',
 };
 
 export function questLink(tab, params) {
@@ -19,6 +18,7 @@ export function questLink(tab, params) {
 export function questLocation(hash) {
   const [path, query] = hash.slice(1).split('?');
   const params = new URLSearchParams(query);
+  if (path === 'quests/items') return { route:'needed-items', tab:'', href:'#needed-items' + (query ? '?' + query : '') };
   if (path === 'maps') return { tab: 'map', href: questLink('map', params) };
   if (path !== 'quests' && !path.startsWith('quests/')) return null;
   let tab = path.slice('quests/'.length) || 'overview';

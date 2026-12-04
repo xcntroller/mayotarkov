@@ -1,5 +1,8 @@
 import { esc } from './ui.js';
 import { goalTags } from './quest-labels.js';
+import { objectiveAccessOptions } from './quest-access.js';
+import { loadMaps } from './maps.js';
+import { providerMode } from './modes.js';
 
 const sideActions = new Set(['visit', 'shoot', 'extract', 'mark', 'plantItem', 'plantQuestItem', 'findQuestItem', 'findItem', 'useItem']);
 const storyActions = new Set(['visit', 'extract', 'kill', 'find', 'plant', 'use']);
@@ -274,52 +277,214 @@ export function sweepTime(rows) {
   return spans.map(([start,end]) => clock(start) + '–' + clock(end)).join(' or ');
 }
 
-function itemName(items, id) { return items.get(id)?.name || 'Unidentified item'; }
 function quantity(n, singular, plural = singular + 's') { return `${n} ${n === 1 ? singular : plural}`; }
 function questButton(q) {
   return `<button type="button" class="sw-link" data-sweep-quest="${esc(q.id)}">${esc(q.name)}</button>`;
 }
 
-function listGear(plan, items) {
-  const choices = plan.choices;
-  const equipment = nonempty([choices.weapon, choices.outfit, ...(choices.mods || '').split('|')]).map(id => itemName(items, id));
-  const excluded = unique(plan.rows.flatMap(row => [...row.forbidden])).map(id => itemName(items, id));
-  const keys = new Set(), keyItems = new Set(), questKeys = new Set(), supplies = new Map();
-  for (const { q, o, pickups } of plan.rows) {
-    for (const group of o.raid?.keyGroups || []) {
-      for (const id of group) keyItems.add(id);
-      if (group.length) keys.add(group.map(id => itemName(items,id)).join(' or '));
-    }
-    for (const group of q.neededKeys || []) {
-      if (group.map === plan.map) for (const id of group.itemIds || []) questKeys.add(id);
-    }
-    for (const need of o.itemNeeds || []) {
-      if (!['bring','plant','marker','use','quest-plant','place','stash'].includes(need.role)) continue;
-      if (need.role === 'quest-plant' && pickups.length) continue;
-      const names = need.questItemName ? [need.questItemName] : nonempty(need.itemIds).map(id => itemName(items, id)).sort(collate);
-      if (!names.length) continue;
-      const group = names.join(' / ');
-      supplies.set(group, (supplies.get(group) || 0) + (need.count || 1));
-    }
-  }
-  return { equipment: unique(equipment), excluded, keys: [...keys], otherKeys: [...questKeys].filter(id => !keyItems.has(id)).map(id => itemName(items,id)), supplies: [...supplies].map(([name,n]) => `${n} × ${name}`) };
+const prepViews = new WeakMap();
+const findRoles = new Set(['find','quest-find']);
+const packRoles = new Set(['bring','plant','marker','use','quest-use','quest-plant','place','stash']);
+const number = new Intl.NumberFormat('en-US');
+
+function supplyRules(need) {
+  const notes = [];
+  if (need.foundInRaid) notes.push('Found in raid required');
+  if (need.minDurability > 0) notes.push('At least ' + need.minDurability + '% durability');
+  if (Number.isFinite(need.maxDurability) && need.maxDurability < 100) notes.push('At most ' + need.maxDurability + '% durability');
+  if (need.dogTagLevel > 0) notes.push('Dogtag level ' + need.dogTagLevel + '+');
+  if (need.condition) notes.push(need.condition);
+  return notes;
 }
 
-function preparation(plan, items) {
-  const gear = listGear(plan, items);
+// Only pickups explicitly linked to this task share a batch with a placement.
+function pickupKey(row, need) {
+  if (need.batchId) return need.batchId;
+  return row.o.questItemId ? row.q.id + '/' + row.o.questItemId : '';
+}
+
+function addSupply(target, row, need, shared) {
+  const ids = unique(nonempty(need.itemIds)).sort();
+  if (!ids.length && !need.questItemName) return;
+  const rules = supplyRules(need);
+  const reusable = need.consumed === false;
+  const unit = reusable ? 'reusable' : ['use','quest-use'].includes(need.role) && need.consumed !== true ? 'uses' : 'units';
+  const key = JSON.stringify([ids,need.questItemName || '',unit,rules]);
+  if (!target.has(key)) target.set(key,{ids,name:need.questItemName,label:need.groupLabel,unit,rules,count:0,quests:new Set(),unlisted:false});
+  const group = target.get(key);
+  group.quests.add(row.q.name);
+  if (shared) group.shared = true;
+  if (need.batchId) {
+    group.batches ||= new Set();
+    if (group.batches.has(need.batchId)) return;
+    group.batches.add(need.batchId);
+  }
+  if (!(need.count > 0)) { group.unlisted = true; return; }
+  group.count = reusable ? Math.max(group.count,need.count) : group.count + need.count;
+}
+
+function addKey(target, ids, quest, note = '', sourceUrl = '') {
+  ids = unique(nonempty(ids)).sort();
+  if (!ids.length) return;
+  const signature = ids.join('|');
+  if (!target.has(signature)) target.set(signature,{ids,quests:new Set(),notes:new Set(),sourceUrl});
+  const group = target.get(signature);
+  group.quests.add(quest.name);
+  if (note) group.notes.add(note);
+}
+
+const coversKeyGroup = (required, group) => required.ids.every(id => group.ids.includes(id));
+
+export function sweepSupplies(plan, state = {}) {
+  const pack = new Map(), collect = new Map(), required = new Map(), optional = new Map(), references = new Map();
+  const quests = new Map(plan.rows.map(r => [r.q.id,r.q]));
+  const onMap = new Map();
+  for (const r of plan.rows) {
+    for (const need of r.o.itemNeeds || []) {
+      const key = pickupKey(r,need);
+      if (key && findRoles.has(need.role)) onMap.set(key, false);
+    }
+  }
+  for (const r of plan.rows) {
+    for (const ids of r.o.raid?.keyGroups || []) addKey(required,ids,r.q);
+    for (const access of objectiveAccessOptions(r.q,r.o,plan.map)) addKey(optional,access.itemIds,r.q,access.note,access.sourceUrl);
+    for (const need of r.o.itemNeeds || []) {
+      const key = pickupKey(r,need);
+      if (!packRoles.has(need.role)) continue;
+      if (key && onMap.has(key)) { onMap.set(key,true); continue; }
+      addSupply(pack,r,need);
+    }
+  }
+  for (const r of plan.rows) {
+    for (const need of r.o.itemNeeds || []) {
+      if (findRoles.has(need.role)) addSupply(collect,r,need,onMap.get(pickupKey(r,need)));
+    }
+  }
+  for (const quest of quests.values()) {
+    // A flat task-level list loses the association with optional and already completed objectives.
+    const attributed = new Set();
+    const done = state.completedObjectives?.[quest.id] || [];
+    for (const objective of quest.objectives || []) {
+      for (const ids of objective.raid?.keyGroups || []) {
+        ids.forEach(id => attributed.add(id));
+        if (objective.optional && !done.includes(objective.id) && objective.maps?.includes(plan.map)) {
+          addKey(optional,ids,quest,'Optional objective · ' + objective.description);
+        }
+      }
+    }
+    for (const group of quest.neededKeys || []) if (group.map === plan.map) {
+      for (const id of group.itemIds || []) if (!attributed.has(id)) addKey(references,[id],quest);
+    }
+  }
+  const keys = [...required.values()];
+  const access = keys.filter(k => !keys.some(other => other !== k && coversKeyGroup(other,k)));
+  for (const key of keys) {
+    const covering = access.find(row => coversKeyGroup(row,key));
+    for (const quest of key.quests) covering?.quests.add(quest);
+  }
+  const extras = [...optional.values()].filter(g => !access.some(k => coversKeyGroup(k,g)));
+  const context = [...references.values()].filter(g => ![...access,...extras].some(k => coversKeyGroup(k,g)));
+  return {pack:[...pack.values()],collect:[...collect.values()],keys:access,optional:extras,references:context};
+}
+
+function itemLink(items, id, fallback) {
+  const item = items.get(id);
+  return item ? `<button class="sw-item-link" type="button" data-sweep-item="${esc(id)}">${esc(item.name)}</button>` : esc(fallback || 'Unlisted item');
+}
+
+function names(items, group) {
+  if (!group.ids.length) return esc(group.name);
+  const links = group.ids.map(id => itemLink(items,id,group.name));
+  if (links.length < 4) return links.join(' <span class="sw-or">or</span> ');
+  return `<details class="sw-choices"><summary>${esc(group.label || 'Any of ' + number.format(links.length) + ' eligible items')}</summary><div>${links.join(' · ')}</div></details>`;
+}
+
+function prepRow(content, notes, packLabel = '') {
+  const check = packLabel ? `<input type="checkbox" class="sw-pack-check" aria-label="Packed ${esc(packLabel)}">` : '';
+  return `<li${check ? ' class="sw-pack-line"' : ''}>${check}<div class="sw-prep-row">${content}</div>${notes.length ? `<small>${notes.join(' · ')}</small>` : ''}</li>`;
+}
+
+function groupLabel(items, group) {
+  return group.label || group.name || (group.ids.length > 3 ? 'one of the eligible items' : group.ids.map(id => items.get(id)?.name || 'item').join(' or '));
+}
+
+function supplyRow(items, group, pack = false) {
+  const known = group.count ? number.format(group.count) + (group.unlisted ? '+' : '') : '';
+  const count = known ? (group.unit === 'uses' ? known + (group.count === 1 ? ' use of ' : ' uses of ') : known + ' × ') : '';
+  const notes = [...group.rules];
+  if (group.shared) notes.push('Collect before using it in this raid');
+  if (group.unit === 'reusable') notes.push('Reusable');
+  if (group.unlisted) notes.push('Quantity partly or wholly unlisted');
+  if (group.quests.size) notes.push([...group.quests].join(' · '));
+  return prepRow(`<b>${esc(count)}</b>${names(items,group)}`,notes.map(esc),pack ? count + groupLabel(items,group) : '');
+}
+
+function keyRow(items, group, pack = false) {
+  const notes = [...group.notes, ...group.quests].map(esc);
+  if (group.sourceUrl?.startsWith('https://')) notes.push(`<a href="${esc(group.sourceUrl)}" target="_blank" rel="noopener noreferrer">Source</a>`);
+  return prepRow(names(items,group),notes,pack ? groupLabel(items,group) : '');
+}
+
+function prepGroup(label, rows, kind) {
+  return rows.length ? `<section class="sw-prep-group" data-sweep-group="${kind}"><h4>${label}</h4><ul>${rows.join('')}</ul></section>` : '';
+}
+
+export function sweepAccess(plan, map) {
+  if (!map || map.name !== plan.map) return {};
+  const name = plan.choices?.exit;
+  const candidates = name && (map.extracts || []).filter(e => e.nameKey === name && !['scav','scavs'].includes(String(e.faction).toLowerCase()));
+  const exit = candidates?.length === 1 ? candidates[0] : null;
+  return {entry:map.accessKeys || [],entryNames:map.accessKeyNames || {},entryNote:map.accessNote,level:map.accessKeysMinPlayerLevel,entrySource:map.accessSourceUrl,exit};
+}
+
+function accessSupplies(plan, items, map, mode) {
+  const {entry,entryNames,entryNote,entrySource,level,exit} = sweepAccess(plan,map);
+  const notes = [];
+  if (entry?.length || entryNote) {
+    const text = entry?.length ? entry.map(id => itemLink(items,id,entryNames[id])).join(' · ') : 'Map entry';
+    const info = [esc(entryNote || (entry.length > 1 ? 'Listed map entry items. Check which route applies.' : 'Map entry item'))];
+    if (level > 0) info.push('Entry item rule from PMC level ' + Number(level));
+    if (entrySource?.startsWith('https://')) info.push(`<a href="${esc(entrySource)}" target="_blank" rel="noopener noreferrer">Source</a>`);
+    notes.push(prepRow(text,info));
+  }
+  if (exit?.transfer) {
+    const {itemId,count} = exit.transfer;
+    const fare = itemId === '5449016a4bdc2d6f028b456f';
+    const qualifier = fare ? 'Published base fare. Your Scav karma can change the price.' : 'Extraction payment';
+    const conditions = exit.conditions?.length ? exit.conditions : [qualifier];
+    const source = `<a href="https://json.tarkov.dev/${providerMode(mode)}/maps" target="_blank" rel="noopener noreferrer">Game data</a>`;
+    notes.push(prepRow(`<b>${number.format(count)} × </b>${itemLink(items,itemId)}`,[esc(exit.name),...conditions.map(esc),source]));
+  } else if (plan.rows.some(r => r.q.id === '657315e270bb0b8dba00cc48' && r.o.id === '65733e571b7e7ed95fcd2f0c')) {
+    notes.push(prepRow(itemLink(items,'5449016a4bdc2d6f028b456f','Roubles'),['Police Cordon V-Ex · Check the current vehicle fare in raid.']));
+  }
+  if (exit?.keyIds?.length) notes.push(prepRow(exit.keyIds.map(id => itemLink(items,id)).join(' · '),[esc(exit.name) + ' · Extraction access',...(!exit.transfer && exit.conditions || []).map(esc)]));
+  else if (!exit?.transfer && exit?.conditions?.length) notes.push(prepRow(esc(exit.name),exit.conditions.map(esc)));
+  return prepGroup('Entry and extraction',notes,'access');
+}
+
+function preparation(plan, items, state) {
+  const gear = sweepSupplies(plan,state);
+  const choices = plan.choices || {};
+  const equipped = unique(nonempty([choices.weapon, choices.outfit, ...(choices.mods || '').split('|')]));
+  const excluded = unique(plan.rows.flatMap(row => [...row.forbidden]));
   const time = sweepTime(plan.rows);
   const exit = plan.rows.find(row => row.exit.length);
-  const facts = [
-    ['Raid time', time === 'Any raid time' && plan.map === 'Night Factory' ? 'Night instance' : time],
-    ['Loadout', gear.equipment.join(' · ') || 'No specific equipped item listed'],
-  ];
-  if (gear.keys.length) facts.push(['Access keys', gear.keys.join(' · ')]);
-  if (gear.otherKeys.length) facts.push(['Other keys listed for these quests', gear.otherKeys.join(' · ')]);
-  if (gear.supplies.length) facts.push(['Supplies for this sweep', gear.supplies.join(' · ')]);
-  if (exit) facts.push(['Extraction', exit.o.raid.exitLabel || exit.o.description]);
-  if (plan.choices.outcome) facts.push(['Exit status', plan.choices.outcome]);
+  const facts = [['Raid time',time === 'Any raid time' && plan.map === 'Night Factory' ? 'Night instance' : time]];
+  if (exit) facts.push(['Extraction',exit.o.raid.exitLabel || exit.o.description]);
+  if (choices.outcome) facts.push(['Exit status',choices.outcome]);
+  const groups = [
+    prepGroup('Bring into raid',gear.pack.map(g => supplyRow(items,g,true)),'pack'),
+    prepGroup('Collect in raid',gear.collect.map(g => supplyRow(items,g)),'collect'),
+    prepGroup('Access keys',gear.keys.map(g => keyRow(items,g,true)),'keys'),
+    prepGroup('Optional access',gear.optional.map(g => keyRow(items,g)),'optional'),
+    prepGroup('Quest-level key references',gear.references.map(g => keyRow(items,g)),'references'),
+    prepGroup('Equip for these objectives',equipped.map(id => prepRow(itemLink(items,id),[],items.get(id)?.name || 'equipment')),'equip'),
+  ].join('');
   return `<dl class="sw-facts">${facts.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-    ${gear.excluded.length ? `<details class="sw-exclusions"><summary>${quantity(gear.excluded.length,'excluded equipment item')}</summary><p>${esc(gear.excluded.join(' · '))}</p></details>` : ''}`;
+    <div class="sw-prep"><h4>Raid preparation</h4>${groups ? `<div class="sw-prep-grid">${groups}</div>` : ''}
+    <div data-sweep-access>${accessSupplies(plan,items)}</div>
+    ${!groups ? '<p class="sw-no-prep">No objective supplies or access keys are listed for this sweep.</p>' : ''}
+    ${excluded.length ? `<details class="sw-exclusions"><summary>${quantity(excluded.length,'excluded equipment item')}</summary><p>${excluded.map(id => itemLink(items,id)).join(' · ')}</p></details>` : ''}</div>`;
 }
 
 function journal(plan) {
@@ -400,12 +565,13 @@ export function renderSweep(ctx) {
   const plan = model.plans.find(p => p.map === view.map) || model.plans[0];
   const items = new Map((ctx.data.items || []).map(item => [item.id,item]));
   const alternativeMaps = model.plans.filter(p => p !== plan);
+  if (plan) prepViews.set(ctx,{plan,items});
   return `<section class="sw-page" aria-labelledby="sw-title"><header class="sw-heading"><div><h2 id="sw-title">Optimal Next Sweep</h2>
     <p>Maps ranked by required objectives you can advance on one PMC raid. Active objectives break ties.</p></div>
     <label class="sw-scope"><input type="checkbox" data-sweep-available${view.includeAvailable ? ' checked' : ''}>Include quests to accept</label></header>
     ${plan ? `<div class="sw-layout"><div><section class="sw-plan" aria-labelledby="sw-map"><span class="sw-caption">${plan === model.plans[0] ? 'Recommended map' : 'Alternative map'}</span>
       <h3 id="sw-map">${esc(plan.map)}</h3><p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.</p>
-      ${preparation(plan,items)}${accessNote(ctx,plan.map)}<button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button></section>
+      ${preparation(plan,items,ctx.state)}${accessNote(ctx,plan.map)}<button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button></section>
       ${failureNotice(model, plan.map)}
       ${journal(plan)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
       <details class="sw-method"><summary>How the sweep is ranked</summary><p>Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. The planner uses published objective locations, a shared time window, one weapon configuration, one prescribed outfit, and a compatible extraction. Unknown gear combinations and unresolved story steps stay outside the count.</p><p>Confirm map access and inventory before entry. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
@@ -415,6 +581,33 @@ export function renderSweep(ctx) {
 
 export function bindSweep(ctx, container) {
   const view = viewFor(ctx);
+  const prepared = prepViews.get(ctx), page = container.querySelector('.sw-page');
+  prepViews.delete(ctx);
+  if (prepared && page) {
+    const {plan} = prepared;
+    const signature = JSON.stringify([plan.map,plan.rows.map(r => [r.q.id,r.o.id]).sort(),plan.choices]);
+    if (view.packPlan !== signature) { view.packPlan = signature; view.packed = new Set(); }
+    for (const check of page.querySelectorAll('.sw-pack-check')) {
+      const key = check.closest('[data-sweep-group]').dataset.sweepGroup + '/' + check.closest('li').textContent;
+      check.checked = view.packed.has(key);
+      check.addEventListener('change',() => {
+        if (check.checked) view.packed.add(key);
+        else view.packed.delete(key);
+      });
+    }
+  }
+  page?.addEventListener('click', event => {
+    const button = event.target.closest('[data-sweep-item]');
+    if (button) ctx.openItem(button.dataset.sweepItem);
+  });
+  const access = page?.querySelector('[data-sweep-access]');
+  if (access && prepared) {
+    loadMaps(ctx.mode || ctx.data.source?.mode || 'regular',ctx.data.source?.season?.id).then(atlas => {
+      if (!container.contains(access)) return;
+      const map = atlas.maps.find(m => m.name === prepared.plan.map);
+      access.innerHTML = accessSupplies(prepared.plan,prepared.items,map,atlas.mode || 'regular');
+    }).catch(() => { /* Keep the current mode's objective-derived checklist when the atlas is unavailable. */ });
+  }
   container.querySelector('[data-sweep-available]')?.addEventListener('change', event => {
     view.includeAvailable = event.currentTarget.checked;
     view.map = '';

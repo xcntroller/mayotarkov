@@ -1,3 +1,5 @@
+import { eventStatus, nextEventBoundary } from './event-catalog.js';
+import { eodEntitlement, isEdition, traderStanding } from './editions.js';
 import { countedMilestone, questGiverAccess, recordedQuestStates, traderProgress } from './quest-milestones.js';
 import { MODES, providerMode } from './modes.js';
 import { supplementalQuestGates, ticketCaseGate } from './quest-gates.js';
@@ -75,7 +77,7 @@ function storyGateReason(gate, context) {
   // An accepted quest proves its shared one-time story milestone even when the
   // player hasn't recorded that specific dialogue or handover in the chapter.
   if (gate.unlockedTasks && storyRulesVerified) {
-    const id = gate.unlockedTasks.find(id => byId.has(id) && ['active', 'complete'].includes(recorded.get(id)));
+    const id = gate.unlockedTasks.find(id => byId.has(id) && byId.get(id).kind !== 'event' && ['active', 'complete'].includes(recorded.get(id)));
     if (id) return { ...reason, state: 'met', evidenceLabel: byId.get(id).name + ' · ' + taskStates[recorded.get(id)] };
   }
   if (storyRulesVerified && !confirmed.has(gate.id) && gate.equivalentConfirmations?.some(key => confirmed.has(key))) {
@@ -136,10 +138,31 @@ function evaluateStory(quest, context) {
   return availabilityResult(recorded.get(quest.id), reasons);
 }
 
+const eventLabels = {
+  active:'The event is currently active', upcoming:'The event has not started yet',
+  archived:'The event has ended', unknown:'The current event window is unconfirmed',
+};
+
+function eventWindow(quest, context) {
+  const event = context.events.get(quest.eventId);
+  const inMode = !event?.modes || event.modes.includes(context.mode);
+  const status = inMode ? eventStatus(event, context.now) : 'unknown';
+  const next = inMode && nextEventBoundary(event, context.now);
+  const reason = {
+    label:inMode ? eventLabels[status] : 'This event is unavailable in the selected mode',
+    state:!inMode ? 'unmet' : status === 'active' ? 'met' : status === 'unknown' ? 'unknown' : 'unmet',
+    source:event?.sourceUrl,
+  };
+  if (reason.state === 'unknown') reason.unknownKind = 'source';
+  if (next) reason.nextCheckAt = next;
+  return { status, reason };
+}
+
 function evaluate(quest, context) {
   if (quest.kind === 'story') return evaluateStory(quest, context);
   const { profile, confirmed, recorded, byId, mode } = context;
-  const reasons = [];
+  const window = quest.kind === 'event' ? eventWindow(quest,context) : null;
+  const reasons = window ? [window.reason] : [];
   function add(label, state, details) { reasons.push({ label, state, ...details }); }
   function manual(label, key, source = quest.url, details = {}) {
     add(label, confirmed.has(key) ? 'met' : 'unknown', { key, source, ...details });
@@ -219,9 +242,14 @@ function evaluate(quest, context) {
       continue;
     }
     const loyalty = context.progress.get(req.traderId);
-    const value = req.type === 'level' ? loyalty?.level : profile.traderStanding?.[req.traderId];
+    const standing = req.type === 'reputation' ? traderStanding(profile,req.traderId,mode) : null;
+    const value = standing ? standing.value : loyalty?.level;
     const state = Number.isFinite(value) ? met(comparisons[req.compare](value, req.value)) : 'unknown';
     const details = { traderId: req.traderId, traderMetric: req.type, source:req.source || quest.url };
+    if (standing && standing.value !== null) {
+      details.evidenceLabel = standing.evidenceLabel;
+      if (standing.source && !req.source) details.source = standing.source;
+    }
     if (req.type === 'level' && loyalty) {
       Object.assign(details, { evidenceLabel:loyalty.evidenceLabel, questId:loyalty.questId, objectiveId:loyalty.objectiveId });
       if (loyalty.source && !req.source) details.source = loyalty.source;
@@ -274,9 +302,13 @@ function evaluate(quest, context) {
         reasons.push(quest.startReference?.offerCheck ? { ...reason, key: undefined, state:'met', evidenceLabel:'In-game offer confirmed for this character' }
           : { ...reason, key: offerKey, state: 'met', label: quest.trader + ' offers this quest in game' });
       } else reasons.push(reason);
+    } else if (gate.excludedEdition) {
+      const known = isEdition(profile.edition);
+      add(gate.label, known ? met(profile.edition !== gate.excludedEdition) : 'unknown', { profileField:'edition', source:gate.source });
     } else if (gate.profileField === 'eodEntitlement') {
       const field = { profileField: gate.profileField };
-      if (typeof profile.eodEntitlement === 'boolean') add(gate.label, met(profile.eodEntitlement), { ...field, source: gate.source });
+      const entitled = eodEntitlement(profile);
+      if (entitled !== null) add(gate.label, met(entitled), { ...field, source: gate.source });
       else if (context.eodProof) add(gate.label, 'met', { ...field, source: gate.source, evidenceLabel: context.eodProof.name + ' · ' + taskStates[recorded.get(context.eodProof.id)] });
       else manual(gate.label, gate.id, gate.source, field);
     } else manual(gate.label, gate.id, gate.source);
@@ -296,11 +328,8 @@ function evaluate(quest, context) {
       quest.id + ':verify-offer', quest.wikiUrl || quest.url, { unknownKind: 'source' });
   }
 
-  const current = recorded.get(quest.id);
-  const result = availabilityResult(current, reasons);
-  // A direct story offer can appear before its giver's shop is unlocked. It
-  // enters the personal roster once offered or recorded, independently of shop access.
-  result.traderLocked = Boolean(!current && ownAccess && !ownAccess.accessible && !(giver.direct && result.status === 'available'));
+  const result = availabilityResult(recorded.get(quest.id), reasons);
+  if (window) result.eventStatus = window.status;
   return result;
 }
 
@@ -309,7 +338,7 @@ export function questAvailability(data, profile = {}, now = Date.now(), progress
   const recorded = recordedQuestStates(profile);
   const accepted = [...recorded].filter(([, state]) => state === 'active' || state === 'complete')
     .map(([id]) => byId.get(id)).filter(Boolean);
-  const eodProof = accepted.find(q => supplementalQuestGates(q.id, data.source?.mode, q.slug).some(g => g.profileField === 'eodEntitlement'));
+  const eodProof = accepted.find(q => q.kind !== 'event' && supplementalQuestGates(q.id, data.source?.mode, q.slug).some(g => g.profileField === 'eodEntitlement'));
   const chapters = data.quests.filter(quest => quest.kind === 'story');
   const checkedStory = new Map();
   for (const chapter of chapters) {
@@ -323,7 +352,8 @@ export function questAvailability(data, profile = {}, now = Date.now(), progress
   const storySeasonVerified = data.storySeasonVerified === true;
   const mode = data.source?.mode;
   const storyRulesVerified = mode === 'regular' || mode === 'pve' || (mode === 'seasonal' && storySeasonVerified);
-  const context = { profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, checkedStory, eodProof,
+  const events = new Map((data.events || []).map(event => [event.id,event]));
+  const context = { events, profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, checkedStory, eodProof,
     data, progress,
     mode, now, campaignStarted, storySeasonVerified, storyRulesVerified, seasonId };
   return new Map(data.quests.map(quest => [quest.id, evaluate(quest, context)]));

@@ -12,7 +12,8 @@ const quests = [
   { id: 'jaeger-offer', name: 'Acquaintance', trader: 'Jaeger', kappaRequired: true },
   { id: 'direct', name: 'Direct story assignment', trader: 'Jaeger' },
   { id: 'accepted', name: 'Previously accepted task', trader: 'Jaeger' },
-  { id: 'ref-offer', name: 'Ref offer', trader: 'Ref' },
+  { id: 'ref-offer', kind: 'side', name: 'Ref offer', trader: 'Ref' },
+  { id: 'event-task', kind: 'event', eventId: 'promotion', name: 'Limited-time promotion', trader: 'Jaeger' },
   { id: 'chapter', name: 'Story chapter', kind: 'story' },
 ];
 
@@ -22,12 +23,13 @@ function workspace(t, page) {
   const container = window.document.body;
   const ctx = {
     esc, icon, data: { quests, source: { season: { id: t.name } } },
-    questTab: 'side', state: { activeQuests: ['accepted'], trackedQuests: ['jaeger-offer'] },
+    questTab: 'side', state: { activeQuests: ['accepted', 'event-task'], trackedQuests: ['jaeger-offer', 'event-task'] },
     availability: new Map([
-      ['jaeger-offer', { status: 'blocked', traderLocked: true, reasons: [] }],
-      ['direct', { status: 'available', traderLocked: false, reasons: [] }],
+      ['jaeger-offer', { status: 'blocked', reasons: [] }],
+      ['direct', { status: 'available', reasons: [] }],
       ['accepted', { status: 'active', reasons: [] }],
-      ['ref-offer', { status: 'blocked', traderLocked: true, reasons: [] }],
+      ['ref-offer', { status: 'blocked', reasons: [] }],
+      ['event-task', { status: 'active', reasons: [] }],
       ['chapter', { status: 'blocked', reasons: [] }],
     ]),
   };
@@ -50,64 +52,99 @@ function workspace(t, page) {
     node.value = value;
     node.dispatchEvent(new window.Event(search ? 'input' : 'change', { bubbles: true }));
   }
-  function visible(id) {
-    const attribute = overview ? 'data-to-quest' : 'data-quest-select';
-    return Boolean(container.querySelector(`[${attribute}="${id}"]`));
-  }
-  return { ctx, render, element, filter, visible, scope: () => element(scopeFilter('scope')).value };
+  const row = id => container.querySelector(`[${overview ? 'data-to-quest' : 'data-quest-select'}="${id}"]`);
+  ctx.rerender = render;
+  return { ctx, render, element, filter, row, scope: () => element(scopeFilter('scope')).value };
 }
 
 for (const page of ['Overview', 'Side tasks']) {
-  test(page + ' defaults to the trader roster and can search or plan across locked offers', t => {
-    const { ctx, render, element, filter, visible, scope } = workspace(t, page);
-    assert.equal(scope(), 'roster');
-    assert.equal(visible('jaeger-offer'), false);
-    assert.equal(visible('direct'), true, 'A direct story offer stays visible');
-    assert.equal(visible('accepted'), true);
-    if (page === 'Overview') assert.match(element('[role="status"]').textContent, /2 tasks across 1 trader/);
-
-    filter('search', 'Acquaintance');
-    assert.equal(scope(), 'all');
-    assert.equal(visible('jaeger-offer'), true);
-    filter('search', '');
-    assert.equal(scope(), 'roster');
-    assert.equal(visible('jaeger-offer'), false);
-    filter('goal', 'kappa');
-    assert.equal(visible('jaeger-offer'), true);
-    filter('scope', 'active');
-    assert.equal(visible('jaeger-offer'), false, 'An explicit status still applies during goal planning');
-    filter('search', 'Acquaintance');
-    assert.equal(visible('jaeger-offer'), false, 'A search still respects the chosen status');
-
-    filter('search', '');
-    filter('goal', 'all');
-    for (const scope of ['all', 'blocked', 'tracked']) {
-      filter('scope', scope);
-      assert.equal(visible('jaeger-offer'), true, 'Explicit scope ' + scope + ' includes the locked offer');
+  test(page + ' excludes event quests from the catalogue, tracked results and task counts', t => {
+    const { ctx, render, element, filter, row } = workspace(t, page);
+    assert.ok(row('jaeger-offer'), 'Legacy side tasks with no kind remain in the catalogue');
+    assert.equal(row('event-task'), null);
+    if (page === 'Overview') {
+      assert.match(element('[role="status"]').textContent, /4 tasks across 2 traders/);
+      assert.match(element('[data-to-trader="Jaeger"]').textContent, /1 Active/);
+    } else {
+      assert.equal(element('[data-quest-total]').textContent, '4');
+      focusQuest('event-task');
+      render();
+      assert.notEqual(element('.q-dossier h2').textContent, 'Limited-time promotion');
+      ctx.questTab = 'storyline';
+      render();
+      assert.ok(row('chapter'));
+      assert.equal(row('event-task'), null);
+      ctx.questTab = 'side';
+      render();
     }
-    filter('scope', 'roster');
-    assert.equal(visible('jaeger-offer'), false);
-    ctx.availability.set('jaeger-offer', { status: 'blocked', traderLocked: false, reasons: [] });
-    render();
-    assert.equal(visible('jaeger-offer'), true, 'An unlocked trader can show tasks with other unmet requirements');
+    filter('scope', 'tracked');
+    assert.ok(row('jaeger-offer'));
+    assert.equal(row('event-task'), null);
+    filter('scope', 'active');
+    assert.ok(row('accepted'));
+    assert.equal(row('event-task'), null);
+  });
+
+  test(page + ' shows locked offers in its default catalogue and respects each filter independently', t => {
+    const { element, filter, row, scope } = workspace(t, page);
+    assert.equal(scope(), 'all');
+    assert.doesNotMatch(element('select').textContent, /My traders/);
+    assert.equal(row('jaeger-offer').querySelector('.q-status').textContent, 'Locked');
+    assert.equal(row('direct').querySelector('.q-status').textContent, 'Available');
+    assert.equal(row('accepted').querySelector('.q-status').textContent, 'Active');
+    assert.equal(row('chapter'), null);
+    if (page === 'Overview') {
+      assert.match(element('[role="status"]').textContent, /4 tasks across 2 traders/);
+      element('[data-to-trader="Ref"]').click();
+    }
+    assert.equal(row('ref-offer').querySelector('.q-status').textContent, 'Locked');
+
+    filter('scope', 'active');
+    filter('search', 'Acquaintance');
+    assert.equal(row('jaeger-offer'), null);
+    filter('search', '');
+    assert.equal(scope(), 'active');
+    assert.ok(row('accepted'));
+    filter('goal', 'kappa');
+    assert.equal(row('jaeger-offer'), null);
+    filter('scope', 'blocked');
+    assert.ok(row('jaeger-offer'));
+    assert.equal(row('accepted'), null);
+    filter('goal', 'all');
+    assert.equal(scope(), 'blocked');
+    filter('scope', 'tracked');
+    assert.ok(row('jaeger-offer'));
+    assert.equal(row('ref-offer'), null);
+    assert.equal(row('direct'), null);
+    filter('search', 'No matching task');
+    element(page === 'Overview' ? '[data-to-reset]' : '[data-q-reset]').click();
+    assert.equal(scope(), 'all');
+    assert.ok(row('jaeger-offer'));
+    assert.ok(row('accepted'));
   });
 }
 
-test('Side tasks allows browsing a locked trader and opening a locked quest link', t => {
-  const { ctx, render, element, filter, visible } = workspace(t, 'Side tasks');
+test('Side tasks keeps the chosen status when filtering traders and opens locked quest links directly', t => {
+  const { ctx, render, element, filter, row, scope } = workspace(t, 'Side tasks');
   filter('trader', 'Ref');
-  assert.equal(visible('ref-offer'), true);
+  assert.ok(row('ref-offer'));
+  assert.equal(row('jaeger-offer'), null);
   filter('trader', '');
-  assert.equal(visible('ref-offer'), false);
+  assert.ok(row('jaeger-offer'));
+  filter('scope', 'active');
+  filter('trader', 'Ref');
+  assert.equal(row('ref-offer'), null);
+  assert.equal(scope(), 'active');
   focusQuest('jaeger-offer');
   render();
   assert.equal(element('.q-dossier h2').textContent, 'Acquaintance');
-  assert.equal(element('[data-quest-select="jaeger-offer"]').getAttribute('aria-current'), 'true');
+  assert.equal(element('.q-dossier .q-status').textContent, 'Locked');
+  assert.equal(row('jaeger-offer').getAttribute('aria-current'), 'true');
 
   ctx.questTab = 'storyline';
   render();
-  assert.equal(element('[data-q-filter="scope"]').value, 'all');
-  assert.equal(visible('chapter'), true);
+  assert.equal(scope(), 'all');
+  assert.ok(row('chapter'));
 });
 
 test('Introduction identifies its trader unlock reward in the seasonal dossier', async t => {

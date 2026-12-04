@@ -10,7 +10,7 @@ function empty(text, route, label) {
 }
 
 function characterRecord({data, state, mode, readOnly, availability}) {
-  const roster = data.quests.filter(q => q.kind !== 'story' &&
+  const roster = data.quests.filter(q => (q.kind ?? 'side') === 'side' &&
     (!state.faction || !['USEC', 'BEAR'].includes(q.faction) || q.faction === state.faction));
   const chapters = data.quests.filter(q => q.kind === 'story');
   const chaptersDone = chapters.filter(q => availability.get(q.id)?.status === 'completed').length;

@@ -1,4 +1,5 @@
 import { thumb } from './ui.js';
+import { currentQuest } from './event-catalog.js';
 
 const pageSize = 24;
 const choicePage = 20;
@@ -12,7 +13,7 @@ const isFind = role => role === 'find' || role === 'quest-find';
 const isDelivery = role => ['handover','quest-handover','plant','quest-plant','marker'].includes(role);
 const normalize = text => String(text ?? '').toLowerCase().trim();
 const firOf = value => value === true ? 'required' : value === false ? 'unrestricted' : 'unknown';
-const kindOf = quest => quest.kind === 'story' ? 'story' : 'side';
+const kindOf = quest => quest.kind || 'side';
 const screens = new Map();
 const renders = new WeakMap();
 
@@ -133,7 +134,7 @@ function questDemands(quest, state, scope) {
   });
 }
 
-export function collectNeededItems(data, state) {
+export function collectNeededItems(data, state, now = Date.now()) {
   const statuses = new Map();
   for (const [list, label] of [[state.activeQuests,'active'],[state.failedQuests,'failed'],[state.completedQuests,'complete']]) {
     for (const id of list || []) statuses.set(id, label);
@@ -142,7 +143,8 @@ export function collectNeededItems(data, state) {
   const optionsByKey = new Map();
   const demands = [];
   const settledShared = new Set();
-  for (const quest of data.quests || []) {
+  const quests = (data.quests || []).filter(quest => currentQuest(quest, data, now));
+  for (const quest of quests) {
     for (const objective of quest.objectives || []) {
       if (!state.completedObjectives?.[quest.id]?.includes(objective.id)) continue;
       for (const need of objective.itemNeeds || []) {
@@ -150,8 +152,8 @@ export function collectNeededItems(data, state) {
       }
     }
   }
-  const scopes = questScopes(data.quests || [],state,statuses);
-  for (const quest of data.quests || []) {
+  const scopes = questScopes(quests,state,statuses);
+  for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null) continue;
     for (const row of questDemands(quest,state,scope)) {
@@ -185,7 +187,7 @@ export function groupNeededItems(demands, filters = {}) {
     if (filters.kind && filters.kind !== 'all' && filters.kind !== kindOf(row.quest)) continue;
     if (filters.scope === 'active' && !row.active || filters.scope === 'tracked' && !row.tracked) continue;
     if (filters.fir && filters.fir !== 'all' && filters.fir !== row.fir) continue;
-    const questMatch = !search || [row.quest.name,row.quest.trader,row.need.groupLabel].some(s => normalize(s).includes(search));
+    const questMatch = !search || [row.quest.name,row.quest.trader,row.quest.eventName,row.need.groupLabel].some(s => normalize(s).includes(search));
     if (!questMatch && !row.options.some(item => normalize(item.name).includes(search) || normalize(item.shortName).includes(search))) continue;
     if (!groups.has(row.itemKey)) {
       const name = itemLabel(row);
@@ -216,7 +218,7 @@ function selector(ctx, field, title, values, active) {
 }
 function filters(ctx, view) {
   return `<div class="ni-controls"><label class="ni-search">${ctx.icon('search',17)}<input type="search" data-ni-filter="search" aria-label="Search items or quests" placeholder="Search items or quests" value="${ctx.esc(view.search)}"></label>
-    ${selector(ctx,'kind','Quest type',{all:'Story & side tasks',story:'Story chapters',side:'Side tasks'},view.kind)}
+    ${selector(ctx,'kind','Quest type',{all:'All quest types',story:'Story chapters',side:'Side tasks',event:'Event tasks'},view.kind)}
     ${selector(ctx,'scope','Quest list',{all:'All unfinished',active:'Active quests',tracked:'Tracked quests'},view.scope)}
     ${selector(ctx,'fir','Found in raid',{all:'All FiR rules',...firLabels},view.fir)}</div>`;
 }
@@ -241,8 +243,10 @@ function breakdown(ctx, group, view) {
   }
   const quests = [...byQuest.values()].map(rows => {
     const {quest,active,tracked} = rows[0], story = kindOf(quest) === 'story';
+    const label = quest.kind === 'event' ? ['Event task',quest.eventName,quest.trader].filter(Boolean).join(' · ')
+      : story ? 'Story chapter' : quest.trader || 'Side task';
     return `<section class="ni-quest"><div class="ni-byline">${ctx.icon(story ? 'book-open' : 'clipboard-list',15)}
-      <span>${story ? 'Story chapter' : ctx.esc(quest.trader || 'Side task')}${active ? ' · Active' : ''}${tracked ? ' · Tracked' : ''}</span></div>
+      <span>${ctx.esc(label)}${active ? ' · Active' : ''}${tracked ? ' · Tracked' : ''}</span></div>
       <button type="button" class="ni-quest-link" data-ni-quest="${ctx.esc(quest.id)}">${ctx.esc(quest.name)}${ctx.icon('arrow-up-right',14)}</button>
       <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)}${row.count ? ' ×' : ''}</b><span>${ctx.esc(roleLabels[row.need.role] || 'Obtain')}${row.conditional ? ' · ' + ctx.esc(row.conditional) : ''}</span>${firBadge(ctx,row.fir)}</div>
         ${row.steps.slice().reverse().map(step => stepText(ctx,step,row)).join('')}

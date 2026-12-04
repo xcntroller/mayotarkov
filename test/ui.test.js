@@ -44,9 +44,8 @@ function selectMode(page, mode) {
 }
 let loadNumber = 0;
 
-// Boot the real application against its offline snapshot. A new window simulates
-// a reload; only the serialized browser profile passes between windows.
-function browser(t, fetcher = fetchFixture) {
+// A new window is a new session unless the caller restores both storage areas.
+function browser(t, fetcher = fetchFixture, {deferSetup = true} = {}) {
   const windows = [];
   const original = new Map();
   t.mock.method(globalThis, 'fetch', fetcher);
@@ -59,27 +58,37 @@ function browser(t, fetcher = fetchFixture) {
     }
   });
 
-  return async function load(route, savedProfile, previousStorage) {
+  return async function load(route, savedProfile, previousStorage, previousSession) {
     const window = new Window({
       url: `https://tarkov-buddy.test/#${route}`,
       settings: { disableJavaScriptFileLoading: true, enableImageFileLoading: false },
     });
     windows.push(window);
-    for (const key of ['window', 'document', 'location', 'localStorage', 'CSS', 'HTMLImageElement', 'matchMedia']) {
+    for (const key of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'CSS', 'HTMLImageElement', 'matchMedia']) {
       if (!original.has(key)) original.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
       Object.defineProperty(globalThis, key, { configurable: true, value: key === 'matchMedia' ? window.matchMedia.bind(window) : window[key] });
     }
     window.document.write(markup);
     window.document.close();
     const writes = t.mock.method(window.Storage.prototype, 'setItem');
-    if (previousStorage) {
-      for (let i = 0; i < previousStorage.length; i++) {
-        const key = previousStorage.key(i);
-        window.localStorage.setItem(key, previousStorage.getItem(key));
+    for (const [source,destination] of [[previousStorage,window.localStorage],[previousSession,window.sessionStorage]]) {
+      if (!source) continue;
+      for (let i = 0; i < source.length; i++) {
+        const key = source.key(i);
+        destination.setItem(key, source.getItem(key));
       }
     }
     if (savedProfile) window.localStorage.setItem(profileKey, JSON.stringify(savedProfile));
+    // Unrelated workflows use the same defer button as someone browsing the site.
+    // Mode switches can open a new character's setup after the original page loaded.
+    const deferIfOpen = () => window.document.querySelector('dialog[open] [data-defer-setup]')?.click();
+    if (deferSetup) {
+      const observer = new window.MutationObserver(deferIfOpen);
+      observer.observe(window.document.body, {subtree:true,childList:true,attributes:true,attributeFilter:['open']});
+      t.after(() => observer.disconnect());
+    }
     await import(`../src/app.js?ui-test=${++loadNumber}`);
+    if (deferSetup) deferIfOpen();
     const get = selector => {
       const element = window.document.querySelector(selector);
       assert.ok(element, `Expected a control matching ${selector}`);
@@ -90,7 +99,7 @@ function browser(t, fetcher = fetchFixture) {
   };
 }
 
-const sideTasks = data => data.quests.filter(q => q.kind !== 'story');
+const sideTasks = data => data.quests.filter(q => q.kind === 'side');
 
 function setQuestFilter(page, key, value) {
   const select = page.get(`[data-q-filter="${key}"]`);
@@ -104,7 +113,144 @@ function searchQuests(page, term) {
   field.dispatchEvent(new page.window.Event('input', { bubbles: true }));
 }
 
-test('Jaeger follows Introduction across the trader roster, character editor and saved profile', async t => {
+function globalSearch(page, term) {
+  const selector = 'dialog[open] input[type="search"]';
+  if (!page.window.document.querySelector(selector)) page.get('[data-overlay="search"]').click();
+  const field = page.get(selector);
+  field.value = term;
+  field.dispatchEvent(new page.window.Event('input',{bubbles:true}));
+}
+
+const setupSelector = 'dialog[open] #profile-setup';
+const fenceId = '579dc571d53a0658a154fbec';
+
+function selectField(page, selector, value) {
+  const field = page.get(selector);
+  field.value = value;
+  field.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+}
+
+function completeSetup(page, faction, edition, priorEod) {
+  selectField(page,setupSelector + ' [name="faction"]',faction);
+  selectField(page,setupSelector + ' [name="edition"]',edition);
+  if (priorEod !== undefined) selectField(page,setupSelector + ' [name="eodEntitlement"]',priorEod);
+  page.get(setupSelector + ' [type="submit"]').click();
+  assert.equal(page.window.document.querySelector(setupSelector),null);
+}
+
+test('first visit requires faction and edition to save, and the saved choices shape the catalogue and quest requirements',async t => {
+  const load = browser(t,fetchFixture,{deferSetup:false});
+  const page = await load('quests');
+  const setup = page.get(setupSelector);
+  const faction = setup.elements.namedItem('faction'), edition = setup.elements.namedItem('edition');
+  assert.equal(faction.value,'');
+  assert.equal(edition.value,'');
+  assert.ok(setup.elements.eodEntitlement.closest('label').hidden);
+  assert.ok(faction.required && edition.required);
+  assert.deepEqual([...edition.options].map(option => option.value).filter(Boolean).sort(),
+    ['standard','left-behind','prepare-for-escape','edge-of-darkness','unheard'].sort());
+  setup.querySelector('[type="submit"]').click();
+  assert.equal(page.get(setupSelector),setup);
+  selectField(page,setupSelector + ' [name="faction"]','BEAR');
+  assert.ok(!setup.checkValidity());
+  completeSetup(page,'BEAR','edge-of-darkness');
+  assert.equal(page.profile().edition,'edge-of-darkness');
+  assert.equal(page.profile().faction,'BEAR');
+  const reloaded = await load('quests',undefined,page.window.localStorage);
+  assert.equal(reloaded.window.document.querySelector(setupSelector),null);
+  const {regular} = await gameDataByMode();
+  const bear = regular.quests.find(q => q.kind === 'side' && q.name === 'The Huntsman Path - Administrator' && q.faction === 'BEAR');
+  const usec = regular.quests.find(q => q.kind === 'side' && q.faction === 'USEC'
+    && !regular.quests.some(other => other.name === q.name && other.faction !== 'USEC'));
+  const search = term => {
+    const field = reloaded.get('[data-to-search]');
+    field.value = term;
+    field.dispatchEvent(new reloaded.window.Event('input',{bubbles:true}));
+    return reloaded.get('.to-results-head [role="status"]').textContent;
+  };
+  assert.match(search(bear.name),/^1 task across/);
+  assert.match(search(usec.name),/No matching tasks/);
+  search('');
+  const quality = regular.quests.find(q => q.name === 'Quality Standard');
+  reloaded.window.location.hash = '#quests/side?quest=' + quality.id;
+  await reloaded.window.happyDOM.waitUntilComplete();
+  const reason = reloaded.get('[data-character-field="eodEntitlement"],[data-character-field="edition"]').closest('li');
+  assert.equal(reason.querySelector('.q-condition-state').textContent.trim(),'Met');
+  const missingFaction = await load('dashboard',{edition:'prepare-for-escape',traderStanding:{[fenceId]:-1}});
+  assert.equal(missingFaction.get(setupSelector + ' [name="edition"]').value,'prepare-for-escape');
+  assert.equal(missingFaction.get(setupSelector + ' [name="faction"]').value,'');
+  completeSetup(missingFaction,'USEC','prepare-for-escape');
+  assert.equal(missingFaction.profile().traderStanding[fenceId],-1);
+});
+
+test('legacy setup preserves progress, defers only for the session, and keeps PvP and PvE choices separate',async t => {
+  const load = browser(t,fetchFixture,{deferSetup:false});
+  const legacy = {name:'Ilya',faction:'USEC',level:19,completedQuests:['earlier-quest'],eodEntitlement:true};
+  const page = await load('skills',legacy);
+  assert.equal(page.get(setupSelector + ' [name="faction"]').value,'USEC');
+  assert.equal(page.get(setupSelector + ' [name="edition"]').value,'');
+  page.get(setupSelector + ' [data-defer-setup]').click();
+  assert.equal(page.window.document.querySelector(setupSelector),null);
+  const skill = page.get('[data-expand]').dataset.expand;
+  page.get(`[data-expand="${skill}"]`).click();
+  assert.equal(page.get(`[data-expand="${skill}"]`).getAttribute('aria-expanded'),'true');
+  const sameSession = await load('dashboard',undefined,page.window.localStorage,page.window.sessionStorage);
+  assert.equal(sameSession.window.document.querySelector(setupSelector),null);
+  const nextSession = await load('dashboard',undefined,sameSession.window.localStorage);
+  assert.equal(nextSession.get(setupSelector + ' [name="faction"]').value,'USEC');
+  selectField(nextSession,setupSelector + ' [name="edition"]','unheard');
+  assert.equal(nextSession.get(setupSelector + ' [name="eodEntitlement"]').value,'yes');
+  assert.equal(nextSession.get(setupSelector + ' [name="eodEntitlement"]').closest('label').hidden,false);
+  assert.match(nextSession.get(setupSelector + ' [data-starting-standing]').textContent,/Fence.*0\.50/);
+  completeSetup(nextSession,'USEC','unheard','yes');
+  assert.equal(nextSession.profile().name,legacy.name);
+  assert.equal(nextSession.profile().level,legacy.level);
+  assert.equal(nextSession.profile().eodEntitlement,true);
+  assert.deepEqual(nextSession.profile().completedQuests,legacy.completedQuests);
+  selectMode(nextSession,'pve');
+  await waitForState(() => nextSession.window.document.querySelector(setupSelector),'The new PvE character should request its own setup');
+  assert.equal(nextSession.get(setupSelector + ' [name="faction"]').value,'');
+  assert.equal(nextSession.get(setupSelector + ' [name="edition"]').value,'');
+  completeSetup(nextSession,'BEAR','standard');
+  const storedPve = JSON.parse(nextSession.window.localStorage.getItem(profileKey + '.pve'));
+  assert.equal(storedPve.faction,'BEAR');
+  assert.equal(storedPve.edition,'standard');
+  assert.deepEqual(storedPve.completedQuests,[]);
+  assert.equal(nextSession.profile().faction,'USEC');
+  assert.equal(nextSession.profile().edition,'unheard');
+  const pveReload = await load('dashboard',undefined,nextSession.window.localStorage);
+  assert.equal(pveReload.get('[data-mode-select]').value,'pve');
+  assert.equal(pveReload.window.document.querySelector(setupSelector),null);
+  pveReload.get('[data-overlay="profile"]').click();
+  assert.equal(pveReload.get('#profile-form [name="edition"]').value,'standard');
+  assert.equal(pveReload.get('#profile-form [name="faction"]').value,'BEAR');
+});
+
+test('setup preserves a faction edited in another tab and asks again if the identity is still incomplete',async t => {
+  const load = browser(t,fetchFixture,{deferSetup:false});
+  for (const remoteFaction of ['USEC','']) {
+    const page = await load('dashboard',{faction:'BEAR',name:'Local'});
+    assert.equal(page.get(setupSelector + ' [name="faction"]').value,'BEAR');
+    selectField(page,setupSelector + ' [name="edition"]','left-behind');
+    const storage = page.window.localStorage;
+    const oldValue = storage.getItem(profileKey);
+    const newValue = JSON.stringify({faction:remoteFaction,name:'Other tab'});
+    storage.setItem(profileKey,newValue);
+    page.window.dispatchEvent(new page.window.StorageEvent('storage',{key:profileKey,oldValue,newValue,storageArea:storage}));
+    page.get(setupSelector + ' [type="submit"]').click();
+    assert.equal(page.profile().name,'Other tab');
+    assert.equal(page.profile().edition,'left-behind');
+    assert.equal(page.profile().faction,remoteFaction);
+    const prompt = page.window.document.querySelector(setupSelector);
+    if (remoteFaction) assert.equal(prompt,null);
+    else {
+      assert.equal(prompt.elements.edition.value,'left-behind');
+      assert.equal(prompt.elements.faction.value,'');
+    }
+  }
+});
+
+test('Jaeger stays browsable while Introduction controls his inferred loyalty level', async t => {
   const load = browser(t);
   const {regular} = await gameDataByMode();
   const intro = regular.quests.find(q => q.slug === 'introduction');
@@ -121,8 +267,9 @@ test('Jaeger follows Introduction across the trader roster, character editor and
     await window.happyDOM.waitUntilComplete();
   };
   const autoLabel = field => field.querySelector('option[value=""]').textContent;
-  assert.equal(get('[data-to-filter="scope"]').value,'roster');
-  assert.equal(window.document.querySelector('[data-to-trader="Jaeger"]'),null);
+  assert.equal(get('[data-to-filter="scope"]').value,'all');
+  assert.equal(window.document.querySelector('[data-to-filter="scope"] option[value="roster"]'),null);
+  assert.ok(get('[data-to-trader="Jaeger"]'));
   let level = openTrader();
   assert.equal(level.value,'');
   assert.match(autoLabel(level),/LL0/);
@@ -608,7 +755,7 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
   const { seasonal } = await gameDataByMode();
   const season = seasonal.source.season;
   t.mock.method(Date, 'now', () => season.end + 1);
-  const page = await browser(t)('quests/side');
+  const page = await browser(t,fetchFixture,{deferSetup:false})('quests/side',{faction:'USEC',edition:'standard'});
   const quest = seasonal.quests.find(row => row.name === 'First in Line');
   const offering = seasonal.items.find(row => row.slug === 'sas-drive');
   const key = `${profileKey}.seasonal.${season.id}`;
@@ -619,6 +766,7 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
   selectMode(page, 'seasonal');
   await waitForState(() => page.window.document.querySelector('[data-refresh-mode]'), 'Expected the archived season refresh control');
 
+  assert.equal(page.window.document.querySelector(setupSelector),null);
   const writes = page.writes.mock.callCount();
   const assertDisabled = selector => {
     const control = page.get(selector);
@@ -706,7 +854,7 @@ test('level and faction can be set from the journal and are restored per charact
 
 test('setting a trader record from a quest updates other quests and survives a reload', async t => {
   const load = browser(t);
-  const page = await load('quests/side', {level: 50});
+  const page = await load('quests/side', {level:50,faction:'USEC',edition:'standard'});
   const select = (p, name) => {
     setQuestFilter(p, 'scope', 'all');
     searchQuests(p, name);
@@ -719,8 +867,8 @@ test('setting a trader record from a quest updates other quests and survives a r
   const level = page.get(`[data-trader-level="${prapor}"]`);
   assert.ok(level.closest('details').open);
   level.value = '3';
-  const reputation = page.get('[data-trader-standing]');
-  const trader = reputation.dataset.traderStanding;
+  const reputation = page.get(`[data-trader-standing="${fenceId}"]`);
+  const trader = fenceId;
   reputation.value = '-1';
   page.get('#profile-form [type="submit"]').click();
   assert.equal(page.profile().traderLevels[prapor], 3);
@@ -737,8 +885,25 @@ test('setting a trader record from a quest updates other quests and survives a r
   reloaded.get('[data-trader-metric="reputation"]').click();
   reloaded.get(`[data-trader-standing="${trader}"]`).value = '';
   reloaded.get('#profile-form [type="submit"]').click();
-  assert.equal(result(reloaded, 'reputation'), 'Unconfirmed');
+  assert.equal(result(reloaded, 'reputation'), 'Unmet');
+  assert.equal(reloaded.profile().traderStanding[fenceId],undefined);
   assert.equal(reloaded.profile().traderLevels[prapor], 3);
+  reloaded.get('[data-trader-metric="reputation"]').click();
+  const restored = reloaded.get(`[data-trader-standing="${fenceId}"]`);
+  assert.equal(restored.value,'0');
+  selectField(reloaded,'#profile-form [name="edition"]','unheard');
+  assert.equal(Number(restored.value),0.5);
+  restored.value = '0';
+  reloaded.get('#profile-form [type="submit"]').click();
+  assert.equal(reloaded.profile().traderStanding[fenceId],0);
+  reloaded.get('[data-trader-metric="reputation"]').click();
+  const override = reloaded.get(`[data-trader-standing="${fenceId}"]`);
+  assert.equal(override.value,'0');
+  override.value = '';
+  reloaded.get('#profile-form [type="submit"]').click();
+  assert.equal(reloaded.profile().traderStanding[fenceId],undefined);
+  reloaded.get('[data-trader-metric="reputation"]').click();
+  assert.equal(Number(reloaded.get(`[data-trader-standing="${fenceId}"]`).value),0.5);
 });
 
 test('the journal and global search open the correct task category across navigation and reload', async t => {
@@ -750,10 +915,7 @@ test('the journal and global search open the correct task category across naviga
   await page.window.happyDOM.waitUntilComplete();
   assert.equal(page.get('[data-quest-tab="storyline"]').getAttribute('aria-current'), 'page');
   const openResult = async (term, label) => {
-    page.get('[data-overlay="search"]').click();
-    const search = page.get('dialog input[type="search"]');
-    search.value = term;
-    search.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+    globalSearch(page,term);
     const result = page.get('dialog [data-kind="Quest"]');
     assert.equal(result.querySelector('small').textContent, label);
     result.click();
@@ -796,7 +958,7 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
     el.value = value;
     el.dispatchEvent(new window.Event(event,{bubbles:true}));
   };
-  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,6);
+  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,7);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
   for (const [goal,tasks] of [['kappa',12],['kappa-options',29],['lightkeeper',9]]) {
     filter('[data-to-filter="goal"]',goal);
@@ -846,7 +1008,7 @@ test('prestige and Edge of Darkness are optional and persist for the correct cha
   searchQuests(page,'Quality Standard');
   page.get('[data-quest-select]').click();
   page.get('[data-character-field="eodEntitlement"]').click();
-  assert.ok(page.get('.profile-unlocks').open);
+  assert.equal(page.window.document.activeElement,page.get('[name="eodEntitlement"]'));
   set('eodEntitlement','yes'); set('prestige','2'); submit();
   assert.equal(page.profile().eodEntitlement,true);
   selectMode(page,'pve');
@@ -899,4 +1061,63 @@ test('extraction layer and operator filter survive a shared map link', async t =
   const params = new URLSearchParams(page.window.location.hash.split('?')[1]);
   assert.equal(params.get('layer'),'locks');
   assert.ok(!params.has('faction'));
+});
+
+test('global search opens an archived event dossier, restores its deep link and respects seasonal coverage',async t => {
+  t.mock.method(Date,'now',() => Date.UTC(2026,11,4,12));
+  const load = browser(t);
+  const title = 'Wrench and Waterboarding';
+  const id = 'tarkovhead:quest-cms-36';
+  const eventId = 'blackout-2026';
+  const page = await load('dashboard',{trackedQuests:[id]});
+  const visit = async (current,href) => {
+    current.window.location.hash = href;
+    await current.window.happyDOM.waitUntilComplete();
+  };
+  const result = 'dialog [data-kind="Quest"][data-result="' + id + '"]';
+  const dossier = '[data-ev-task="' + id + '"]';
+  const assertDossier = current => {
+    assert.equal(current.get('[data-quest-tab="events"]').getAttribute('aria-current'),'page');
+    assert.equal(current.get('.ev-file-head h3').textContent,'Blackout');
+    assert.equal(current.get('.ev-file-head .ev-status').textContent,'Archived');
+    assert.ok(current.get(dossier).open);
+    assert.equal(current.get(dossier + ' summary strong').textContent,title);
+    assert.equal(current.window.document.querySelector(dossier + ' [data-ev-action]'),null);
+  };
+
+  globalSearch(page,title);
+  assert.equal(page.get(result + ' small').textContent,'Event task');
+  page.get(result).click();
+  await page.window.happyDOM.waitUntilComplete();
+  const link = page.window.location.hash;
+  assert.equal(link.split('?')[0],'#quests/events');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(link.split('?')[1])),{event:eventId,quest:id});
+  assertDossier(page);
+  const restored = await load(link.slice(1),undefined,page.window.localStorage);
+  assertDossier(restored);
+
+  await visit(restored,restored.get('[data-quest-tab="side"]').hash);
+  setQuestFilter(restored,'scope','all');
+  searchQuests(restored,title);
+  assert.match(restored.get('.q-empty').textContent,/No tasks match/);
+  assert.equal(restored.window.document.querySelector('[data-quest-select="' + id + '"]'),null);
+  searchQuests(restored,'');
+  await visit(restored,restored.get('[data-quest-tab="overview"]').hash);
+  const query = restored.get('[data-to-search]');
+  query.value = title;
+  query.dispatchEvent(new restored.window.Event('input',{bubbles:true}));
+  assert.match(restored.get('.to-results-head [role="status"]').textContent,/No matching tasks/);
+  query.value = '';
+  query.dispatchEvent(new restored.window.Event('input',{bubbles:true}));
+
+  await visit(restored,link);
+  selectMode(restored,'seasonal');
+  await waitForState(() => restored.window.document.querySelector('.event-journal .ev-note[role="status"]'),
+    'The Blackout deep link should explain it is unavailable in Seasonal');
+  assert.equal(restored.window.document.querySelector(dossier),null);
+  assert.equal(restored.window.document.querySelector('.ev-index a[href*="blackout-2026"]'),null);
+  globalSearch(restored,title);
+  assert.equal(restored.window.document.querySelector(result),null);
+  globalSearch(restored,'Halloween: Rumors');
+  assert.equal(restored.get('dialog [data-result="6aba40a15ef26da1360746b8"] small').textContent,'Event task');
 });

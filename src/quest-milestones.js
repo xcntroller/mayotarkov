@@ -124,6 +124,9 @@ function catalogFor(data) {
     if (byTraderId.has(id)) include(id);
   }
   for (const quest of data.quests) {
+    // An event invitation can come from a trader this character has never unlocked.
+    // Preserve the event journal without treating it as permanent access evidence.
+    if (quest.kind === 'event') continue;
     byId.set(quest.id, quest);
     if (quest.kind !== 'story') {
       if (Object.hasOwn(traders, quest.trader)) include(traders[quest.trader].id);

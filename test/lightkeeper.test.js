@@ -27,7 +27,9 @@ test('the current Lightkeeper access path contains just the nine mandatory tasks
     const first = byId.get('placeholder_to_the_light_trust_but_verify');
     assert.equal(new Set(first.gates.traders.filter(r => r.type === 'level' && r.value === 3).map(r => r.trader)).size,7);
     assert.ok(questAvailability(data,{}).get(first.id).reasons.some(r => r.key === 'tour-lighthouse-access'));
-    assert.equal(withTaskCatalog(structuredClone(data),reference).quests.length,9);
+    const reloaded = withTaskCatalog(structuredClone(data),reference);
+    assert.deepEqual(reloaded.quests.map(q => q.id), data.quests.map(q => q.id));
+    assert.equal(reloaded.quests.filter(q => q.kind === 'side').length,9);
   }
 });
 
@@ -37,7 +39,7 @@ test('native access rows preserve saved task and objective IDs, and new tasks re
   const next = {id:'native-next',faction:'Any',objectives:[],requirements:[{id:native.id,statuses:['complete']}],
     gates:{incomplete:false,excludes:[]},prerequisites:[native.id]};
   const data = build([native,next,{...lightkeeper.quests.at(-1),slug:'renamed-finale',supplement:undefined}]);
-  assert.equal(data.quests.length,10);
+  assert.equal(data.quests.filter(q => q.kind === 'side').length,10);
   const updated = data.quests.find(q => q.id === first.id);
   assert.equal(updated.providerId,native.id);
   assert.equal(updated.objectives[0].id,savedStep.id);

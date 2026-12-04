@@ -40,7 +40,7 @@ test('faction, player level and trader standing distinguish blocked, unknown and
   const lowStanding = records.find(q => q.gates.traders.some(r => r.type === 'reputation' && r.compare === '<='));
   const rep = lowStanding.gates.traders.find(r => r.type === 'reputation' && r.compare === '<=');
   const criterion = result => result.reasons.find(r => r.label.includes('standing ≤')).state;
-  assert.equal(criterion(evaluate(lowStanding, { level: 79 })), 'unknown');
+  assert.equal(criterion(evaluate(lowStanding, { level: 79 })), 'unmet', 'Fence defaults to neutral before an edition is set');
   assert.equal(criterion(evaluate(lowStanding, { level: 79, traderStanding: { [rep.traderId]: rep.value + 0.1 } })), 'unmet');
   assert.equal(criterion(evaluate(lowStanding, { level: 79, traderStanding: { [rep.traderId]: rep.value } })), 'met');
 });

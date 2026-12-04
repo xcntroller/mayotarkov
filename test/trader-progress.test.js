@@ -40,8 +40,8 @@ test('fresh rosters contain ten persistent traders; only the three campaign star
     assert.equal(manual.get(fence).level,0);
     assert.equal(manual.get(fence).accessible,true);
     const availability = questAvailability(data,state,Date.now(),manual);
-    assert.equal(availability.get(bySlug(data,'collector').id).traderLocked,false);
-    assert.equal(availability.get(bySlug(data,'acquaintance').id).traderLocked,true);
+    assert.ok(!availability.get(bySlug(data,'collector').id).reasons.some(r => r.traderId === fence && r.traderMetric === 'level'));
+    assert.equal(availability.get(bySlug(data,'acquaintance').id).reasons.find(r => r.traderId === jaeger).state,'unmet');
   }
 });
 
@@ -54,7 +54,7 @@ test('Jaeger opens on the Introduction finish reward, higher ranks remain separa
     const completed = { level:43, completedQuests:[introduction] };
     assert.deepEqual([row(completed).level,row(completed).questId], [1,introduction]);
     const noRank = questAvailability(data,completed);
-    assert.equal(noRank.get(interest.id).traderLocked,false);
+    assert.equal(noRank.get(interest.id).status,'available');
     assert.equal(noRank.get(higher.id).reasons.find(r => r.traderId === jaeger).state,'unmet');
     const manual = { ...completed, traderLevels:{ [jaeger]:2 } };
     assert.equal(row(manual).level,2);
@@ -63,20 +63,20 @@ test('Jaeger opens on the Introduction finish reward, higher ranks remain separa
     assert.equal(row({ ...completed, completedQuests:[] }).level,0);
     for (const field of ['activeQuests','completedQuests']) assert.equal(row({ [field]:[interest.id] }).level,1);
     assert.equal(row({ failedQuests:[interest.id] }).level,0);
-    assert.equal(questAvailability(data,{ failedQuests:[interest.id] }).get(interest.id).traderLocked,false);
+    assert.equal(questAvailability(data,{ failedQuests:[interest.id] }).get(interest.id).status,'failed');
   }
 });
 
-test('a Boreas offer can appear before Jaeger is open without leaking the rest of his roster', () => {
+test('a direct Boreas offer can become available while Jaeger’s other offers remain locked', () => {
   for (const data of Object.values(catalogs)) {
     const wedge = bySlug(data,'a-wedge-between-us');
     const normal = bySlug(data,'acquaintance');
     const handover = { confirmedGates:['boreas-c1-drives'] };
-    assert.equal(questAvailability(data).get(wedge.id).traderLocked,true);
-    assert.equal(questAvailability(data,handover).get(wedge.id).traderLocked,false);
+    assert.equal(questAvailability(data).get(wedge.id).status,'blocked');
+    assert.equal(questAvailability(data,handover).get(wedge.id).status,'available');
     for (const state of [handover,{ activeQuests:[wedge.id] },{ completedQuests:[wedge.id] }]) {
       assert.equal(traderProgress(data,state).get(jaeger).level,0);
-      assert.equal(questAvailability(data,state).get(normal.id).traderLocked,true);
+      assert.equal(questAvailability(data,state).get(normal.id).reasons.find(r => r.traderId === jaeger).state,'unmet');
     }
   }
 });
@@ -110,9 +110,13 @@ test('Ref requires the selected mode’s published reward; the Lightkeeper termi
     const started = traderProgress(data,{activeQuests:[terminal]});
     assert.equal(started.get(lightkeeper).level,0);
     const ordinary = data.quests.find(q => q.trader === 'Lightkeeper');
-    assert.equal(questAvailability(data,{activeQuests:[terminal]}).get(ordinary.id).traderLocked,true);
-    assert.equal(questAvailability(data,all).get(ordinary.id).traderLocked,false);
-    assert.equal(questAvailability(data,{traderLevels:{ '5a7c2eca46aef81a7ca2145d':1 }}).get(terminal).traderLocked,false);
+    const before = questAvailability(data,{activeQuests:[terminal]}).get(ordinary.id);
+    assert.equal(before.reasons.find(r => r.traderId === lightkeeper).state,'unmet');
+    const after = questAvailability(data,all).get(ordinary.id);
+    assert.ok(!after.reasons.some(r => r.traderId === lightkeeper && r.state === 'unmet'));
+    const mechanic = '5a7c2eca46aef81a7ca2145d';
+    const terminalOffer = questAvailability(data,{traderLevels:{ [mechanic]:1 }}).get(terminal);
+    assert.ok(!terminalOffer.reasons.some(r => r.traderId === mechanic && r.state === 'unmet'));
   }
 });
 
@@ -133,7 +137,6 @@ test('only published permanent grant stages and prior accepted work establish ac
   assert.deepEqual(levels({failedQuests:['start','finish','failed']}),[0,0,1,undefined]);
   const launch = questAvailability(data);
   assert.equal(launch.get('finish').status,'available', 'A self-unlock offer does not require the shop it unlocks');
-  assert.equal(launch.get('finish').traderLocked,false);
 });
 
 test('Customs and Factory unlocks each require their own raid stage and the handover, or an actual later trader contact', () => {

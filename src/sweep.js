@@ -3,6 +3,8 @@ import { goalTags } from './quest-labels.js';
 import { objectiveAccessOptions } from './quest-access.js';
 import { loadMaps } from './maps.js';
 import { providerMode } from './modes.js';
+import { currentQuest } from './event-catalog.js';
+import { editionObjectiveWaiver } from './editions.js';
 
 const sideActions = new Set(['visit', 'shoot', 'extract', 'mark', 'plantItem', 'plantQuestItem', 'findQuestItem', 'findItem', 'useItem']);
 const storyActions = new Set(['visit', 'extract', 'kill', 'find', 'plant', 'use']);
@@ -72,10 +74,16 @@ function collect(ctx, includeAvailable) {
   const availability = ctx.availability;
   const ordinaryMaps = ['Customs', 'Factory', 'Night Factory', 'Ground Zero', 'Ground Zero 21+', 'Interchange', 'Lighthouse', 'Reserve', 'Shoreline', 'Streets of Tarkov', 'Woods'];
   for (const q of ctx.data.quests) {
+    if (!currentQuest(q, ctx.data)) continue;
     const status = availability.get(q.id)?.status;
     if (status !== 'active' && !(includeAvailable && status === 'available')) continue;
     if (status === 'active' && (q.hasRaidFailureConditions || q.hasRaidFailureConditions === null)) activeFailures.push(q);
     const checked = new Set(ctx.state.completedObjectives?.[q.id] || []);
+    if (q.kind === 'story') {
+      for (const objective of q.objectives || []) {
+        if (editionObjectiveWaiver(ctx.state, q.id, objective.id)) checked.add(objective.id);
+      }
+    }
     const required = (q.objectives || []).filter(o => !o.optional && o.type !== 'section' && !checked.has(o.id));
     for (const o of required) {
       if (!o.id || (q.kind !== 'story' && o.type && !sideActions.has(o.type))) continue;
@@ -487,6 +495,12 @@ function preparation(plan, items, state) {
     ${excluded.length ? `<details class="sw-exclusions"><summary>${quantity(excluded.length,'excluded equipment item')}</summary><p>${excluded.map(id => itemLink(items,id)).join(' · ')}</p></details>` : ''}</div>`;
 }
 
+function questAttribution(quest) {
+  if (quest.kind === 'event') return ['Event task',quest.eventName].filter(Boolean).join(' · ');
+  if (quest.kind === 'story') return 'Story chapter · TarkovTracker';
+  return quest.supplement === 'lightkeeper' ? 'Lightkeeper access · TarkovTracker' : 'Side task · tarkov.dev';
+}
+
 function journal(plan) {
   const groups = new Map();
   for (const row of plan.rows) {
@@ -510,7 +524,7 @@ function journal(plan) {
         if (pickups.length) details.unshift('After collecting the matching quest item in this raid');
         if (o.count > 1) details.unshift(`Objective target ×${o.count}`);
         return `<li><span>${esc(o.description)}</span>${details.length ? `<small>${esc(unique(details).join(' · '))}</small>` : ''}</li>`;
-      }).join('')}</ul><p class="sw-attribution">${q.kind === 'story' ? 'Story chapter · TarkovTracker' : q.supplement === 'lightkeeper' ? 'Lightkeeper access · TarkovTracker' : 'Side task · tarkov.dev'}</p></article>`;
+      }).join('')}</ul><p class="sw-attribution">${esc(questAttribution(q))}</p></article>`;
   }).join('')}</section>`;
 }
 

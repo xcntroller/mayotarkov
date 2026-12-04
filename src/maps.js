@@ -1,6 +1,7 @@
 import { focusQuest, objectiveDone } from './quests.js';
 import { MODES, questMapFile } from './modes.js';
 import { statusNames } from './quest-labels.js';
+import { currentQuest } from './event-catalog.js';
 import { mapItems, objectiveKeys, questKeys, mapAccess, referenceRows, referenceList, referencePins, referenceName } from './map-reference.js';
 
 const atlases = new Map();
@@ -67,7 +68,7 @@ function mapsWithCatalog(atlas, quests) {
   if (!atlas || !quests) return atlas?.maps;
   const cached = mergedAtlases.get(atlas);
   if (cached?.quests === quests) return cached.maps;
-  const supplemental = quests.filter(q => q.kind === 'story' || q.supplement === 'lightkeeper');
+  const supplemental = quests.filter(q => q.kind === 'story' || q.kind === 'event' || q.supplement === 'lightkeeper');
   const aliases = new Map(quests.filter(q => q.providerId).map(q => [q.providerId, q]));
   function identify(row) {
     const quest = aliases.get(row.questId);
@@ -96,8 +97,9 @@ function mapsWithCatalog(atlas, quests) {
 }
 function mapEligible(availability, id) {
   if (!availability) return true;
-  const status = availability.get(id)?.status;
-  return Object.hasOwn(statusNames,status) && status !== 'needs-confirmation';
+  const record = availability.get(id);
+  return (!record?.eventStatus || record.eventStatus === 'active')
+    && Object.hasOwn(statusNames,record?.status) && record.status !== 'needs-confirmation';
 }
 function inQuestScope(id, availability, scope, tracked) {
   if (!mapEligible(availability,id)) return false;
@@ -106,10 +108,12 @@ function inQuestScope(id, availability, scope, tracked) {
   if (scope === 'playable') return status === 'available' || status === 'active';
   return scope === 'all' || scope === status;
 }
-export const hasQuestMap = (id, mode = 'regular', seasonId, quests, availability) => mapEligible(availability,id) && Boolean(
-  mapsWithCatalog(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id) || hasMapAssignment(map,id)));
+export function hasQuestMap(id, mode = 'regular', seasonId, quests, availability) {
+  if (quests?.find(quest => quest.id === id)?.kind === 'event' && availability?.get(id)?.eventStatus !== 'active') return false;
+  return mapEligible(availability,id) && Boolean(mapsWithCatalog(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id) || hasMapAssignment(map,id)));
+}
 const mapsFor = ctx => mapsWithCatalog(cachedAtlas(ctx.mode || 'regular', ctx.data.source?.season?.id), ctx.data.quests);
-const categoryName = q => q.kind === 'story' ? 'Story chapter' : 'Side task';
+const categoryName = q => q.kind === 'story' ? 'Story chapter' : q.kind === 'event' ? ['Event task',q.eventName].filter(Boolean).join(' · ') : 'Side task';
 function floors(map) {
   return map.floors?.length ? map.floors : [{id: 'base', name: 'Area overview', image: map.image}];
 }
@@ -157,7 +161,8 @@ function chooseMap(ctx) {
     const slug = params?.get('map');
     const requestedQuest = params?.get('quest');
     const status = ctx.availability?.get(requestedQuest)?.status;
-    const hasTarget = requestedQuest && mapEligible(ctx.availability,requestedQuest) && ctx.data.quests.some(q => q.id === requestedQuest);
+    const hasTarget = requestedQuest && mapEligible(ctx.availability,requestedQuest)
+      && ctx.data.quests.some(q => q.id === requestedQuest && currentQuest(q,ctx.data));
     const requestedScope = params?.get('scope');
     if (questScopes.has(requestedScope)) view.scope = requestedScope;
     else if (hasTarget) view.scope = status === 'available' || status === 'active' ? status : 'all';
@@ -195,7 +200,7 @@ function mapRecords(ctx) {
   }
   const availability = ctx.availability;
   const tracked = new Set(ctx.state.trackedQuests);
-  const quests = new Map(ctx.data.quests.filter(q => inQuestScope(q.id,availability,view.scope,tracked)).map(q => [q.id, q]));
+  const quests = new Map(ctx.data.quests.filter(q => currentQuest(q,ctx.data) && inQuestScope(q.id,availability,view.scope,tracked)).map(q => [q.id, q]));
   const questGroups = new Map();
   function record(row, index) {
     const quest = quests.get(row.questId);
@@ -261,10 +266,10 @@ function toolbar(ctx, model) {
   const locations = maps.map(m => option(ctx, m.id, m.name, view.mapId)).join('');
   const levels = floors(model.map);
   const floorOptions = levels.map(f => option(ctx, f.id, f.image ? f.name : `${f.name} (reference only)`, view.floor)).join('');
-  const quests = ['story','side'].map(kind => {
+  const quests = ['story','side','event'].map(kind => {
     const rows = model.groups.filter(({quest}) => (quest.kind || 'side') === kind);
     if (!rows.length) return '';
-    return `<optgroup label="${kind === 'story' ? 'Story chapters' : 'Side tasks'}">${rows.map(({quest}) => option(ctx, quest.id, quest.name, view.quest)).join('')}</optgroup>`;
+    return `<optgroup label="${kind === 'story' ? 'Story chapters' : kind === 'event' ? 'Event tasks' : 'Side tasks'}">${rows.map(({quest}) => option(ctx, quest.id, quest.name, view.quest)).join('')}</optgroup>`;
   }).join('');
   return `<div class="qm-toolbar">
     <label class="qm-select"><span>Location</span><select data-qm-select="map">${locations}</select>${ctx.icon('chevron-down', 15)}</label>
@@ -366,7 +371,7 @@ function selection(ctx, model) {
   const obj = quest.objectives.find(o => o.id === picked.objectiveId);
   const done = objectiveDone(ctx.state, quest.id, obj, quest.kind);
   return `<section class="qm-picked" data-qm-picked-quest="${ctx.esc(quest.id)}" aria-live="polite" tabindex="-1"><div class="qm-place-title">${ctx.icon('map-pin',15)} ${picked.vertices ? 'Selected search area' : 'Selected location'}</div>
-    <div class="qm-picked-heading">${portrait(ctx, quest)}<div><small>${categoryName(quest)}${quest.trader ? ` · ${ctx.esc(quest.trader)}` : ''}</small><h3>${ctx.esc(quest.name)}</h3></div></div>
+    <div class="qm-picked-heading">${portrait(ctx, quest)}<div><small>${ctx.esc(categoryName(quest))}${quest.trader ? ` · ${ctx.esc(quest.trader)}` : ''}</small><h3>${ctx.esc(quest.name)}</h3></div></div>
     <p>${ctx.esc(obj.description)}</p><div class="qm-position-meta"><span>${ctx.icon('layers',13)}${ctx.esc(floorLabel(model.map, picked))}</span>${Number.isFinite(picked.elevation) ? `<span>Elevation ${Math.round(picked.elevation)} m</span>` : ''}${done ? `<span class="qm-done">${ctx.icon('circle-check',13)}Completed</span>` : ''}</div>
     ${quest.kind === 'story' && floors(model.map).length > 1 ? `<small>Shown on the ${ctx.esc(activeFloor(model.map).name)} plan.</small>` : ''}
     ${objectiveKeys(ctx,model.items,quest,obj,model.map)}${questKeys(ctx,model.items,quest,model.map,model.groups.find(g => g.quest.id === quest.id).byObjective.values())}
@@ -402,8 +407,8 @@ function objectiveGroup(ctx, model, group, index) {
   const questStatus = ctx.availability?.get(quest.id)?.status;
   const completed = questStatus === 'completed' || ctx.state.completedQuests.includes(quest.id);
   const status = [view.scope !== questStatus && (statusNames[questStatus] || (completed && 'Completed')), tracked && 'Tracked'].filter(Boolean).join(' · ');
-  return `<details class="qm-quest${selected ? ' is-selected' : ''}" data-qm-quest="${ctx.esc(quest.id)}" data-quest-kind="${quest.kind === 'story' ? 'story' : 'side'}" ${selected || (!index && view.point < 0) ? 'open' : ''}>
-    <summary>${portrait(ctx, quest)}<span class="qm-quest-title"><strong>${ctx.esc(quest.name)}</strong><small><span class="qm-quest-kind">${categoryName(quest)}</span>${quest.trader ? ` · ${ctx.esc(quest.trader)}` : ''}${status ? ` <span class="qm-tracking ${completed ? 'qm-done' : ''}">· ${status}</span>` : ''}</small></span><span class="qm-tally" aria-label="${doneCount} of ${entries.length} objectives on this map completed" title="Objectives completed on this map">${doneCount}/${entries.length}</span>${ctx.icon('chevron-down',14)}</summary>
+  return `<details class="qm-quest${selected ? ' is-selected' : ''}" data-qm-quest="${ctx.esc(quest.id)}" data-quest-kind="${ctx.esc(quest.kind || 'side')}" ${selected || (!index && view.point < 0) ? 'open' : ''}>
+    <summary>${portrait(ctx, quest)}<span class="qm-quest-title"><strong>${ctx.esc(quest.name)}</strong><small><span class="qm-quest-kind">${ctx.esc(categoryName(quest))}</span>${quest.trader ? ` · ${ctx.esc(quest.trader)}` : ''}${status ? ` <span class="qm-tracking ${completed ? 'qm-done' : ''}">· ${status}</span>` : ''}</small></span><span class="qm-tally" aria-label="${doneCount} of ${entries.length} objectives on this map completed" title="Objectives completed on this map">${doneCount}/${entries.length}</span>${ctx.icon('chevron-down',14)}</summary>
     <div class="qm-quest-content">${questKeys(ctx,model.items,quest,model.map,entries)}${placed.length ? `<ul>${placed.map(row => objectiveEntry(ctx,model,quest,row)).join('')}</ul>` : ''}
     ${unplaced.length ? `<div class="qm-unplaced"><h4>${ctx.icon('circle-help',12)} No published position</h4><ul>${unplaced.map(row => objectiveEntry(ctx,model,quest,row)).join('')}</ul></div>` : ''}
     <button type="button" class="qm-quest-link" data-qm-open="${ctx.esc(quest.id)}">${ctx.icon('clipboard-list',14)} Open in quest tracker</button></div>

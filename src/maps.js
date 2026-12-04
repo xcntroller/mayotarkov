@@ -8,7 +8,7 @@ const requests = new Map();
 const boundViews = new WeakMap();
 let currentEntry;
 let viewMode;
-const questScopes = new Map([['available','Available'], ['active','Active'], ['tracked','Tracked'], ['all','All quests']]);
+const questScopes = new Map([['available','Available'], ['active','Active'], ['playable','Active + available'], ['tracked','Tracked'], ['all','All quests']]);
 const view = {mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, layer:'objectives', faction:'all', reference:'', zoom: 1, dx: 0, dy: 0};
 
 class SeasonUnavailable extends Error {}
@@ -102,7 +102,9 @@ function mapEligible(availability, id) {
 function inQuestScope(id, availability, scope, tracked) {
   if (!mapEligible(availability,id)) return false;
   if (scope === 'tracked') return tracked.has(id);
-  return scope === 'all' || scope === availability?.get(id)?.status;
+  const status = availability?.get(id)?.status;
+  if (scope === 'playable') return status === 'available' || status === 'active';
+  return scope === 'all' || scope === status;
 }
 export const hasQuestMap = (id, mode = 'regular', seasonId, quests, availability) => mapEligible(availability,id) && Boolean(
   mapsWithCatalog(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id) || hasMapAssignment(map,id)));
@@ -248,7 +250,7 @@ function toolbar(ctx, model) {
     <label class="qm-select"><span>Floor</span><select data-qm-select="floor"${levels.length < 2 ? ' disabled' : ''}>${floorOptions}</select>${ctx.icon('chevron-down', 15)}</label>
     <div class="qm-segment qm-layer" role="group" aria-label="Map layer">${[['objectives','Objectives'],['extracts','Extracts'],['locks','Locks']].map(([value,label]) => `<button type="button" data-qm-layer="${value}" aria-pressed="${view.layer === value}">${label}</button>`).join('')}</div>
     ${view.layer === 'objectives' ? `<label class="qm-select qm-quest-select"><span>Quest</span><select data-qm-select="quest">${option(ctx, '', 'All matching quests', view.quest)}${quests}</select>${ctx.icon('chevron-down', 15)}</label>
-    <div class="qm-segment" role="group" aria-label="Quest filter">${[...questScopes].map(([value,label]) => `<button type="button" data-qm-scope="${value}" aria-pressed="${view.scope === value}">${label}</button>`).join('')}</div>` : ''}
+    <div class="qm-segment qm-scopes" role="group" aria-label="Quest filter">${[...questScopes].map(([value,label]) => `<button type="button" data-qm-scope="${value}" aria-pressed="${view.scope === value}">${label}</button>`).join('')}</div>` : ''}
     ${view.layer === 'extracts' ? `<label class="qm-select"><span>Faction</span><select data-qm-select="faction">${[['all','All factions'],['pmc','PMC'],['scav','Scav']].map(([value,label]) => option(ctx,value,label,view.faction)).join('')}</select>${ctx.icon('chevron-down',15)}</label>` : ''}
   </div>`;
 }
@@ -370,7 +372,7 @@ function questList(ctx, model) {
     .filter(idx => map.locations[idx].floorIds?.length && !compatibleWithFloor(map, map.locations[idx], view.floor)));
   const offFloorNote = otherFloors.size ? `<p class="qm-off-floor">${otherFloors.size} ${otherFloors.size === 1 ? 'position is' : 'positions are'} on other floors. Choose a location below to see it.</p>` : '';
   const empty = view.scope === 'all' ? '<p>No quests with published map assignments match this map.</p>'
-    : `<p>No ${view.scope} quests have objectives assigned to this map.</p><button class="btn" data-qm-scope="all">Browse all quests</button>`;
+    : `<p>No ${view.scope === 'playable' ? 'active or available' : view.scope} quests have objectives assigned to this map.</p><button class="btn" data-qm-scope="all">Browse all quests</button>`;
   return `${selection(ctx, model)}<header><div>${ctx.icon('list-checks',17)}<h2>Quest objectives</h2></div><span>${visible.length} ${visible.length === 1 ? 'quest' : 'quests'}</span></header>
     ${offFloorNote}<div class="qm-objectives">${visible.length ? visible.map((g,i) => objectiveGroup(ctx,model,g,i)).join('') : `<div class="qm-empty">${empty}</div>`}</div>`;
 }

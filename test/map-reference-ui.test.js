@@ -197,7 +197,7 @@ test('mode-specific extract panel resolves published Police Cordon payment, Fact
   }
 });
 
-test('all four scopes filter pins, polygons, unplaced rows, and quest choices by the character’s evaluated statuses',async t => {
+test('quest scopes filter pins, polygons, unplaced rows, and quest choices by the character’s evaluated statuses',async t => {
   const cases = [
     ['available','available'], ['running','active'], ['locked','blocked'], ['finished','completed'],
     ['lost','failed'], ['unresolved','needs-confirmation'], ['missing',null]
@@ -230,6 +230,8 @@ test('all four scopes filter pins, polygons, unplaced rows, and quest choices by
   app.find('[data-qm-scope="active"]').click();
   check('active',['running']);
   const saved = new URLSearchParams(app.params());
+  app.find('[data-qm-scope="playable"]').click();
+  check('playable',['available','running']);
   app.find('[data-qm-scope="tracked"]').click();
   check('tracked',['running','locked']);
   app.find('[data-qm-scope="all"]').click();

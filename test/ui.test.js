@@ -402,6 +402,22 @@ test('opening Quest map shows available offers and returns to them after browsin
   assert.equal(get('[data-qm-scope="available"]').getAttribute('aria-pressed'),'true');
 });
 
+test('a mixed sweep opens both playable statuses on the map and excludes locked quests', async t => {
+  const {regular} = await gameDataByMode();
+  const active = regular.quests.find(q => q.slug === 'shooting-cans');
+  const available = regular.quests.find(q => q.slug === 'first-in-line');
+  const locked = regular.quests.find(q => q.slug === 'burning-rubber');
+  const tour = regular.quests.find(q => q.kind === 'story' && q.name === 'Tour');
+  const {window,get} = await browser(t)('quests/sweep',{activeQuests:[active.id],completedObjectives:{[tour.id]:['68c81d6e82b7593afaa638e0']}});
+  if (!get('[data-sweep-available]').checked) get('[data-sweep-available]').click();
+  get('[data-sweep-map]').click();
+  await waitForState(() => window.document.querySelector('[data-qm-select="map"]'),'Mixed sweep should open its recommended map');
+  assert.equal(get('[data-qm-scope="playable"]').getAttribute('aria-pressed'),'true');
+  assert.ok(get(`[data-qm-quest="${active.id}"]`));
+  assert.ok(get(`[data-qm-quest="${available.id}"]`));
+  assert.equal(window.document.querySelector(`[data-qm-quest="${locked.id}"]`),null);
+});
+
 test('a bookmarked untracked quest opens on its saved map after reload', async t => {
   const shoreline = JSON.parse(atlas).maps.find(map => map.slug === 'shoreline');
   const quest = shoreline.locations[0].questId;

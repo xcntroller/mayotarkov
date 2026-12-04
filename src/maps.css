@@ -79,6 +79,8 @@
 .qm-areas polygon.is-done{fill:#869b6d55;stroke:var(--green)}.qm-areas polygon:focus-visible{fill:#fbd49261;stroke:#fff1cf;stroke-width:3px;outline:none}.qm-legend i.qm-area-symbol{border-radius:1px;border:1px dashed #e5ba75;background:#b89a613b}
 
 .qm-layer{margin-left:0}
+.qm-scopes{flex-wrap:wrap;max-width:100%}
+@media(max-width:550px){.qm-scopes{width:100%}.qm-scopes button{flex:auto;min-height:2.4rem}}
 .qm-keys{padding:.55rem .65rem;background:#272c23;border-left:2px solid #6d775c;color:var(--text);font-size:.84rem;line-height:1.45}
 .qm-quest-content>.qm-keys,.qm-picked>.qm-keys{margin-top:.65rem}
 .qm-objective-row>.qm-keys{margin:.5rem 0 0 1.34rem}

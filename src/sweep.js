@@ -621,7 +621,7 @@ export function bindSweep(ctx, container) {
   });
   container.querySelector('[data-sweep-map]')?.addEventListener('click', () => {
     const {plan} = prepared;
-    let scope = 'all';
+    let scope = 'playable';
     if (plan.active === plan.rows.length) scope = 'active';
     if (plan.active === 0) scope = 'available';
     ctx.openMap(plan.map,scope);

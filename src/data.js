@@ -1,9 +1,11 @@
 import { providerMode, snapshotFile } from './modes.js';
 import { withTaskCatalog } from './task-catalog.js';
+import { missingGateFields, objectiveFacts, questFacts } from './quest-objectives.js';
 import storyReference from './story-chapters.json' with { type: 'json' };
 
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
+const QUEST_SCHEMA = 2;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 
@@ -58,8 +60,10 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     throw new Error('Current season metadata is unavailable.');
   }
   const sourceTime = values.find(feed => feed.name === 'items').modified;
+  const taskTime = Date.parse(values.find(feed => feed.name === 'tasks').modified);
   const itemTime = Object.values(feeds.items.items).reduce((latest, item) => item.updated > latest ? item.updated : latest, '');
-  return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString() };
+  return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString(),
+    questUpdatedAt: Number.isFinite(taskTime) ? new Date(taskTime).toISOString() : null };
 }
 
 function normalizeItems(feeds, traderNames, bundled) {
@@ -109,16 +113,16 @@ function normalizeQuests(feeds, traderNames, bundled) {
   const mapName = id => localize(feeds.maps_en, id + ' Name');
   return Object.values(feeds.tasks.tasks).map(task => {
     const objectives = (task.objectives || []).map(objective => {
-      const maps = [...(objective.maps || []), ...(objective.zones || []).map(zone => zone.map),
-        ...(objective.possibleLocations || []).map(location => location.map)];
+      const description = localize(feeds.tasks_en, objective.description, title(objective.type));
       return {
-        id: objective.id, description: localize(feeds.tasks_en, objective.description, title(objective.type)),
-        optional: Boolean(objective.optional), count: objective.count || 1,
-        maps: [...new Set(maps.filter(Boolean).map(mapName).filter(Boolean))],
+        id: objective.id, description, optional: Boolean(objective.optional), count: objective.count || 1,
+        ...objectiveFacts(objective, feeds, description),
       };
     });
+    const missingFields = missingGateFields(task);
     const map = task.map ? mapName(task.map) : '';
     return {
+      ...questFacts(task, feeds),
       id: task.id, slug: task.normalizedName, name: localize(feeds.tasks_en, task.name, title(task.normalizedName)),
       trader: traderNames[task.trader] || 'Unknown trader',
       traderImage: imageUrl(feeds.traders[task.trader]?.imageLink, bundled),
@@ -140,8 +144,8 @@ function normalizeQuests(feeds, traderNames, bundled) {
         modes: task.gameMode || [], prestige: task.requiredPrestige ? prestige.get(task.requiredPrestige) || task.requiredPrestige : null,
         excludes: (task.failConditions || []).filter(req => req.type === 'taskStatus')
           .map(req => ({ id: req.task, statuses: req.status })),
-        incomplete: !Array.isArray(task.otherRequirements) || !Array.isArray(task.taskRequirements)
-          || !Array.isArray(task.traderRequirements),
+        incomplete: missingFields.length > 0,
+        ...(missingFields.length ? { missingFields } : {}),
       },
       url: 'https://tarkov.dev/task/' + task.normalizedName,
       wikiUrl: task.wikiLink,
@@ -196,7 +200,7 @@ function normalizeCrafts(feeds, items) {
   });
 }
 
-export function normalizeFeeds({ feeds, mode = 'regular', updatedAt }, reference, bundledImages = [], status = 'live') {
+export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null }, reference, bundledImages = [], status = 'live') {
   const bundled = new Set(bundledImages);
   const traderNames = Object.fromEntries(Object.values(feeds.traders).map(trader => [
     trader.id, localize(feeds.traders_en, trader.name, title(trader.normalizedName)),
@@ -206,7 +210,7 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt }, reference
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
     crafts: normalizeCrafts(feeds, items),
     source: {
-      provider: 'tarkov.dev', mode, questSchema: 1, status, updatedAt, fetchedAt: new Date().toISOString(), bundledImages,
+      provider: 'tarkov.dev', mode, questSchema: QUEST_SCHEMA, status, updatedAt, questUpdatedAt, fetchedAt: new Date().toISOString(), bundledImages,
       ...(feeds.season ? { season: { id: feeds.season.id, name: localize(feeds.season_en, feeds.season.name),
         start: feeds.season.start, end: feeds.season.end } } : {}),
     },
@@ -214,7 +218,7 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt }, reference
 }
 
 function validData(data, mode) {
-  return data?.source?.mode === mode && data.source.questSchema === 1 && Number.isFinite(Date.parse(data.source.updatedAt))
+  return data?.source?.mode === mode && data.source.questSchema === QUEST_SCHEMA && Number.isFinite(Date.parse(data.source.updatedAt))
     && (mode !== 'seasonal' || validSeason(data.source.season))
     && ['items', 'quests', 'skills', 'crafts'].every(key => Array.isArray(data[key]) && data[key].length);
 }

@@ -50,7 +50,7 @@ function empty(title, detail) {
 }
 function questUnlock(ctx, id) {
   if (!id) return '';
-  const name = ctx.data.quests?.find(quest => quest.id === id)?.name;
+  const name = ctx.data.quests?.find(quest => quest.id === id || quest.providerId === id)?.name;
   return name ? `Requires ${ctx.esc(name)}` : 'Quest unlock required';
 }
 function presetParts(ctx, item) {

@@ -102,8 +102,10 @@ function allowedAt(window, hour) {
 
 // A guard compares game events on a single map. An absent qualifier cannot prove
 // that two events are disjoint, so ambiguous matches are withheld for review.
+const supportedFailureActions = new Set(['shoot','plant','use','extract','visit']);
+
 function failureAction(objective) {
-  const type = objective.type || objective.raidAction;
+  const type = objective.raidAction || objective.type;
   if (['shoot', 'kill'].includes(type)) return 'shoot';
   if (['plant', 'plantItem', 'plantQuestItem', 'mark'].includes(type)) return 'plant';
   if (['use', 'useItem'].includes(type)) return 'use';
@@ -117,7 +119,7 @@ function disjoint(left, right) {
 function guardedEvent(objective, rule, map) {
   if (rule.maps?.length && !rule.maps.includes(map)) return '';
   const action = failureAction(rule);
-  if (!action) return 'Unpublished failure action';
+  if (!supportedFailureActions.has(action)) return 'Unverified raid failure action';
   if (action !== failureAction(objective)) return '';
   const candidate = objective.raid || {}, fail = rule.raid || {};
   if (candidate.time && fail.time && ![0,candidate.time.from,fail.time.from].some(hour => allowedAt(candidate.time,hour) && allowedAt(fail.time,hour))) return '';

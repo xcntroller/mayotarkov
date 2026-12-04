@@ -86,7 +86,7 @@ function rawFetcher(url, ended = false) {
       fleaMarket: { enabled: true, minPlayerLevel: 15, sellOfferFeeRate: .05, sellRequirementFeeRate: .05 } },
     items_en: { [itemId]: itemId },
     tasks: { tasks: { q: { id: mode, trader: 't', name: 'quest', normalizedName: 'quest', kappaRequired: true,
-      startRewards: { traderUnlock: ['start-trader', 'start-trader'] }, finishRewards: { traderUnlock: ['finish-trader'], offerUnlock: [{ trader: 'offer-only' }] },
+      startRewards: { traderUnlock: ['start-trader', 'start-trader'], traderStanding: [] }, finishRewards: { traderStanding: [{trader:'standing-only',standing:-.1}], traderUnlock: ['finish-trader'], offerUnlock: [{ trader: 'offer-only' }] },
       failureOutcome: { traderUnlock: ['start-trader'], traderStanding: [{ trader: 'standing-only' }] }, failConditions: [{ type: 'shoot' }],
       objectives: [{ id: 'bring', type: 'giveItem', items: [itemId], count: 2, foundInRaid: true }] } } },
     tasks_en: { quest: 'Quest' }, traders: { t: { id: 't', name: 't' } }, traders_en: { t: 'Trader' },
@@ -128,6 +128,9 @@ test('overlapping refreshes coalesce by mode and write isolated live caches', as
     const mode = data.source.mode;
     const task = data.quests.find(q => q.id === mode);
     assert.ok(task.kappaRequired);
+    assert.deepEqual(task.traderStandingRewards,[{stage:'finish',traderId:'standing-only',value:-.1}]);
+    assert.deepEqual(task.missingStandingStages,['failure']);
+    assert.equal(data.fleaMarket.minPlayerLevel,15);
     assert.deepEqual(task.traderUnlockRewards, [
       { traderId: 'start-trader', stage: 'start' }, { traderId: 'finish-trader', stage: 'finish' },
       { traderId: 'start-trader', stage: 'failure' },
@@ -150,6 +153,8 @@ test('overlapping refreshes coalesce by mode and write isolated live caches', as
     assert.deepEqual(cached.hideoutStations, data.hideoutStations);
   }
   assert.equal(fresh[2].source.season.id, 'season-test');
+  assert.deepEqual(fresh[2].priceHistory,{});
+  assert.equal(fresh[0].priceHistory,snapshots.regular.priceHistory);
 });
 
 test('a season with expired metadata retains its own dated offline data', async t => {
@@ -168,4 +173,16 @@ test('a bundled new season takes precedence over an expired cached season', asyn
   const result = await loadData('seasonal');
   assert.equal(result.source.season.id, snapshots.seasonal.source.season.id);
   assert.equal(result.source.status, 'snapshot');
+});
+
+test('a same-mode cache missing the market schema upgrades from the mode-specific bundle', async t => {
+  const prior = { ...snapshots.pve, source: { ...snapshots.pve.source, marketSchema: undefined } };
+  stubCache(t, new Map([['pve-en-v1', prior]]));
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/data/snapshot-pve.json.gz');
+    return Response.json(snapshots.pve);
+  });
+  const result = await loadData('pve');
+  assert.equal(result.source.status, 'snapshot');
+  assert.ok(result.fleaMarket.enabled && Object.keys(result.priceHistory).length);
 });

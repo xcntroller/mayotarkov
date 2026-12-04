@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { fetchFeeds, normalizeFeeds } from '../src/data.js';
+import { collectMarketHistory } from './market-snapshot.mjs';
 import { MODES, snapshotFile } from '../src/modes.js';
 
 const dataDir = new URL('../public/data/', import.meta.url);
@@ -46,6 +47,7 @@ async function generate(mode) {
 
   await Promise.all(Array.from({ length: 5 }, downloadImages));
   const snapshot = normalizeFeeds(raw, reference, [...availableImages].sort(), 'snapshot');
+  snapshot.priceHistory = await collectMarketHistory(snapshot);
   const compressed = gzipSync(JSON.stringify(snapshot), { level: 9 });
   const filename = snapshotFile(mode);
   const temporary = new URL(filename + '.tmp', dataDir);

@@ -124,6 +124,8 @@ for (const mode of Object.keys(MODES)) {
     const data=JSON.parse(gunzipSync(await readFile(url)));
     const gpu=data.items.find(row=>row.slug==='graphics-card');
     const btc=data.items.find(row=>row.slug==='physical-bitcoin');
+    assert.ok(Date.parse(data.source.fetchedAt) >= Date.parse(data.source.updatedAt),
+      'the last market retrieval cannot predate the provider revision it contains');
     assert.equal(data.fleaMarket.foundInRaidRequired,false);
     assert.equal(gpu.minFleaLevel,40);
     assert.equal(btc.fleaEligible,false);

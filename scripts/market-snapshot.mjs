@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -42,12 +42,14 @@ async function updateMarket(mode, localDir) {
       const payload = JSON.parse(await readFile(prefix + '.json', 'utf8'));
       const headers = await readFile(prefix + '.headers','utf8');
       const modified = headers.match(/^last-modified:\s*(.+)$/im)?.[1];
-      return {data:payload.data, updatedAt: modified ? new Date(modified).toISOString() : null};
+      const responseDate = headers.match(/^date:\s*(.+)$/im)?.[1];
+      const fetchedAt = responseDate ? new Date(responseDate) : (await stat(prefix + '.json')).mtime;
+      return {data:payload.data, fetchedAt:fetchedAt.toISOString(), updatedAt: modified ? new Date(modified).toISOString() : null};
     }
     const result = await fetch('https://json.tarkov.dev/' + provider + '/' + name, {signal:AbortSignal.timeout(45_000)});
     if (!result.ok) throw new Error('Failed to fetch ' + mode + '/' + name + ': HTTP ' + result.status);
     const modified = result.headers.get('last-modified');
-    return {data:(await result.json()).data,updatedAt:modified ? new Date(modified).toISOString() : null};
+    return {data:(await result.json()).data,fetchedAt:new Date().toISOString(),updatedAt:modified ? new Date(modified).toISOString() : null};
   }
   const names = ['items','traders','traders_en','tasks','crafts','hideout','hideout_en', ...(mode === 'seasonal' ? ['season'] : [])];
   const payloads = await Promise.all(names.map(feed));
@@ -72,6 +74,7 @@ async function updateMarket(mode, localDir) {
   Object.assign(snapshot, traderProgressionData(input.traders, traderNames, mode, input.season?.id, payloads[1].updatedAt));
   snapshot.crafts = normalizeCrafts(input, snapshot.items);
   snapshot.source.marketSchema = MARKET_SCHEMA;
+  snapshot.source.fetchedAt = payloads[0].fetchedAt;
   snapshot.source.updatedAt = payloads[0].updatedAt || Object.values(input.items.items).map(row => row.updated).sort().at(-1);
   snapshot.source.standingUpdatedAt = payloads[3].updatedAt;
   snapshot.priceHistory = await collectMarketHistory(snapshot);

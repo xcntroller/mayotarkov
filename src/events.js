@@ -142,7 +142,7 @@ function dossier(ctx, event, requestedQuest) {
     <h3 tabindex="-1">${ctx.esc(event.name)}</h3>
     <dl><div><dt>Starts</dt><dd>${dateLabel(ctx,event.startsAt)}</dd></div><div><dt>${!event.endsAt && event.verifiedEndedAt ? 'Ended by' : 'Ends'}</dt><dd>${dateLabel(ctx,event.endsAt || event.verifiedEndedAt)}</dd></div>
     <div><dt>Modes</dt><dd>${ctx.esc(modes.join(' · ') || 'Unconfirmed')}</dd></div></dl>
-    ${sources ? `<div class="ev-sources">${sources}</div>` : ''}</header>
+    ${sources ? `<details class="journal-disclosure ev-references"><summary>Event sources</summary><div class="ev-sources">${sources}</div></details>` : ''}</header>
     ${instructions[status] ? `<p class="ev-note">${instructions[status]}</p>` : ''}
     ${requestedQuest && !tasks.some(q => q.id === requestedQuest) ? '<p class="ev-note" role="status">This task is unavailable in this event for the selected mode.</p>' : ''}
     <div class="ev-task-head"><h4>Event tasks</h4><span>${tasks.length} listed · ${recorded} recorded</span></div>

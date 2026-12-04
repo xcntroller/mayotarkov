@@ -1,15 +1,15 @@
 .quest-workspace-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.quest-workspace-head h1{margin:0;font:700 clamp(2.4rem,4.7vw,4rem)/1.08 var(--heading);letter-spacing:-.04em}
+.quest-workspace-head h1{margin:0;font:700 clamp(1.65rem,2.6vw,2.4rem)/1.12 var(--heading);letter-spacing:-.04em}
 .quest-character{display:inline-flex;align-items:center;gap:7px;min-height:38px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);padding:3px 4px;font-size:.95rem}
 .quest-character:hover{color:var(--accent);border-color:var(--accent)}
-.quest-workspace-nav{display:flex;align-items:stretch;flex-wrap:wrap;column-gap:clamp(15px,3vw,44px);margin:14px 0 clamp(20px,3vw,38px);border-bottom:1px solid #525947}
-.quest-workspace-nav a{min-height:46px;display:inline-flex;align-items:center;position:relative;color:var(--muted);font:500 1rem var(--body)}
+.quest-workspace-nav{display:flex;align-items:stretch;flex-wrap:wrap;column-gap:clamp(14px,2.6vw,38px);margin:6px 0 var(--section-gap);border-bottom:1px solid #525947}
+.quest-workspace-nav a{min-height:40px;display:inline-flex;align-items:center;position:relative;color:var(--muted);font:500 1rem var(--body)}
 .quest-workspace-nav a:hover,.quest-workspace-nav a[aria-current]{color:var(--text)}
 .quest-workspace-nav a[aria-current]{font-weight:700}
 .quest-workspace-nav a[aria-current]::after{content:'';position:absolute;inset:auto 0 -1px;height:3px;background:var(--accent)}
 .quest-tool-heading{margin:0 0 16px;font:700 clamp(1.6rem,2.7vw,2.4rem)/1.15 var(--heading);letter-spacing:-.025em}
 @media(max-width:700px){
-  .quest-workspace-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:10px;margin-top:12px}
-  .quest-workspace-nav a{justify-content:center;text-align:center;min-height:44px;border-bottom:1px solid var(--line);font-size:.94rem}
+  .quest-workspace-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:10px;margin-top:4px}
+  .quest-workspace-nav a{justify-content:center;text-align:center;min-height:40px;border-bottom:1px solid var(--line);font-size:.94rem}
   .quest-workspace-nav a[aria-current]{color:var(--accent)}
 }

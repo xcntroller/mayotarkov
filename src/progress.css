@@ -1,7 +1,7 @@
 @import url("./quests.css");
 
 .progress-page { color: var(--text); }
-.progress-heading { margin-bottom: clamp(20px, 3vw, 38px); }
+.progress-heading { margin-bottom: var(--section-gap); }
 .progress-controls {
   display: flex;
   flex-wrap: wrap;
@@ -64,6 +64,8 @@
 }
 .progress-select option { background: var(--bg); color: var(--text); }
 .progress-select .progress-chevron { position: absolute; right: 3px; top: calc(50% - 5px); pointer-events: none; }
+.progress-record.is-open { background:var(--panel); }
+.progress-record.is-open .progress-record-toggle,.progress-record.is-open .progress-detail { padding-inline:.65rem; }
 .progress-records, .progress-record { border-top: 1px solid var(--line); }
 .progress-record:first-child { border-top: 0; }
 .progress-record:last-child { border-bottom: 1px solid var(--line); }
@@ -74,7 +76,7 @@
   align-items: center;
   gap: 16px;
   min-width: 0;
-  padding: 15px 0;
+  padding: 10px 0;
   border: 0;
   background: none;
   color: var(--text);

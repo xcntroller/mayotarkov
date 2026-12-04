@@ -2,7 +2,7 @@ const PAGE_SIZE = 24;
 const filters = {
   market: { query: '', category: '', sort: 'name', watched: false, page: 0 },
   items: { query: '', category: '', sort: 'name', watched: false, page: 0 },
-  crafts: { query: '', station: '', maxLevel: '', maxCost: '', minRoi: '', sort: 'profitPerHour', profitable: true, page: 0 },
+  crafts: { query: '', station: '', maxLevel: '', maxCost: '', minRoi: '', sort: 'profitPerHour', profitable: true, limitsOpen:false, page: 0 },
   cultist: { query: '', target: 400000 },
 };
 
@@ -29,7 +29,7 @@ const fleaAllowed = item => !item.types?.includes('noFlea');
 const fleaPrice = item => fleaAllowed(item) && positive(item.price) ? item.price : null;
 
 function image(ctx, item, extra = '') {
-  return `<span class="ec-image ${extra}">${item?.image ? `<img loading="lazy" src="${ctx.esc(item.image)}" alt="">` : ctx.icon('package', 20)}</span>`;
+  return `<span class="ec-image ${extra}" aria-hidden="true">${ctx.icon('package',20)}${item?.image ? `<img loading="lazy" src="${ctx.esc(item.image)}" alt="">` : ''}</span>`;
 }
 function change(value) {
   if (missing(value)) return '—';
@@ -126,8 +126,9 @@ function catalog(ctx) {
   const categories = [...new Set(ctx.data.items.filter(i => !market || fleaAllowed(i)).map(i => i.category).filter(Boolean))].sort();
   return `${pageHeader(market ? 'Flea market' : 'Item database')}
     <div class="ec-index">
-      <div class="ec-toolbar">${search(ctx, 'Search items…')}${select(ctx, 'category', 'Category', [['', 'All categories'], ...categories.map(c => [c,c])], f.category)}${select(ctx, 'sort', 'Sort items', [['name', 'Name A–Z'], ['priceHigh', 'Highest price'], ['priceLow', 'Lowest price'], ['change', 'Largest gain']], f.sort)}
-        <button type="button" class="ec-chip ${f.watched ? 'is-on' : ''}" data-ec-toggle="watched" aria-pressed="${f.watched}">${ctx.icon('star', 15)}Watchlist</button>
+      <div class="ec-toolbar"><div class="ec-query-line">${search(ctx, 'Search items…')}
+        <button type="button" class="ec-chip ${f.watched ? 'is-on' : ''}" data-ec-toggle="watched" aria-pressed="${f.watched}">${ctx.icon('star', 15)}Watchlist</button></div>
+        ${select(ctx, 'category', 'Category', [['', 'All categories'], ...categories.map(c => [c,c])], f.category)}${select(ctx, 'sort', 'Sort items', [['name', 'Name A–Z'], ['priceHigh', 'Highest price'], ['priceLow', 'Lowest price'], ['change', 'Largest gain']], f.sort)}
       </div>
       <div data-ec-results>${catalogResults(ctx)}</div></div>`;
 }
@@ -221,25 +222,32 @@ function craftResults(ctx) {
     }).join('')}</tbody></table></div>${pagination(ctx, rows.length, 'crafts')}`;
 }
 
+function craftLimitCount(f) { return [f.maxLevel,f.maxCost,f.minRoi].filter(Boolean).length; }
+
 function crafts(ctx) {
   const f = filters.crafts;
   const stations = [...new Set(ctx.data.crafts.map(c => c.station).filter(Boolean))].sort();
   const levels = [...new Set(ctx.data.crafts.map(c => c.level).filter(positive))].sort((a,b) => a - b);
+  const limits = craftLimitCount(f);
   return `${pageHeader('Hideout crafts')}<div class="ec-index">
     <div class="ec-toolbar ec-craft-toolbar">${search(ctx, 'Search crafts or ingredients…')}
       ${select(ctx, 'station', 'Station', [['', 'All stations'], ...stations.map(s => [s,s])], f.station)}
-      ${select(ctx, 'maxLevel', 'Maximum station level', [['', 'All station levels'], ...levels.map(l => [l, `Up to level ${l}`])], f.maxLevel)}
       ${select(ctx, 'sort', 'Sort crafts', craftSorts, f.sort)}
+      <button type="button" class="ec-chip ${f.profitable ? 'is-on' : ''}" aria-pressed="${f.profitable}" data-ec-toggle="profitable">Profitable only</button>
+    </div><details class="journal-disclosure ec-limits" data-craft-limits${f.limitsOpen ? ' open' : ''}><summary>Level, cost &amp; profit limits <span data-craft-limit-count>${limits ? '(' + limits + ')' : ''}</span></summary>
+    <div class="filter-fields">
+      ${select(ctx, 'maxLevel', 'Maximum station level', [['', 'All station levels'], ...levels.map(l => [l, `Up to level ${l}`])], f.maxLevel)}
       <label class="ec-craft-limit"><span>Max cost (₽)</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="Any" data-craft-limit="maxCost" aria-describedby="ec-cost-error" value="${ctx.esc(f.maxCost)}"></label>
       <label class="ec-craft-limit"><span>Min profit (%)</span><input type="number" step="any" placeholder="Any" data-craft-limit="minRoi" aria-describedby="ec-roi-error" value="${ctx.esc(f.minRoi)}"></label>
-      <button type="button" class="ec-chip ${f.profitable ? 'is-on' : ''}" aria-pressed="${f.profitable}" data-ec-toggle="profitable">Profitable only</button>
       <small id="ec-cost-error" class="ec-craft-error" hidden>Enter a whole rouble amount of zero or more.</small>
       <small id="ec-roi-error" class="ec-craft-error" hidden>Enter a numeric profit percentage.</small>
-    </div><p class="ec-note">Profit % measures return on investment (estimated profit ÷ craft cost × 100). Hourly profit uses the base craft duration.</p>
+    </div><p class="ec-note">Profit % is estimated profit divided by craft cost. Hourly profit uses the base craft duration.</p></details>
     <div data-ec-results>${craftResults(ctx)}</div></div>`;
 }
 
 function bindCrafts(ctx, container, opts) {
+  const limits = container.querySelector('[data-craft-limits]');
+  limits.addEventListener('toggle', () => { filters.crafts.limitsOpen = limits.open; }, opts);
   container.addEventListener('input', event => {
     const input = event.target;
     const key = input.dataset.craftLimit;
@@ -250,6 +258,8 @@ function bindCrafts(ctx, container, opts) {
     container.querySelector(key === 'maxCost' ? '#ec-cost-error' : '#ec-roi-error').hidden = valid;
     if (!valid) return;
     filters.crafts[key] = input.value;
+    const count = craftLimitCount(filters.crafts);
+    limits.querySelector('[data-craft-limit-count]').textContent = count ? '(' + count + ')' : '';
     filters.crafts.page = 0;
     container.querySelector('[data-ec-results]').innerHTML = craftResults(ctx);
   }, opts);
@@ -363,7 +373,10 @@ export function bindEconomy(ctx, container) {
   const controller = new AbortController();
   activeBindings.set(container, controller);
   const opts = {signal: controller.signal};
-  if (ctx.route === 'crafts') bindCrafts(ctx, container, opts);
+  container.addEventListener('error', event => {
+    if (event.target.matches?.('.ec-image img')) event.target.hidden = true;
+  }, {...opts,capture:true});
+  if (ctx.route === 'crafts' && container.querySelector('[data-craft-limits]')) bindCrafts(ctx, container, opts);
   const f = filters[ctx.route];
   container.addEventListener('input', event => {
     if (!f || !event.target.matches('[data-ec-query]')) return;
@@ -377,11 +390,12 @@ export function bindEconomy(ctx, container) {
   }, opts);
   container.addEventListener('change', event => {
     const key = event.target.dataset.ecFilter;
-    if (!f || !key || !(key in f)) return;
+    if (!f || !key || !Object.hasOwn(f,key)) return;
     f[key] = key === 'target' ? Number(event.target.value) : event.target.value;
     f.page = 0;
+    if (ctx.route === 'crafts') f.limitsOpen = container.querySelector('[data-craft-limits]').open;
     ctx.rerender();
-    if (key === 'target') container.querySelector('[data-ec-filter="target"]')?.focus({preventScroll: true});
+    container.querySelector(`[data-ec-filter="${key}"]`)?.focus({preventScroll:true});
   }, opts);
   container.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -395,8 +409,9 @@ export function bindEconomy(ctx, container) {
       f.page = Math.max(0, f.page + Number(d.ecPage));
       ctx.rerender();
       document.querySelector('.ec-toolbar')?.scrollIntoView({block: 'nearest'});
-    } else if (d.ecToggle && f && d.ecToggle in f) {
+    } else if (d.ecToggle && f && Object.hasOwn(f,d.ecToggle)) {
       f[d.ecToggle] = !f[d.ecToggle]; f.page = 0; ctx.rerender();
+      container.querySelector(`[data-ec-toggle="${d.ecToggle}"]`)?.focus({preventScroll:true});
     } else if (ctx.route === 'cultist') {
       if ('ecChoose' in d) {
         container.querySelector('[data-ec-query]')?.focus();

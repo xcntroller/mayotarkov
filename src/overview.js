@@ -42,9 +42,10 @@ function characterRecord({data, state, mode, readOnly, availability, logWatching
 }
 
 function craftRow(craft) {
+  const duration = Math.ceil(craft.duration / 60).toLocaleString('en-US') + ' min';
   return `<tr><th scope="row"><a href="#crafts">${thumb(craft.image, '')}<strong>${esc(craft.name)}</strong></a></th>
-    <td>${esc(craft.station)} <small>Lv. ${esc(craft.level)}</small></td>
-    <td>${Math.ceil(craft.duration / 60).toLocaleString('en-US')} min</td><td class="change up">+${formatMoney(craft.profitPerHour)}</td></tr>`;
+    <td>${esc(craft.station)} <small>Lv. ${esc(craft.level)}</small><small class="ledger-mobile-duration">${duration}</small></td>
+    <td class="craft-duration">${duration}</td><td class="change up">+${formatMoney(craft.profitPerHour)}</td></tr>`;
 }
 
 export function renderOverview(ctx) {
@@ -59,6 +60,6 @@ export function renderOverview(ctx) {
   </header>
   ${characterRecord(ctx)}
   <section class="craft-ledger">${sectionHead('Profitable crafts',profitable.length,'crafts','Craft calculator')}
-    ${profitable.length ? `<div class="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Station</th><th scope="col">Duration</th><th scope="col">Profit / hr</th></tr></thead><tbody>${profitable.slice(0,3).map(craftRow).join('')}</tbody></table></div>` : empty('No profitable recipes at current prices.','crafts','Browse crafts')}
+    ${profitable.length ? `<div class="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Station</th><th class="craft-duration" scope="col">Duration</th><th scope="col">Profit / hr</th></tr></thead><tbody>${profitable.slice(0,3).map(craftRow).join('')}</tbody></table></div>` : empty('No profitable recipes at current prices.','crafts','Browse crafts')}
   </section>`;
 }

@@ -7,7 +7,7 @@
 .ev-index h3 { margin: 0; padding: 1rem 0 .65rem; color: var(--muted); font: 700 1rem/1.3 var(--heading); }
 .ev-index ul, .ev-objectives { margin: 0; padding: 0; list-style: none; }
 .ev-index li { border-top: 1px solid var(--line); }
-.ev-index a { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-height: 3.5rem; border-left: 2px solid transparent; padding: .68rem .65rem; color: var(--text); }
+.ev-index a { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-height: 3.5rem; border-left: 2px solid transparent; padding: .5rem .65rem; color: var(--text); }
 .ev-index a[aria-current] { border-left-color: var(--accent); background: #282d25; }
 .ev-index a[aria-current] strong, .ev-index a:hover strong { color: var(--accent); }
 .ev-index a strong, .ev-task-title strong { display: block; font: 700 1.05rem/1.3 var(--body); }
@@ -23,6 +23,7 @@
 .ev-file-head dl { display: flex; flex-wrap: wrap; gap: .7rem 2rem; margin: 0; padding: .75rem 0; border-top: 1px solid var(--line); }
 .ev-file-head dt { color: var(--muted); font: .83rem/1.4 var(--body); }
 .ev-file-head dd { margin: .15rem 0 0; font: .84rem/1.45 var(--mono); }
+.ev-references > summary { font-size:.9rem; }
 .ev-sources { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
 .ev-sources a { display: inline-flex; align-items: center; gap: .28rem; min-height: 2rem; color: var(--accent); font-size: .9rem; }
 .ev-note { margin: .7rem 0 1rem; color: var(--muted); font-size: .95rem; }

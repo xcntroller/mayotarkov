@@ -107,3 +107,21 @@ test('craft estimates follow the selected PvP, PvE and seasonal datasets', async
   }
   assert.ok(revenues.size > 1, 'Mode-specific quotes produce distinct actual estimates');
 });
+
+test('craft limits show the number applied and retain the open panel and focused field after sorting', async t => {
+  const page = await view(t);
+  const panel = page.get('[data-craft-limits]');
+  assert.equal(panel.open,false);
+  panel.open = true;
+  page.numeric('minRoi','0');
+  assert.equal(page.get('[data-craft-limit-count]').textContent,'(1)');
+  page.filter('maxLevel','2');
+  const next = page.get('[data-ec-filter="maxLevel"]');
+  assert.equal(next.ownerDocument.activeElement,next);
+  assert.equal(page.get('[data-craft-limits]').open,true);
+  assert.equal(page.get('[data-craft-limit-count]').textContent,'(2)');
+  page.numeric('minRoi','');
+  assert.equal(page.get('[data-craft-limit-count]').textContent,'(1)');
+  page.filter('maxLevel','');
+  assert.equal(page.get('[data-craft-limit-count]').textContent,'');
+});

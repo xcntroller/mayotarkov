@@ -1,9 +1,9 @@
-.builds-page .page-heading { margin-bottom: clamp(2.1rem, 4vw, 3.8rem); }
+.builds-page .page-heading { margin-bottom: var(--section-gap); }
 .build-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .45rem 1.5rem; }
 .build-section-head h2, .build-info h3 { margin: 0; color: var(--text); font: 700 clamp(1.45rem, 2.65vw, 2rem)/1.12 var(--heading); letter-spacing: -.025em; }
 .build-section-head p, .build-source, .build-note, .build-guide-author, .build-empty { color: var(--muted); font: 400 .94rem/1.5 var(--body); }
 .build-section-head p { margin: 0; }
-.build-guides { margin-bottom: clamp(2.5rem, 5vw, 4.5rem); }
+.build-guides { margin-bottom: clamp(1.7rem, 3vw, 2.6rem); }
 .build-guide-table, .build-variants table { width: 100%; border-collapse: collapse; }
 .build-guide-table { margin-top: 1.25rem; }
 .build-guide-table :is(td,th), .build-variants :is(td,th) { text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }

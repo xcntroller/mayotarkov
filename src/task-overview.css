@@ -1,6 +1,6 @@
 .task-overview { color: var(--text); }
 .to-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; padding: 2px 0 18px; }
-.to-search { display: flex; flex: 1 1 200px; align-items: center; gap: 10px; min-height: 41px; padding: 0 12px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+.to-search { display: flex; flex: 1 1 200px; align-items: center; gap: 10px; min-height: 41px; padding: 0 12px; border: 1px solid var(--field-edge); background: var(--panel); color: var(--muted); }
 .to-search input { width: 100%; min-width: 0; border: 0; background: none; outline: 0; color: var(--text); font: inherit; }
 .to-search input::placeholder { color: var(--muted); }
 .to-toolbar .q-filter { flex: 0 1 170px; }

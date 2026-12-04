@@ -721,7 +721,8 @@ async function sync(force = false) {
     const next = await refreshData(data,{force});
     if (job !== generation || next?.source.mode !== mode) return;
     const previousKey = storageKey;
-    const changed = next.items !== data.items || next.hideoutStations !== data.hideoutStations || force || displayedReadOnly !== isSeasonReadOnly();
+    const marketStatusChanged = currentRoute === 'stonks' && data.source.status !== next.source.status;
+    const changed = next.items !== data.items || next.hideoutStations !== data.hideoutStations || marketStatusChanged || force || displayedReadOnly !== isSeasonReadOnly();
     useData(next);
     if (changed) {
       preserveInteraction(content,renderPage);
@@ -731,7 +732,10 @@ async function sync(force = false) {
       promptForProfile();
     }
   } catch {
-    if (job === generation) data = {...data,source:{...data.source,status:'offline'}};
+    if (job === generation && data.source.status !== 'offline') {
+      data = {...data,source:{...data.source,status:'offline'}};
+      if (currentRoute === 'stonks') preserveInteraction(content,renderPage);
+    }
   } finally {
     if (job === generation) {
       syncGeneration = null;

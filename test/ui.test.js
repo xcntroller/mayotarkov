@@ -1213,6 +1213,19 @@ test('the tool palette groups destinations and supports keyboard navigation to S
   assert.match(get('main h1').textContent,/Stonks/i);
 });
 
+test('a failed background refresh labels the open Stonks view as offline',async t => {
+  let releaseRefresh;
+  const gate = new Promise(resolve => { releaseRefresh = resolve; });
+  const page = await browser(t,async url => {
+    if (String(url).startsWith('https://json.tarkov.dev') || url === '/data/skill-reference.json') await gate;
+    return fetchFixture(url);
+  })('stonks');
+  assert.match(page.get('.st-source').textContent,/Bundled snapshot/);
+  releaseRefresh();
+  await waitForState(() => page.get('.st-source').textContent.includes('Offline snapshot'),'Failed automatic refresh updates the visible quote source');
+  assert.equal(page.window.document.querySelector('.st-scan.st-recent'),null);
+});
+
 test('Hideout and Needed items have distinct top-level links, search results and reloadable station bookmarks',async t => {
   const load = browser(t);
   const legacyQuery = new URLSearchParams({source:'hideout',station:workbenchId,scope:'next'});

@@ -1,0 +1,40 @@
+import { esc, icon } from './ui.js';
+
+export const questTabs = {
+  overview: 'Task overview',
+  storyline: 'Storyline',
+  side: 'Side tasks',
+  map: 'Quest map',
+  sweep: 'Optimal Next Sweep',
+  items: 'Needed items',
+};
+
+export function questLink(tab, params) {
+  const path = tab === 'overview' ? '#quests' : '#quests/' + tab;
+  const query = new URLSearchParams(params).toString();
+  return query ? path + '?' + query : path;
+}
+
+export function questLocation(hash) {
+  const [path, query] = hash.slice(1).split('?');
+  const params = new URLSearchParams(query);
+  if (path === 'maps') return { tab: 'map', href: questLink('map', params) };
+  if (path !== 'quests' && !path.startsWith('quests/')) return null;
+  let tab = path.slice('quests/'.length) || 'overview';
+  const legacyKind = params.get('kind');
+  if (path === 'quests' && (legacyKind === 'story' || legacyKind === 'side')) {
+    tab = legacyKind === 'story' ? 'storyline' : 'side';
+  }
+  params.delete('kind');
+  if (!Object.hasOwn(questTabs, tab)) tab = 'overview';
+  return { tab, href: questLink(tab, params) };
+}
+
+export function questHeader(ctx) {
+  const tabs = Object.entries(questTabs).map(([id,label]) =>
+    `<a href="${questLink(id)}" data-quest-tab="${id}"${ctx.questTab === id ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+  return `<header class="quest-workspace-head"><h1>Quests</h1>
+    <button type="button" class="quest-character" data-q-profile data-overlay="profile" aria-label="View character level and faction">
+    ${icon('user-round',16)} Level ${ctx.state.level} · ${esc(ctx.state.faction || 'Set faction')} ${icon('chevron-down',13)}</button></header>
+    <nav class="quest-workspace-nav" aria-label="Quest tools">${tabs}</nav>`;
+}

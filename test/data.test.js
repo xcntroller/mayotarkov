@@ -33,7 +33,8 @@ test('static fallback loads from compressed and automatically decoded HTTP respo
   const mockFetch = t.mock.method(globalThis, 'fetch', () => Promise.resolve(new Response(compressed)));
   assert.equal((await loadData()).items.length, snapshot.items.length);
   mockFetch.mock.mockImplementation(() => Promise.resolve(new Response(json)));
-  assert.equal((await loadData()).quests.filter(q => q.kind === 'side').length, snapshot.quests.length);
+  const loaded = new Set((await loadData()).quests.filter(q => q.kind === 'side').map(q => q.id));
+  assert.ok(snapshot.quests.every(q => loaded.has(q.id)));
 });
 
 test('a failed live refresh preserves the snapshot and its source timestamp', async t => {

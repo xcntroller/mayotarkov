@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 import { Window } from 'happy-dom';
+import { withTaskCatalog } from '../src/task-catalog.js';
+import storyReference from '../src/story-chapters.json' with {type:'json'};
 
 const markup = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const profileKey = 'tarkov-buddy.profile.v1';
@@ -23,7 +25,7 @@ async function fetchFixture(url) {
 async function gameDataByMode() {
   const datasets = await Promise.all(modes.map(async mode => {
     const bytes = await readFile(new URL(snapshotPath(mode), publicData));
-    return [mode, JSON.parse(gunzipSync(bytes))];
+    return [mode, withTaskCatalog(JSON.parse(gunzipSync(bytes)), storyReference)];
   }));
   return Object.fromEntries(datasets);
 }
@@ -103,7 +105,7 @@ function searchQuests(page, term) {
 }
 
 test('complete a tracked quest, open it in Completed, and return it to Tracked', async t => {
-  const page = await browser(t)('quests');
+  const page = await browser(t)('quests/side');
   const { get, profile } = page;
   setQuestFilter(page, 'scope', 'tracked');
   const quest = get('[data-quest-select]').dataset.questSelect;
@@ -130,7 +132,7 @@ test('complete a tracked quest, open it in Completed, and return it to Tracked',
 });
 
 test('the tracker can confirm a shared chapter gate, bookmark a quest, and record its actual state', async t => {
-  const page = await browser(t)('quests');
+  const page = await browser(t)('quests/side');
   setQuestFilter(page, 'scope', 'all');
   searchQuests(page, 'A Wedge Between Us');
   const row = page.get('[data-quest-select]');
@@ -157,7 +159,7 @@ test('the tracker can confirm a shared chapter gate, bookmark a quest, and recor
 });
 
 test('quest filters and sorting apply together across index pages', async t => {
-  const page = await browser(t)('quests');
+  const page = await browser(t)('quests/side');
   const { regular } = await gameDataByMode();
   setQuestFilter(page, 'scope', 'all');
   searchQuests(page, '');
@@ -186,7 +188,7 @@ test('a prerequisite completion time can be backfilled, restored, and cleared', 
   const { regular } = await gameDataByMode();
   const quest = regular.quests.find(q => q.name === 'Missing Informant');
   const prerequisite = quest.requirements[0].id;
-  const page = await load('quests', { completedQuests: [prerequisite] });
+  const page = await load('quests/side', { completedQuests: [prerequisite] });
   const locate = current => {
     setQuestFilter(current, 'scope', 'all');
     searchQuests(current, quest.name);
@@ -204,7 +206,7 @@ test('a prerequisite completion time can be backfilled, restored, and cleared', 
   assert.equal(page.profile().questCompletedAt[prerequisite], now.getTime());
   assert.ok(page.get(`form[data-q-time="${prerequisite}"]`).closest('li').querySelector('.q-condition-met'));
 
-  const reloaded = await load('quests', page.profile());
+  const reloaded = await load('quests/side', page.profile());
   const again = locate(reloaded);
   assert.equal(again.elements.namedItem('completedAt').value, local);
   again.elements.namedItem('completedAt').value = '2099-12-01T10:00';
@@ -334,7 +336,7 @@ test('successive edits survive a storage quota failure for the current session',
 });
 
 test('a mapped starter quest opens its Ground Zero objective and returns to the expanded quest', async t => {
-  const page = await browser(t)('quests');
+  const page = await browser(t)('quests/side');
   const { window, get } = page;
   setQuestFilter(page, 'scope', 'all');
   searchQuests(page, 'First in Line');
@@ -348,7 +350,7 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
 
   get(`[data-show-map="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
-  assert.ok(window.location.hash.startsWith('#maps?'));
+  assert.ok(window.location.hash.startsWith('#quests/map?'));
   assert.equal(new URLSearchParams(window.location.hash.split('?')[1]).get('quest'),quest);
   assert.match(get('.qm-canvas').getAttribute('aria-label'), /^Ground Zero quest map/);
   assert.equal(get('[data-qm-select="quest"] option[selected]').value, quest);
@@ -357,8 +359,8 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
 
   get(`.qm-picked [data-qm-open="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
-  assert.equal(window.location.hash.split('?')[0], '#quests');
-  assert.equal(get('[data-q-kind="side"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(window.location.hash.split('?')[0], '#quests/side');
+  assert.equal(get('[data-quest-tab="side"]').getAttribute('aria-current'), 'page');
   assert.equal(get(`[data-quest-select="${quest}"]`).getAttribute('aria-current'), 'true');
   assert.ok(get(`#quest-detail-${quest} input[data-objective]`));
 });
@@ -383,7 +385,7 @@ test('a bookmarked untracked quest opens on its saved map after reload', async t
 test('quest lists and recorded objectives follow each character, including after reload', async t => {
   const data = await gameDataByMode();
   const load = browser(t);
-  const page = await load('quests');
+  const page = await load('quests/side');
   const firstInLine = data.regular.quests.find(quest => quest.name === 'First in Line');
   const quest = firstInLine.id;
   const objective = firstInLine.objectives[0].id;
@@ -399,7 +401,7 @@ test('quest lists and recorded objectives follow each character, including after
       () => page.window.document.querySelector('[data-quest-total]')?.textContent === String(sideTasks(data[mode]).length),
       `Expected the bundled ${mode} quest list`
     );
-    assert.equal(page.window.location.hash, '#quests');
+    assert.equal(page.window.location.hash, '#quests/side?quest=' + quest);
     assert.equal(page.window.localStorage.getItem(modeKey), mode);
   }
 
@@ -415,7 +417,7 @@ test('quest lists and recorded objectives follow each character, including after
   assert.ok(!page.profile().completedQuests.includes(quest));
   await changeCharacter('pve');
 
-  const reloaded = await load('quests', undefined, page.window.localStorage);
+  const reloaded = await load('quests/side', undefined, page.window.localStorage);
   assert.equal(reloaded.get('[data-mode-select]').value, 'pve');
   assert.equal(reloaded.get('[data-quest-total]').textContent, String(sideTasks(data.pve).length));
   setQuestFilter(reloaded, 'scope', 'completed');
@@ -483,7 +485,7 @@ test('a late PvE snapshot cannot replace a newer Seasonal selection', async t =>
       await release.promise;
     }
     return fetchFixture(url);
-  })('quests');
+  })('quests/side');
   const count = () => page.window.document.querySelector('[data-quest-total]')?.textContent;
   selectMode(page, 'pve');
   await requested.promise;
@@ -496,14 +498,14 @@ test('a late PvE snapshot cannot replace a newer Seasonal selection', async t =>
   assert.equal(page.get('[data-mode-select]').value, 'seasonal');
   assert.equal(page.window.localStorage.getItem(modeKey), 'seasonal');
   assert.equal(count(), String(sideTasks(data.seasonal).length));
-  assert.equal(page.window.location.hash, '#quests');
+  assert.equal(page.window.location.hash, '#quests/side');
 });
 
 test('an ended season stays browsable offline and archived profiles cannot be edited', async t => {
   const { seasonal } = await gameDataByMode();
   const season = seasonal.source.season;
   t.mock.method(Date, 'now', () => season.end + 1);
-  const page = await browser(t)('quests');
+  const page = await browser(t)('quests/side');
   const quest = seasonal.quests.find(row => row.name === 'First in Line');
   const offering = seasonal.items.find(row => row.slug === 'sas-drive');
   const key = `${profileKey}.seasonal.${season.id}`;
@@ -566,8 +568,8 @@ test('the journal counts the current catalogue and counts required tasks on prev
   });
   const stat = label => Array.from(page.window.document.querySelectorAll('.record-stats dt'))
     .find(el => el.textContent === label).nextElementSibling.textContent.trim();
-  assert.equal(stat('Side tasks completed'), `1 / ${regular.quests.length.toLocaleString('en-US')}`);
-  const subtasks = regular.quests.reduce((count, quest) => count + quest.objectives.length, 0);
+  assert.equal(stat('Side tasks completed'), `1 / ${sideTasks(regular).length.toLocaleString('en-US')}`);
+  const subtasks = sideTasks(regular).reduce((count, quest) => count + quest.objectives.length, 0);
   assert.equal(stat('Side subtasks done'), `${finished.objectives.filter(obj => !obj.optional).length + 1} / ${subtasks.toLocaleString('en-US')}`);
   assert.ok(Number(stat('Available side tasks')) > 0);
 });
@@ -601,7 +603,7 @@ test('level and faction can be set from the journal and are restored per charact
 
 test('setting a trader record from a quest updates other quests and survives a reload', async t => {
   const load = browser(t);
-  const page = await load('quests', {level: 50});
+  const page = await load('quests/side', {level: 50});
   const select = (p, name) => {
     setQuestFilter(p, 'scope', 'all');
     searchQuests(p, name);
@@ -624,7 +626,7 @@ test('setting a trader record from a quest updates other quests and survives a r
   assert.equal(result(page, 'level'), 'Unmet');
   select(page, 'Ice Cream Cones');
   assert.equal(result(page, 'level'), 'Met');
-  const reloaded = await load('quests', page.profile());
+  const reloaded = await load('quests/side', page.profile());
   select(reloaded, 'Compensation for Damage - Trust');
   assert.equal(result(reloaded, 'reputation'), 'Unmet');
   select(reloaded, 'Compensation for Damage - Wager');
@@ -643,7 +645,7 @@ test('the journal and global search open the correct task category across naviga
   assert.match(storyLink.textContent, /0 \/ 10 complete/);
   page.window.location.hash = storyLink.hash;
   await page.window.happyDOM.waitUntilComplete();
-  assert.equal(page.get('[data-q-kind="story"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(page.get('[data-quest-tab="storyline"]').getAttribute('aria-current'), 'page');
   const openResult = async (term, label) => {
     page.get('[data-overlay="search"]').click();
     const search = page.get('dialog input[type="search"]');
@@ -656,22 +658,67 @@ test('the journal and global search open the correct task category across naviga
     assert.equal(page.get('.q-dossier h2').textContent, term);
   };
   await openResult('A Wedge Between Us', 'Side task');
-  assert.equal(page.get('[data-q-kind="side"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(page.get('[data-quest-tab="side"]').getAttribute('aria-current'), 'page');
   await openResult('Boreas', 'Story chapter');
-  assert.equal(page.window.location.hash, '#quests?kind=story');
+  assert.equal(page.window.location.hash.split('?')[0], '#quests/storyline');
   page.get('.q-dossier [data-complete]').click();
   assert.equal(page.get('.q-dossier input[data-objective]').checked, false);
   selectMode(page, 'pve');
-  await waitForState(() => page.window.document.title.includes('PvE') && page.window.document.querySelector('[data-q-kind="story"]')?.getAttribute('aria-pressed') === 'true', 'Expected the PvE Story tasks view');
-  assert.equal(page.window.location.hash, '#quests?kind=story');
+  await waitForState(() => page.window.document.title.includes('PvE') && page.window.document.querySelector('[data-quest-tab="storyline"]')?.getAttribute('aria-current') === 'page', 'Expected the PvE Story tasks view');
+  assert.equal(page.window.location.hash.split('?')[0], '#quests/storyline');
   selectMode(page, 'regular');
   await waitForState(() => page.window.document.title.includes('PvP') && page.window.document.querySelector('.q-dossier-head .q-status')?.textContent.trim() === 'Completed', 'Expected the saved PvP chapter');
   page.window.location.hash = 'dashboard';
   await page.window.happyDOM.waitUntilComplete();
   assert.match(page.get('.record-story').textContent, /1 \/ 10 complete/);
   const reloaded = await load('quests?kind=side', page.profile());
-  assert.equal(reloaded.get('[data-q-kind="side"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(reloaded.get('[data-quest-tab="side"]').getAttribute('aria-current'), 'page');
   reloaded.window.location.hash = 'quests?kind=story';
   await reloaded.window.happyDOM.waitUntilComplete();
-  assert.equal(reloaded.get('[data-q-kind="story"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(reloaded.get('[data-quest-tab="storyline"]').getAttribute('aria-current'), 'page');
+});
+
+test('quest workspace connects trader goals, dossiers, the sweep map and item sources', async t => {
+  const page = await browser(t)('quests');
+  const {get,window} = page;
+  const visit = async tab => {
+    window.location.hash = get(`[data-quest-tab="${tab}"]`).getAttribute('href');
+    await window.happyDOM.waitUntilComplete();
+    assert.equal(get(`[data-quest-tab="${tab}"]`).getAttribute('aria-current'),'page');
+  };
+  const filter = (selector,value,event='change') => {
+    const el = get(selector);
+    el.value = value;
+    el.dispatchEvent(new window.Event(event,{bubbles:true}));
+  };
+  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,6);
+  assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
+  for (const [goal,tasks] of [['kappa',11],['lightkeeper',9]]) {
+    filter('[data-to-filter="goal"]',goal);
+    assert.match(get('.to-results-head [role="status"]').textContent,new RegExp('^'+tasks+' tasks'));
+  }
+  const group = get('[data-to-trader="Mechanic"]');
+  if (group.getAttribute('aria-expanded') === 'false') group.click();
+  const offer = get('[data-to-quest]');
+  const id = offer.dataset.toQuest;
+  offer.click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(window.location.hash,'#quests/side?quest='+id);
+  assert.match(get('.q-dossier-head').textContent,/Lightkeeper/i);
+  await visit('sweep');
+  assert.equal(get('[data-sweep-map]').dataset.sweepMap,'Ground Zero');
+  get('[data-sweep-map]').click();
+  await waitForState(() => window.document.querySelector('[data-qm-select="map"] option[selected]')?.textContent.includes('Ground Zero'),'Sweep should open its recommended map');
+  await visit('items');
+  filter('[data-ni-filter="search"]','Salewa','input');
+  get('[data-ni-expand]').click();
+  get('[data-ni-item]').click();
+  assert.match(get('dialog[open]').textContent,/Salewa/i);
+  get('[data-dismiss]').click();
+  const source = get('[data-ni-quest]');
+  const sourceId = source.dataset.niQuest;
+  source.click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(new URLSearchParams(window.location.hash.split('?')[1]).get('quest'),sourceId);
+  assert.equal(get(`[data-quest-select="${sourceId}"]`).getAttribute('aria-current'),'true');
 });

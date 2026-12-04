@@ -1,5 +1,5 @@
 import { MODES } from './modes.js';
-import { supplementalQuestGates } from './quest-gates.js';
+import { supplementalQuestGates, ticketCaseGate } from './quest-gates.js';
 
 const taskStates = { complete: 'completed', active: 'active', failed: 'failed' };
 const operators = { '>=': '≥', '<=': '≤', '>': '>', '<': '<', '==': '=', '=': '=', '!=': '≠' };
@@ -49,7 +49,36 @@ function availabilityResult(recordedState, reasons) {
   return { status: 'available', reasons };
 }
 
-function evaluateStory(quest, { mode, recorded, confirmed, campaignStarted, storySeasonVerified, seasonId }) {
+// Only checklist IDs that still belong to this character's chapter and mode can supply evidence.
+// Completing a chapter records the outcome independently of its optional routes.
+function storyGateReason(gate, context) {
+  const { byId, checkedStory, confirmed, mode, recorded, storySeasonVerified } = context;
+  const chapter = byId.get(gate.chapterId);
+  const related = chapter?.kind === 'story' ? chapter : null;
+  const reason = { label: gate.label, source: gate.source };
+  if (related) {
+    reason.questId = related.id;
+    const objective = (related.objectives || []).find(o => gate.objectiveIds.includes(o.id));
+    if (objective) reason.objectiveId = objective.id;
+    if (mode !== 'seasonal' || storySeasonVerified) {
+      const match = checkedStory.get(related.id)?.find(o => gate.objectiveIds.includes(o.id));
+      if (match) return { ...reason, objectiveId: match.id, state: 'met', evidenceLabel: related.name + ' · ' + match.description };
+      if (gate.allowChapterCompletion && recorded.get(related.id) === 'complete') {
+        return { ...reason, state: 'met', evidenceLabel: related.name + ' completed' };
+      }
+    }
+  }
+  // These four optional tasks share the same one-time handover. Accepting one proves
+  // it took place even if the player tracks side tasks without checking story objectives.
+  if (gate.unlockedTasks && (mode !== 'seasonal' || storySeasonVerified)) {
+    const id = gate.unlockedTasks.find(id => byId.has(id) && ['active', 'complete'].includes(recorded.get(id)));
+    if (id) return { ...reason, state: 'met', evidenceLabel: byId.get(id).name + ' · ' + taskStates[recorded.get(id)] };
+  }
+  return { ...reason, key: gate.id, state: confirmed.has(gate.id) ? 'met' : 'unknown' };
+}
+
+function evaluateStory(quest, context) {
+  const { mode, recorded, confirmed, checkedStory, campaignStarted, storySeasonVerified, seasonId } = context;
   const reasons = [];
   if (mode === 'pve') {
     const key = 'pve-story-unlocked';
@@ -69,10 +98,28 @@ function evaluateStory(quest, { mode, recorded, confirmed, campaignStarted, stor
   } else {
     // Preceding chapters identify story context. A dialogue or choice can open the next
     // chapter before the preceding chapter is complete.
-    const key = quest.id + ':story-start';
-    const label = quest.unlockLabel || 'Confirm that ' + quest.name + ' has opened in your in-game journal';
-    reasons.push(recorded.has(quest.id) ? { label, state: 'met', source: quest.url }
-      : { label, key, state: confirmed.has(key) ? 'met' : 'unknown', source: quest.url });
+    const previousKey = quest.id + ':story-start';
+    let key = previousKey;
+    const objective = checkedStory.get(quest.id)?.[0];
+    const inJournal = recorded.has(quest.id) || Boolean(objective);
+    let label = quest.unlockLabel || 'Confirm that ' + quest.name + ' has opened in your in-game journal';
+    if (quest.id === ticketCaseGate.targetId) {
+      // The old checkbox attested to the full chapter start, including resolving the case.
+      // Keep that attestation useful even when an older profile has no objective checklist.
+      if (confirmed.has(previousKey)) {
+        label = 'The Ticket has opened in this character’s journal';
+      } else {
+        if (!inJournal) reasons.push(storyGateReason(ticketCaseGate, context));
+        key = quest.id + ':kerman-contact';
+        label = 'Contact Mr. Kerman through the Intelligence Center laptop';
+      }
+    }
+    const reason = { label, source: quest.url };
+    if (inJournal) {
+      reasons.push({ ...reason, state: 'met', ...(objective ? { evidenceLabel: 'Recorded objective · ' + objective.description } : {}) });
+    } else {
+      reasons.push({ ...reason, key, state: confirmed.has(key) ? 'met' : 'unknown' });
+    }
   }
   return availabilityResult(recorded.get(quest.id), reasons);
 }
@@ -135,10 +182,12 @@ function evaluate(quest, context) {
       { traderId: req.traderId, traderMetric: req.type });
   }
 
+  const extra = supplementalQuestGates(quest.id, mode, quest.slug);
   for (const req of gates?.other || []) {
+    if (req.type === 'dialogue' && extra.some(gate => gate.dialogueId === req.id)) continue;
     const key = [quest.id, req.type, req.id, req.variableId, req.compare, req.value].filter(value => value != null).join(':');
     if (req.type === 'dialogue') {
-      manual('Complete the required dialogue with ' + (req.traders.join(' or ') || quest.trader), key);
+      manual(req.label || 'Complete the required dialogue with ' + ((req.traders || []).join(' or ') || quest.trader), key);
     } else if (req.type === 'globalVariable') {
       // The public API identifies the server flag and threshold but does not publish its player-facing meaning.
       manual('Verify the server progression requirement for ' + quest.name + ' in game', key);
@@ -155,14 +204,24 @@ function evaluate(quest, context) {
 
   if (gates?.delayMax > 0 || gates?.delayMin > 0) reasons.push(timerReason(quest, prerequisites, context));
 
-  const extra = supplementalQuestGates(quest.id, mode);
-  for (const gate of extra) manual(gate.label, gate.id, gate.source);
+  for (const gate of extra) {
+    if (gate.chapterId) {
+      const reason = storyGateReason(gate, context);
+      // Older PvE profiles could attest to the whole offer before its missing condition was identified.
+      const offerKey = quest.id + ':verify-offer';
+      if (gate.coversMissingOther && reason.state === 'unknown' && confirmed.has(offerKey)) {
+        reasons.push({ ...reason, key: offerKey, state: 'met', label: quest.trader + ' offers this quest in game' });
+      } else reasons.push(reason);
+    } else manual(gate.label, gate.id, gate.source);
+  }
 
   // A zero upstream minimum and empty conditions occur on known mid-story quests.
   // Never interpret that combination, or an incomplete legacy record, as a level-one unlock.
   const unlisted = !gates || !gates.minimumLevel && !prerequisites.length && !gates.traders?.length
     && !gates.other?.length && !gates.prestige && !extra.length;
-  if (!gates || gates.incomplete || unlisted) {
+  const coveredField = gates?.missingFields?.length === 1 && gates.missingFields[0] === 'otherRequirements'
+    && extra.some(gate => gate.coversMissingOther);
+  if (!gates || (gates.incomplete && !coveredField) || unlisted) {
     manual('Confirm that ' + quest.trader + ' offers this quest in game (unlock conditions are incomplete)',
       quest.id + ':verify-offer', quest.wikiUrl || quest.url);
   }
@@ -176,10 +235,18 @@ export function questAvailability(data, profile = {}, now = Date.now()) {
   for (const [ids, value] of [[profile.activeQuests, 'active'], [profile.failedQuests, 'failed'], [profile.completedQuests, 'complete']]) {
     for (const id of ids || []) recorded.set(id, value);
   }
-  const campaignStarted = data.quests.some(quest => quest.kind === 'story' && recorded.has(quest.id));
+  const chapters = data.quests.filter(quest => quest.kind === 'story');
+  const checkedStory = new Map();
+  for (const chapter of chapters) {
+    const saved = new Set(profile.completedObjectives?.[chapter.id] || []);
+    if (!saved.size) continue;
+    const known = (chapter.objectives || []).filter(objective => saved.has(objective.id));
+    if (known.length) checkedStory.set(chapter.id, known);
+  }
+  const campaignStarted = checkedStory.size > 0 || chapters.some(quest => recorded.has(quest.id));
   const seasonId = data.source?.season?.id;
   const storySeasonVerified = data.storySeasonVerified === true;
-  const context = { profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId,
+  const context = { profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, checkedStory,
     mode: data.source?.mode, now, campaignStarted, storySeasonVerified, seasonId };
   return new Map(data.quests.map(quest => [quest.id, evaluate(quest, context)]));
 }

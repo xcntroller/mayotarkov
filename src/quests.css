@@ -1,18 +1,15 @@
+.q-view-title { margin: 0 0 16px; color: var(--text); font: 700 clamp(1.4rem, 2.4vw, 2.15rem)/1.14 var(--heading); letter-spacing: -.025em; }
+.q-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.q-goal-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 5px; border: 1px solid #6b5c3c; color: #dec396; font: .72rem/1.35 var(--mono); white-space: nowrap; }
+.q-goal-lightkeeper { border-color: #506562; color: #afcdc7; }
+.q-goal-coverage { margin: -8px 0 18px; color: var(--muted); font-size: .9rem; }
+.q-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .quests-page { --q-inset: clamp(18px, 2.4vw, 36px); }
-.q-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-.q-header h1 { margin: 0; }
-.q-profile, .q-links button, .q-links a, .q-back, .q-related, .q-fail {
+.q-links button, .q-links a, .q-back, .q-related, .q-fail {
   display: inline-flex; align-items: center; gap: 7px; padding: 5px 0;
   background: none; border: 0; color: var(--accent); font: inherit; text-align: left; cursor: pointer;
 }
-.q-profile { color: var(--text); font-size: .94rem; }
-.q-profile .icon { color: var(--accent); }
-.q-profile:hover, .q-links :is(button,a):hover, .q-related:hover, .q-fail:hover { text-decoration: underline; text-underline-offset: .22em; }
-.q-categories { display: flex; flex-wrap: wrap; align-items: stretch; gap: clamp(16px, 2.2vw, 36px); border-bottom: 1px solid var(--line); }
-.q-categories button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0 12px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 700 1.08rem var(--heading); cursor: pointer; }
-.q-categories button:hover { color: var(--text); }
-.q-categories button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
-.q-categories button span { color: var(--muted); font: .78rem var(--mono); }
+.q-links :is(button,a):hover, .q-related:hover, .q-fail:hover { text-decoration: underline; text-underline-offset: .22em; }
 .q-chapter-icon { display: grid; flex: none; place-items: center; width: 36px; height: 44px; color: var(--accent); }
 .q-season-reference { margin: 12px 0 0; color: var(--muted); font-size: .9375rem; }
 .q-chapter-description { max-width: 72ch; margin: 15px 0 0; line-height: 1.5; color: var(--muted); }
@@ -85,6 +82,7 @@
 .q-objectives input:checked + span { color: var(--muted); text-decoration: line-through; }
 .q-objectives small { margin-left: 4px; color: var(--muted); font-size: .8rem; }
 .q-conditions li { display: grid; grid-template-columns: 102px 1fr; align-items: start; gap: 12px; font-size: .94rem; line-height: 1.45; }
+.q-evidence { display: block; color: var(--muted); }
 .q-condition-state { display: inline-flex; align-items: center; gap: 6px; padding-top: 2px; font-size: .81rem; }
 .q-conditions a { padding-inline-start: 4px; color: var(--muted); text-decoration: underline; text-underline-offset: .22em; font-size: .8rem; }
 .q-time { display: flex; flex-wrap: wrap; align-items: end; gap: 7px 10px; margin: 8px 0; }
@@ -107,7 +105,6 @@
   .q-conditions li { grid-template-columns: 1fr; gap: 2px; }
 }
 @media (max-width: 700px) {
-  .q-header { align-items: baseline; }
   .q-workspace { grid-template-columns: minmax(0,1fr); }
   .q-filters { gap: 10px 16px; margin-bottom: 16px; }
   .q-filters .q-filter { flex: 1 1 115px; }

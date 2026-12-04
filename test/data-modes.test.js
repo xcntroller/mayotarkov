@@ -79,7 +79,8 @@ function rawFetcher(url, ended = false) {
       skills: [{ id: 'Endurance', name: 'Endurance' }], handbookCategories: {}, itemCategories: {},
       fleaMarket: { enabled: true, minPlayerLevel: 15, sellOfferFeeRate: .05, sellRequirementFeeRate: .05 } },
     items_en: { [itemId]: itemId },
-    tasks: { tasks: { q: { id: mode, trader: 't', name: 'quest', normalizedName: 'quest' } } },
+    tasks: { tasks: { q: { id: mode, trader: 't', name: 'quest', normalizedName: 'quest', kappaRequired: true, failConditions: [{ type: 'shoot' }],
+      objectives: [{ id: 'bring', type: 'giveItem', items: [itemId], count: 2, foundInRaid: true }] } } },
     tasks_en: { quest: 'Quest' }, traders: { t: { id: 't', name: 't' } }, traders_en: { t: 'Trader' },
     crafts: [{ id: mode, productItem: { item: itemId, count: 1 }, requiredItems: [], station: 's', duration: 60 }],
     hideout: { s: { name: 'workbench', normalizedName: 'workbench' } }, hideout_en: { workbench: 'Workbench' },
@@ -90,9 +91,8 @@ function rawFetcher(url, ended = false) {
   return Response.json({ data: data[endpoint] }, { headers: { 'Last-Modified': new Date().toUTCString() } });
 }
 
-test('a same-mode cache from before quest gating loads the current bundled schema', async t => {
-  const prior = { ...snapshots.pve, source: { ...snapshots.pve.source } };
-  delete prior.source.questSchema;
+test('a same-mode cache from before objective normalization loads the current bundled schema', async t => {
+  const prior = { ...snapshots.pve, source: { ...snapshots.pve.source, questSchema: 1 } };
   stubCache(t, new Map([['pve-en-v1', prior]]));
   t.mock.method(globalThis, 'fetch', async url => {
     assert.equal(url, '/data/snapshot-pve.json.gz');
@@ -114,7 +114,12 @@ test('overlapping refreshes coalesce by mode and write isolated live caches', as
   assert.deepEqual(fresh.map(data => data.items[0].price), [10, 20, 30]);
   for (const data of fresh) {
     const mode = data.source.mode;
-    assert.equal(data.quests[0].id, mode);
+    const task = data.quests.find(q => q.id === mode);
+    assert.ok(task.kappaRequired);
+    assert.equal(task.hasRaidFailureConditions, true);
+    assert.equal(task.lightkeeperRequired, null);
+    assert.deepEqual(task.objectives[0].itemNeeds, [{ role: 'handover', itemIds: ['item-' + mode], count: 2, foundInRaid: true }]);
+    assert.ok(data.source.questUpdatedAt);
     assert.equal(calls.filter(url => url.endsWith('/' + providerMode(mode) + '/items')).length, 1);
     assert.equal(entries.get(mode + '-en-v1').source.mode, mode);
     assert.equal((await loadData(mode)).items[0].price, data.items[0].price);

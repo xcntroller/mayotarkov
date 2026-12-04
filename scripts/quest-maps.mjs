@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MODES, providerMode, questMapFile } from '../src/modes.js';
+import { matchesObjectiveMap } from '../src/quest-objectives.js';
 
 const configRevision = '0d4ade4df72acbadb01787faf82ea355716af979';
 const artworkRevision = '5a8b6115d1c0cf56f2ebaac1a96fa5ae3074d178';
@@ -127,10 +128,11 @@ async function tiledMap(plan, frame, temporary) {
   return { image: '/data/maps/' + filename, width, height };
 }
 
-function addObjectives(record, tasks, position, floors) {
+function addObjectives(record, tasks, descriptions, position, floors) {
   const seen = new Set();
   for (const task of Object.values(tasks)) {
     for (const objective of task.objectives) {
+      if (!matchesObjectiveMap(objective.id, descriptions[objective.description], record.name)) continue;
       let mapped = false;
       function add(mapId, point, kind, bottom, top) {
         if (mapId !== record.id || !point || (point.x === 0 && point.y === 0 && point.z === 0)) return;
@@ -160,8 +162,8 @@ async function loadModeFeed(mode) {
   const feedRoot = `https://json.tarkov.dev/${providerMode(mode)}/`;
   const readSeason = async () => (await json(feedRoot + 'season')).data?.id;
   const seasonId = mode === 'seasonal' ? await readSeason() : null;
-  const [mapFeed, mapNames, taskResponse] = await Promise.all([
-    json(feedRoot + 'maps'), json(feedRoot + 'maps_en'), request(feedRoot + 'tasks'),
+  const [mapFeed, mapNames, taskResponse, taskNames] = await Promise.all([
+    json(feedRoot + 'maps'), json(feedRoot + 'maps_en'), request(feedRoot + 'tasks'), json(feedRoot + 'tasks_en'),
   ]);
   const tasks = (await taskResponse.json()).data.tasks;
   if (mode === 'seasonal' && (!seasonId || seasonId !== await readSeason())) {
@@ -174,7 +176,7 @@ async function loadModeFeed(mode) {
     artworkSource: 'https://github.com/the-hideout/tarkov-dev-svg-maps/tree/' + artworkRevision,
     maps: [],
   };
-  return { variants: Object.values(mapFeed.data.maps), names: mapNames.data, tasks, output };
+  return { variants: Object.values(mapFeed.data.maps), names: mapNames.data, descriptions: taskNames.data, tasks, output };
 }
 
 async function main() {
@@ -193,10 +195,10 @@ async function main() {
       const aliases = new Set([plan.key, ...(plan.altMaps || [])]);
       const records = [];
       const relevant = new Set();
-      for (const {variants, names, tasks, output} of modes) {
+      for (const {variants, names, descriptions, tasks, output} of modes) {
         for (const variant of variants.filter(v => aliases.has(v.normalizedName))) {
           const record = {id:variant.id, name:names[variant.name], slug:variant.normalizedName, locations:[], unpositioned:[]};
-          addObjectives(record, tasks, frame.position, floors);
+          addObjectives(record, tasks, descriptions, frame.position, floors);
           record.locations.forEach(row => row.floorIds.forEach(floor => relevant.add(floor)));
           records.push({record, output});
         }

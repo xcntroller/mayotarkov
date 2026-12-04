@@ -31,6 +31,14 @@
     "coordinates": "Community placements checked in game, in tarkov.dev world X/Z units. The floor is the storey selected in the editor. Areas retain their original polygon vertices.",
     "coordinateGuide": "https://github.com/szepiz/tarkov-quest-data/blob/26e334a29f68743eedce4bd175a6e608354afb59/mapdata/README.md",
     "endingsGuide": "https://escapefromtarkov.fandom.com/wiki/Endings",
+    "planner": {
+      "coverage": "Reviewed item quantities, alternate inputs and raid steps for each chapter. Unverified requirements are omitted. An unspecified FiR flag is distinct from an in-raid pickup.",
+      "itemCatalogue": "https://json.tarkov.dev/regular/items",
+      "questInventoryCatalogue": "https://json.tarkov.dev/regular/tasks",
+      "guides": "https://tarkovforge.com/story-guide/",
+      "boardingUpdate": "https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503",
+      "reviewed": "2026-12-04"
+    },
     "referenceGuides": [
       "https://escapefromtarkov.fandom.com/wiki/The_Ticket",
       "https://escapefromtarkov.fandom.com/wiki/Boreas",
@@ -83,7 +91,9 @@
           "maps": [
             "Ground Zero"
           ],
-          "completionPolicy": "tutorial"
+          "completionPolicy": "tutorial",
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "68c81d6e82b7593afaa638e0",
@@ -108,14 +118,36 @@
           "sourceQuestId": "6895bed8e7dac53c7c08797d",
           "maps": [],
           "parentObjectiveId": "6895c24ec097ed522295a05d",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5449016a4bdc2d6f028b456f"
+              ],
+              "count": 250000,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "tour/68ccffb395ec3bc6eddfc3e3/5449016a4bdc2d6f028b456f"
+            }
+          ]
         },
         {
           "id": "6895c24ec097ed522295a05d",
           "description": "Hand over 250,000 RUB to Therapist",
           "optional": false,
           "sourceQuestId": "6895bed8e7dac53c7c08797d",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5449016a4bdc2d6f028b456f"
+              ],
+              "count": 250000,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "tour/68ccffb395ec3bc6eddfc3e3/5449016a4bdc2d6f028b456f"
+            }
+          ]
         },
         {
           "id": "68c15e129c0090b717977bd4",
@@ -131,6 +163,11 @@
           "sourceQuestId": "6895bf0872e2151e9e0a59fa",
           "maps": [
             "Interchange"
+          ],
+          "inRaid": true,
+          "raidAction": "extract",
+          "raidPrerequisiteIds": [
+            "68c15e129c0090b717977bd4"
           ]
         },
         {
@@ -165,6 +202,11 @@
           "sourceQuestId": "6895bf1ecfb48128340d5a89",
           "maps": [
             "Customs"
+          ],
+          "inRaid": true,
+          "raidAction": "extract",
+          "raidPrerequisiteIds": [
+            "68c2c0907a45d1fc06b150a2"
           ]
         },
         {
@@ -185,14 +227,112 @@
           "sourceQuestId": "6895bf1ecfb48128340d5a89",
           "maps": [],
           "parentObjectiveId": "6895c4a6b9a96237b73e15a1",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5734795124597738002c6176",
+                "57347c1124597737fb1379e3",
+                "57347c5b245977448d35f6e1",
+                "57347c77245977448d35f6e2",
+                "590c2b4386f77425357b6123",
+                "590c2c9c86f774245b1f03f2",
+                "590c2d8786f774245b1f03f3",
+                "590c2e1186f77425357b6124",
+                "590c311186f77424d1667482",
+                "590c31c586f774245e3141b2",
+                "590c346786f77423e50ed342",
+                "590c35a486f774273531c822",
+                "59e35cbb86f7741778269d83",
+                "59e35ef086f7741777737012",
+                "59e366c186f7741778269d85",
+                "5af04b6486f774195a3ebb49",
+                "5d1b317c86f7742523398392",
+                "5d1b31ce86f7742523398394",
+                "5d1b327086f7742525194449",
+                "5d1b32c186f774252167a530",
+                "5d1b39a386f774252339976f",
+                "5d1c819a86f774771b0acd6c",
+                "5d40419286f774318526545f",
+                "5d40425986f7743185265461",
+                "5d4042a986f7743185265463",
+                "5d63d33b86f7746ea9275524",
+                "5e2af22086f7746d3f3c33fa",
+                "5e2af29386f7746d4159f077",
+                "60391afc25aff57af81f7085",
+                "619cbf476b8a1b37a54eebf8",
+                "619cbfccbedcde2f5b3f7bdd",
+                "619cbfeb6b8a1b37a54eebfa",
+                "61bf7b6302b3924be92fa8c3",
+                "61bf83814088ec1a363d7097",
+                "62a0a098de7ac8199358053b",
+                "62a0a0bb621468534a797ad5",
+                "63a0b208f444d32d6f03ea1e",
+                "66b37f114410565a8f6789e2"
+              ],
+              "count": 5,
+              "role": "find",
+              "foundInRaid": true,
+              "batchId": "tour/68cd000e66cfbf075021bbb4/Building materials or tools",
+              "groupLabel": "Building materials or tools"
+            }
+          ]
         },
         {
           "id": "6895c4a6b9a96237b73e15a1",
           "description": "Hand over any 5 building materials or tools found in raid to Skier",
           "optional": false,
           "sourceQuestId": "6895bf1ecfb48128340d5a89",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5734795124597738002c6176",
+                "57347c1124597737fb1379e3",
+                "57347c5b245977448d35f6e1",
+                "57347c77245977448d35f6e2",
+                "590c2b4386f77425357b6123",
+                "590c2c9c86f774245b1f03f2",
+                "590c2d8786f774245b1f03f3",
+                "590c2e1186f77425357b6124",
+                "590c311186f77424d1667482",
+                "590c31c586f774245e3141b2",
+                "590c346786f77423e50ed342",
+                "590c35a486f774273531c822",
+                "59e35cbb86f7741778269d83",
+                "59e35ef086f7741777737012",
+                "59e366c186f7741778269d85",
+                "5af04b6486f774195a3ebb49",
+                "5d1b317c86f7742523398392",
+                "5d1b31ce86f7742523398394",
+                "5d1b327086f7742525194449",
+                "5d1b32c186f774252167a530",
+                "5d1b39a386f774252339976f",
+                "5d1c819a86f774771b0acd6c",
+                "5d40419286f774318526545f",
+                "5d40425986f7743185265461",
+                "5d4042a986f7743185265463",
+                "5d63d33b86f7746ea9275524",
+                "5e2af22086f7746d3f3c33fa",
+                "5e2af29386f7746d4159f077",
+                "60391afc25aff57af81f7085",
+                "619cbf476b8a1b37a54eebf8",
+                "619cbfccbedcde2f5b3f7bdd",
+                "619cbfeb6b8a1b37a54eebfa",
+                "61bf7b6302b3924be92fa8c3",
+                "61bf83814088ec1a363d7097",
+                "62a0a098de7ac8199358053b",
+                "62a0a0bb621468534a797ad5",
+                "63a0b208f444d32d6f03ea1e",
+                "66b37f114410565a8f6789e2"
+              ],
+              "count": 5,
+              "role": "handover",
+              "foundInRaid": true,
+              "batchId": "tour/68cd000e66cfbf075021bbb4/Building materials or tools",
+              "groupLabel": "Building materials or tools"
+            }
+          ]
         },
         {
           "id": "68c41dde2ddd4581cfc7531c",
@@ -208,6 +348,11 @@
           "sourceQuestId": "6895bf42a3de8e8f1d0426a8",
           "maps": [
             "Factory"
+          ],
+          "inRaid": true,
+          "raidAction": "extract",
+          "raidPrerequisiteIds": [
+            "68c41dde2ddd4581cfc7531c"
           ]
         },
         {
@@ -228,14 +373,380 @@
           "sourceQuestId": "6895bf42a3de8e8f1d0426a8",
           "maps": [],
           "parentObjectiveId": "6895daa6f935f3dbe1de0a9d",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5447a9cd4bdc2dbd208b4567",
+                "5448bd6b4bdc2dfc2f8b4569",
+                "54491c4f4bdc2db1078b4568",
+                "55801eed4bdc2d89578b4588",
+                "5580223e4bdc2d1c128b457f",
+                "5644bd2b4bdc2d3b4c8b4572",
+                "56d59856d2720bd8418b456a",
+                "56dee2bdd2720bc8328b4567",
+                "56e0598dd2720bb5668b45a6",
+                "571a12c42459771f627b58a0",
+                "574d967124597745970e7c94",
+                "576165642459773c7a400233",
+                "576a581d2459771e7b1bc4f1",
+                "57838ad32459774a17445cd2",
+                "579204f224597773d619e051",
+                "57c44b372459772d2b39b8ce",
+                "57d14d2524597714373db789",
+                "57dc2fa62459775949412633",
+                "57f3c6bd24597738e730fa2f",
+                "57f4c844245977379d5c14d1",
+                "583990e32459771419544dd2",
+                "5839a40f24597726f856b511",
+                "587e02ff24597743df3deaeb",
+                "588892092459774ac91d4b11",
+                "58948c8e86f77409493f7266",
+                "5926bb2186f7744b1c6c6e60",
+                "59984ab886f7743e98271174",
+                "59d6088586f774275f37482f",
+                "59e6152586f77473dc057aa1",
+                "59e6687d86f77411d949b251",
+                "59f98b4986f7746f546d2cef",
+                "59f9cabd86f7743a10721f46",
+                "59ff346386f77477562ff5e2",
+                "5a0ec13bfcdbcb00165aa685",
+                "5a17f98cfcdbcb0980087290",
+                "5a367e5dc4a282000e49738f",
+                "5a38e6bac4a2826c6e06d79b",
+                "5a7828548dc32e5a9c28b516",
+                "5a7ae0c351dfba0017554310",
+                "5aafa857e5b5b00018480968",
+                "5ab8e9fcd8ce870019439434",
+                "5abcbc27d8ce8700182eceeb",
+                "5abccb7dd8ce87001773e277",
+                "5ac4cd105acfc40016339859",
+                "5ac66cb05acfc40198510a10",
+                "5ac66d015acfc400180ae6e4",
+                "5ac66d2e5acfc43b321d4b53",
+                "5ac66d725acfc43b321d4b60",
+                "5ac66d9b5acfc4001633997a",
+                "5ae08f0a5acfc408fb1398a1",
+                "5b0bbe4e5acfc40dc528a72d",
+                "5b1fa9b25acfc40018633c01",
+                "5b3b713c5acfc4330140bd8d",
+                "5ba26383d4351e00334c93d9",
+                "5bb2475ed4351e00853264e3",
+                "5bd70322209c4d00d7167b8f",
+                "5beed0f50db834001c062b12",
+                "5bf3e03b0db834001d2c4a9c",
+                "5bf3e0490db83400196199af",
+                "5bfd297f0db834001a669119",
+                "5bfea6e90db834001b7347f3",
+                "5c07c60e0db834002330051f",
+                "5c46fbd72e2216398b5a8c9c",
+                "5c488a752e221602b412af63",
+                "5c501a4d2e221602b412b540",
+                "5cadc190ae921500103bb3b6",
+                "5cadfbf7ae92152ac412eeef",
+                "5cc82d76e24e8d00134b4b83",
+                "5d2f0d8048f0356c925bc3b0",
+                "5d3eb3b0a4b93615055e84d2",
+                "5d43021ca4b9362eab4b5e25",
+                "5d67abc1a4b93614ec50137f",
+                "5dcbd56fdbd3d91b3e5468d5",
+                "5de652c31b7e3716273428be",
+                "5de7bd7bfd6b4e6e2276dc25",
+                "5df24cf80dee1b22f862e9bc",
+                "5df8ce05b11454561e39243b",
+                "5e00903ae9dc277128008b87",
+                "5e81c3cbac2bb513793cdc75",
+                "5e81ebcd8e146c7080625e15",
+                "5e848cc2988a8701445df1e8",
+                "5e870397991fd70db46995c8",
+                "5ea03f7400685063ec28bfa8",
+                "5f2a9575926fd9352339381f",
+                "5f36a0e5fbf956000b716b65",
+                "5fb64bc92b1b027b1f50bcf2",
+                "5fbcc1d9016cce60e8341ab3",
+                "5fc22d7c187fea44d52eda44",
+                "5fc3e272f8b6a877a729eac5",
+                "5fc3f2d5900b1d5091531e57",
+                "602a9740da11d6478d5a06dc",
+                "60339954d62c9b14ed777c06",
+                "606587252535c57a13424cfd",
+                "606dae0ab0e443224b421bb7",
+                "60db29ce99594040e04c4a27",
+                "6165ac306ef05c2ce828ef74",
+                "6176aca650224f204c1da3fb",
+                "6183afd850224f204c1da514",
+                "6184055050224f204c1da540",
+                "618428466ef05c2ce828f218",
+                "6193a720f8ee7e52e42109ed",
+                "61a4c8884f95bc3b2c5dc96f",
+                "61f7c9e189e6fb1a5e3ea78d",
+                "620109578d82e67e7911abf2",
+                "6217726288ed9f0845317459",
+                "62178be9d0050232da3485d9",
+                "62178c4d4ecf221597654e3d",
+                "623063e994fc3f7b302a9696",
+                "624c0b3340357b5f566e8766",
+                "624c2e8614da335f1e034d8c",
+                "6259b864ebedf17603599e88",
+                "6275303a9f372d6ea97f9ec7",
+                "627e14b21713922ded6f2c15",
+                "628a60ae6b1d481ff772e9c8",
+                "628b5638ad252a16da6dd245",
+                "628b9c37a733087d0d7fe84b",
+                "62e14904c2699c0ec93adc47",
+                "62e7c4fba689e8c9c50dfc38",
+                "63088377b5cd696784087147",
+                "63171672192e68c5460cebc5",
+                "633ec7c2a6918cb895019c6c",
+                "6410733d5dd49d77bd07847e",
+                "643ea5b23db6f9f57107d9fd",
+                "644674a13d52156624001fbc",
+                "645e0c6b3b381ede770e1cc9",
+                "64637076203536ad5600c990",
+                "64748cb8de82c85eaf0a273a",
+                "6499849fc93611967b034949",
+                "64ca3d3954fc657e230529cc",
+                "6513ef33e06849f06c0957ca",
+                "651450ce0e00edc794068371",
+                "65268d8ecb944ff1e90ea385",
+                "65290f395ae2ae97b80fdf2d",
+                "65fb023261d5829b2d090755",
+                "66015072e9f84d5680039678",
+                "661ceb1b9311543c7104149b",
+                "661cec09b2c6356b4d0c7a36",
+                "6680304edadb7aa61d00cef0",
+                "668e71a8dadf42204c032ce1",
+                "668fe5a998b5ad715703ddd6",
+                "66992b349950f5f4cd06029f",
+                "669fa39b48fc9f8db6035a0c",
+                "669fa3d876116c89840b1217",
+                "669fa3f88abd2662d80eee77",
+                "669fa409933e898cce0c2166",
+                "66d98233302686954b0c6f81",
+                "66d9f1abb16d9aacf5068468",
+                "66ffa9b66e19cc902401c5e8",
+                "67124dcfa3541f2a1f0e788b",
+                "6718817435e3cfd9550d2c27",
+                "673cab3e03c6a20581028bc1",
+                "674d6121c09f69dfb201a888",
+                "674fe9a75e51f1c47c04ec23",
+                "675ea3d6312c0a5c4e04e317",
+                "676176d362e0497044079f4c",
+                "676bf44c5539167c3603e869",
+                "67c6de3ce39861860909e8e5",
+                "67d0576f29f580ebc10efd08",
+                "6871284e9a353bb50606f3ed",
+                "689166b6c2d6fa42e7044756",
+                "6895bb82c4519957df062f82",
+                "68a639748e1fe612970728e9",
+                "68a6399922b1e0bd360afe56",
+                "68aee763130c00663d08aea8",
+                "68c16b9ab6b75a8a480520a6",
+                "68c2940aecc41cc5490bd40e",
+                "6932abeb5403890d0c09c926",
+                "6981d72ed009ad83920da43a",
+                "69f9ebbcaae020b0db02f65d",
+                "6a15ae2ae5267ba21c07f98f",
+                "6a3bffbebc377285900b85cf",
+                "6a78b7f8c2016eb33e0027cd"
+              ],
+              "count": 2,
+              "role": "find",
+              "foundInRaid": true,
+              "batchId": "tour/68cd03317ad9451d1d306448/Any firearm",
+              "groupLabel": "Any firearm"
+            }
+          ]
         },
         {
           "id": "6895daa6f935f3dbe1de0a9d",
           "description": "Hand over any 2 weapons found in raid to Mechanic",
           "optional": false,
           "sourceQuestId": "6895bf42a3de8e8f1d0426a8",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5447a9cd4bdc2dbd208b4567",
+                "5448bd6b4bdc2dfc2f8b4569",
+                "54491c4f4bdc2db1078b4568",
+                "55801eed4bdc2d89578b4588",
+                "5580223e4bdc2d1c128b457f",
+                "5644bd2b4bdc2d3b4c8b4572",
+                "56d59856d2720bd8418b456a",
+                "56dee2bdd2720bc8328b4567",
+                "56e0598dd2720bb5668b45a6",
+                "571a12c42459771f627b58a0",
+                "574d967124597745970e7c94",
+                "576165642459773c7a400233",
+                "576a581d2459771e7b1bc4f1",
+                "57838ad32459774a17445cd2",
+                "579204f224597773d619e051",
+                "57c44b372459772d2b39b8ce",
+                "57d14d2524597714373db789",
+                "57dc2fa62459775949412633",
+                "57f3c6bd24597738e730fa2f",
+                "57f4c844245977379d5c14d1",
+                "583990e32459771419544dd2",
+                "5839a40f24597726f856b511",
+                "587e02ff24597743df3deaeb",
+                "588892092459774ac91d4b11",
+                "58948c8e86f77409493f7266",
+                "5926bb2186f7744b1c6c6e60",
+                "59984ab886f7743e98271174",
+                "59d6088586f774275f37482f",
+                "59e6152586f77473dc057aa1",
+                "59e6687d86f77411d949b251",
+                "59f98b4986f7746f546d2cef",
+                "59f9cabd86f7743a10721f46",
+                "59ff346386f77477562ff5e2",
+                "5a0ec13bfcdbcb00165aa685",
+                "5a17f98cfcdbcb0980087290",
+                "5a367e5dc4a282000e49738f",
+                "5a38e6bac4a2826c6e06d79b",
+                "5a7828548dc32e5a9c28b516",
+                "5a7ae0c351dfba0017554310",
+                "5aafa857e5b5b00018480968",
+                "5ab8e9fcd8ce870019439434",
+                "5abcbc27d8ce8700182eceeb",
+                "5abccb7dd8ce87001773e277",
+                "5ac4cd105acfc40016339859",
+                "5ac66cb05acfc40198510a10",
+                "5ac66d015acfc400180ae6e4",
+                "5ac66d2e5acfc43b321d4b53",
+                "5ac66d725acfc43b321d4b60",
+                "5ac66d9b5acfc4001633997a",
+                "5ae08f0a5acfc408fb1398a1",
+                "5b0bbe4e5acfc40dc528a72d",
+                "5b1fa9b25acfc40018633c01",
+                "5b3b713c5acfc4330140bd8d",
+                "5ba26383d4351e00334c93d9",
+                "5bb2475ed4351e00853264e3",
+                "5bd70322209c4d00d7167b8f",
+                "5beed0f50db834001c062b12",
+                "5bf3e03b0db834001d2c4a9c",
+                "5bf3e0490db83400196199af",
+                "5bfd297f0db834001a669119",
+                "5bfea6e90db834001b7347f3",
+                "5c07c60e0db834002330051f",
+                "5c46fbd72e2216398b5a8c9c",
+                "5c488a752e221602b412af63",
+                "5c501a4d2e221602b412b540",
+                "5cadc190ae921500103bb3b6",
+                "5cadfbf7ae92152ac412eeef",
+                "5cc82d76e24e8d00134b4b83",
+                "5d2f0d8048f0356c925bc3b0",
+                "5d3eb3b0a4b93615055e84d2",
+                "5d43021ca4b9362eab4b5e25",
+                "5d67abc1a4b93614ec50137f",
+                "5dcbd56fdbd3d91b3e5468d5",
+                "5de652c31b7e3716273428be",
+                "5de7bd7bfd6b4e6e2276dc25",
+                "5df24cf80dee1b22f862e9bc",
+                "5df8ce05b11454561e39243b",
+                "5e00903ae9dc277128008b87",
+                "5e81c3cbac2bb513793cdc75",
+                "5e81ebcd8e146c7080625e15",
+                "5e848cc2988a8701445df1e8",
+                "5e870397991fd70db46995c8",
+                "5ea03f7400685063ec28bfa8",
+                "5f2a9575926fd9352339381f",
+                "5f36a0e5fbf956000b716b65",
+                "5fb64bc92b1b027b1f50bcf2",
+                "5fbcc1d9016cce60e8341ab3",
+                "5fc22d7c187fea44d52eda44",
+                "5fc3e272f8b6a877a729eac5",
+                "5fc3f2d5900b1d5091531e57",
+                "602a9740da11d6478d5a06dc",
+                "60339954d62c9b14ed777c06",
+                "606587252535c57a13424cfd",
+                "606dae0ab0e443224b421bb7",
+                "60db29ce99594040e04c4a27",
+                "6165ac306ef05c2ce828ef74",
+                "6176aca650224f204c1da3fb",
+                "6183afd850224f204c1da514",
+                "6184055050224f204c1da540",
+                "618428466ef05c2ce828f218",
+                "6193a720f8ee7e52e42109ed",
+                "61a4c8884f95bc3b2c5dc96f",
+                "61f7c9e189e6fb1a5e3ea78d",
+                "620109578d82e67e7911abf2",
+                "6217726288ed9f0845317459",
+                "62178be9d0050232da3485d9",
+                "62178c4d4ecf221597654e3d",
+                "623063e994fc3f7b302a9696",
+                "624c0b3340357b5f566e8766",
+                "624c2e8614da335f1e034d8c",
+                "6259b864ebedf17603599e88",
+                "6275303a9f372d6ea97f9ec7",
+                "627e14b21713922ded6f2c15",
+                "628a60ae6b1d481ff772e9c8",
+                "628b5638ad252a16da6dd245",
+                "628b9c37a733087d0d7fe84b",
+                "62e14904c2699c0ec93adc47",
+                "62e7c4fba689e8c9c50dfc38",
+                "63088377b5cd696784087147",
+                "63171672192e68c5460cebc5",
+                "633ec7c2a6918cb895019c6c",
+                "6410733d5dd49d77bd07847e",
+                "643ea5b23db6f9f57107d9fd",
+                "644674a13d52156624001fbc",
+                "645e0c6b3b381ede770e1cc9",
+                "64637076203536ad5600c990",
+                "64748cb8de82c85eaf0a273a",
+                "6499849fc93611967b034949",
+                "64ca3d3954fc657e230529cc",
+                "6513ef33e06849f06c0957ca",
+                "651450ce0e00edc794068371",
+                "65268d8ecb944ff1e90ea385",
+                "65290f395ae2ae97b80fdf2d",
+                "65fb023261d5829b2d090755",
+                "66015072e9f84d5680039678",
+                "661ceb1b9311543c7104149b",
+                "661cec09b2c6356b4d0c7a36",
+                "6680304edadb7aa61d00cef0",
+                "668e71a8dadf42204c032ce1",
+                "668fe5a998b5ad715703ddd6",
+                "66992b349950f5f4cd06029f",
+                "669fa39b48fc9f8db6035a0c",
+                "669fa3d876116c89840b1217",
+                "669fa3f88abd2662d80eee77",
+                "669fa409933e898cce0c2166",
+                "66d98233302686954b0c6f81",
+                "66d9f1abb16d9aacf5068468",
+                "66ffa9b66e19cc902401c5e8",
+                "67124dcfa3541f2a1f0e788b",
+                "6718817435e3cfd9550d2c27",
+                "673cab3e03c6a20581028bc1",
+                "674d6121c09f69dfb201a888",
+                "674fe9a75e51f1c47c04ec23",
+                "675ea3d6312c0a5c4e04e317",
+                "676176d362e0497044079f4c",
+                "676bf44c5539167c3603e869",
+                "67c6de3ce39861860909e8e5",
+                "67d0576f29f580ebc10efd08",
+                "6871284e9a353bb50606f3ed",
+                "689166b6c2d6fa42e7044756",
+                "6895bb82c4519957df062f82",
+                "68a639748e1fe612970728e9",
+                "68a6399922b1e0bd360afe56",
+                "68aee763130c00663d08aea8",
+                "68c16b9ab6b75a8a480520a6",
+                "68c2940aecc41cc5490bd40e",
+                "6932abeb5403890d0c09c926",
+                "6981d72ed009ad83920da43a",
+                "69f9ebbcaae020b0db02f65d",
+                "6a15ae2ae5267ba21c07f98f",
+                "6a3bffbebc377285900b85cf",
+                "6a78b7f8c2016eb33e0027cd"
+              ],
+              "count": 2,
+              "role": "handover",
+              "foundInRaid": true,
+              "batchId": "tour/68cd03317ad9451d1d306448/Any firearm",
+              "groupLabel": "Any firearm"
+            }
+          ]
         },
         {
           "id": "68c427c12529fc8fe8d2ded6",
@@ -251,6 +762,11 @@
           "sourceQuestId": "6895bf915bcf5c38e90b83d8",
           "maps": [
             "Woods"
+          ],
+          "inRaid": true,
+          "raidAction": "kill",
+          "raidPrerequisiteIds": [
+            "68c427c12529fc8fe8d2ded6"
           ]
         },
         {
@@ -260,7 +776,9 @@
           "sourceQuestId": "6895bf915bcf5c38e90b83d8",
           "maps": [
             "Woods"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "69bd84e421fa07eadaa652b5",
@@ -279,7 +797,6 @@
           "optional": false,
           "sourceQuestId": "68c6a4ece3e3d7f69d0a5bd9",
           "maps": [
-            "Terminal",
             "Shoreline"
           ],
           "points": [
@@ -294,7 +811,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68dd032d41e6616f5303a146",
@@ -302,7 +821,6 @@
           "optional": false,
           "sourceQuestId": "68c6a4ece3e3d7f69d0a5bd9",
           "maps": [
-            "Terminal",
             "Shoreline"
           ],
           "points": [
@@ -317,7 +835,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68de73eb5084448b61a168df",
@@ -339,6 +859,11 @@
                 }
               ]
             }
+          ],
+          "inRaid": true,
+          "raidAction": "use",
+          "raidPrerequisiteIds": [
+            "68c6a5ed545269faf1c4b157"
           ]
         },
         {
@@ -364,7 +889,9 @@
           "sourceQuestId": "6895bfd30cb3a157480db00a",
           "maps": [
             "Shoreline"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "69bd87733dc0daa202d06cb9",
@@ -384,14 +911,128 @@
           "sourceQuestId": "6895bfd30cb3a157480db00a",
           "maps": [],
           "parentObjectiveId": "69bd8757c588aa8f204f8ef8",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "59f32bb586f774757e1e8442",
+                "59f32c3b86f77472a31742f0",
+                "6662e9aca7e0b43baa3d5f74",
+                "6662e9cda7e0b43baa3d5f76",
+                "6662e9f37fa79a6d83730fa0",
+                "6662ea05f6259762c56f3189",
+                "675dc9d37ae1a8792107ca96",
+                "675dcb0545b1a2d108011b2b",
+                "6764202ae307804338014c1a",
+                "6764207f2fa5e32733055c4a",
+                "68418091b5b0c9e4c60f0e7a",
+                "684180bc51bf8645f7067bc8",
+                "684180ee9b6d80d840042e8a",
+                "684181208d035f60230f63f9",
+                "68df9908972cf1e1ec07256a",
+                "68df991142e96f583d042b8a",
+                "68df991dbeba86572e097ceb",
+                "68df9927a38a5e37d80df6c9",
+                "68df99975d4e135b130392ca",
+                "68df99a614ca2428b2017cd8",
+                "68df99b2f716906506098308",
+                "68df99c05d4e135b130392cc",
+                "68f0f60a121d878a2303eedb",
+                "68f0f63c645c14a02104142a",
+                "68f0f64f183146ea530330aa",
+                "68f0f662859ebec8d501b76a",
+                "68f153aa7da590b6df0515da",
+                "68f15cf222c8979ee308f495",
+                "68f15dbab2b53abd200b9378",
+                "68f15e26f1aa7e100a0ca208",
+                "68f15e53103c5d9d4f022c78",
+                "68fb41120760c7891606613c",
+                "68fb412b0760c7891606613e",
+                "68fb4143a854bc7ae80fad3e",
+                "68fb4157b280c103230e3b3c",
+                "6aa2d537cfc9b36b300da067",
+                "6aa2d55e0b4e81daf20cd212",
+                "6aa2d585cfc9b36b300da06a",
+                "6aa2d5af0b4e81daf20cd215",
+                "6aa2d5d3667ebebca605d8f6",
+                "6aa2d5ee11d6c6361804dd57",
+                "6ab2d6031c7d617b290dd2b0",
+                "6ab2d68819b981e6870f35d3",
+                "6ab60a252bc101093f05029f",
+                "6ab60a57615ae75bdd0e39ce",
+                "6ab60a62d60e0dec3e04ff2c"
+              ],
+              "count": 5,
+              "role": "find",
+              "foundInRaid": true,
+              "batchId": "tour/68cd008705dec39938e316d1/PMC dogtags",
+              "groupLabel": "PMC dogtags"
+            }
+          ]
         },
         {
           "id": "6896020e3af3adc94b263d60",
           "description": "Hand over 5 PMC dogtags to Prapor",
           "optional": false,
           "sourceQuestId": "6895bfd30cb3a157480db00a",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "59f32bb586f774757e1e8442",
+                "59f32c3b86f77472a31742f0",
+                "6662e9aca7e0b43baa3d5f74",
+                "6662e9cda7e0b43baa3d5f76",
+                "6662e9f37fa79a6d83730fa0",
+                "6662ea05f6259762c56f3189",
+                "675dc9d37ae1a8792107ca96",
+                "675dcb0545b1a2d108011b2b",
+                "6764202ae307804338014c1a",
+                "6764207f2fa5e32733055c4a",
+                "68418091b5b0c9e4c60f0e7a",
+                "684180bc51bf8645f7067bc8",
+                "684180ee9b6d80d840042e8a",
+                "684181208d035f60230f63f9",
+                "68df9908972cf1e1ec07256a",
+                "68df991142e96f583d042b8a",
+                "68df991dbeba86572e097ceb",
+                "68df9927a38a5e37d80df6c9",
+                "68df99975d4e135b130392ca",
+                "68df99a614ca2428b2017cd8",
+                "68df99b2f716906506098308",
+                "68df99c05d4e135b130392cc",
+                "68f0f60a121d878a2303eedb",
+                "68f0f63c645c14a02104142a",
+                "68f0f64f183146ea530330aa",
+                "68f0f662859ebec8d501b76a",
+                "68f153aa7da590b6df0515da",
+                "68f15cf222c8979ee308f495",
+                "68f15dbab2b53abd200b9378",
+                "68f15e26f1aa7e100a0ca208",
+                "68f15e53103c5d9d4f022c78",
+                "68fb41120760c7891606613c",
+                "68fb412b0760c7891606613e",
+                "68fb4143a854bc7ae80fad3e",
+                "68fb4157b280c103230e3b3c",
+                "6aa2d537cfc9b36b300da067",
+                "6aa2d55e0b4e81daf20cd212",
+                "6aa2d585cfc9b36b300da06a",
+                "6aa2d5af0b4e81daf20cd215",
+                "6aa2d5d3667ebebca605d8f6",
+                "6aa2d5ee11d6c6361804dd57",
+                "6ab2d6031c7d617b290dd2b0",
+                "6ab2d68819b981e6870f35d3",
+                "6ab60a252bc101093f05029f",
+                "6ab60a57615ae75bdd0e39ce",
+                "6ab60a62d60e0dec3e04ff2c"
+              ],
+              "count": 5,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "tour/68cd008705dec39938e316d1/PMC dogtags",
+              "groupLabel": "PMC dogtags"
+            }
+          ]
         },
         {
           "id": "68c6a969f7d6765264b9c44f",
@@ -409,14 +1050,36 @@
           "sourceQuestId": "6895bfa355ad4ab76001a1c9",
           "maps": [],
           "parentObjectiveId": "6895d2d18f186d19d54d102c",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5696686a4bdc2da3298b456a"
+              ],
+              "count": 8000,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "tour/68cd005720baf6092be731c8/5696686a4bdc2da3298b456a"
+            }
+          ]
         },
         {
           "id": "6895d2d18f186d19d54d102c",
           "description": "Hand over 8,000 USD to Mechanic",
           "optional": false,
           "sourceQuestId": "6895bfa355ad4ab76001a1c9",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5696686a4bdc2da3298b456a"
+              ],
+              "count": 8000,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "tour/68cd005720baf6092be731c8/5696686a4bdc2da3298b456a"
+            }
+          ]
         },
         {
           "id": "68c6b0a3cb1c5c519963e7af",
@@ -465,7 +1128,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68c7e86ff945792cfd97edfe",
@@ -489,7 +1154,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68c6aa469b0217ce22d6fb0b",
@@ -527,7 +1194,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68c6aa43498b4da977128b3c",
@@ -565,7 +1234,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68c6aa4040bb6d7ff66c0abb",
@@ -587,9 +1258,16 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         }
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/tour",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/Tour"
+      }
     },
     {
       "id": "68cbcdc4c964ab83cc0c928e",
@@ -615,7 +1293,11 @@
           "description": "Locate the fallen plane",
           "optional": false,
           "sourceQuestId": "68dfa85efdedf14d640a6ee0",
-          "maps": []
+          "maps": [
+            "Woods"
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68b83ecbe7204965a7265865",
@@ -651,7 +1333,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde1dc5678472f2a0e6167"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "falling-skies/678f6eae2ed26c2110cb9909/67bde1dc5678472f2a0e6167",
+              "questItemName": "G-Wagon flash drive"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "678f6edd6b76b693d0f62654",
@@ -673,28 +1369,66 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "678f6ec00199b227bbf61473",
           "description": "Hand over the flash drive to Prapor",
           "optional": false,
           "sourceQuestId": "678f6bd1e8d46e40ff021605",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde1dc5678472f2a0e6167"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "falling-skies/678f6eae2ed26c2110cb9909/67bde1dc5678472f2a0e6167",
+              "questItemName": "G-Wagon flash drive"
+            }
+          ]
         },
         {
           "id": "68b5758c09b1506a5cd4e3a3",
           "description": "Collect the required amount in USD",
           "optional": false,
           "sourceQuestId": "678fa1463977eb69290a3a06",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5696686a4bdc2da3298b456a"
+              ],
+              "count": 2000,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "falling-skies/68b5758c09b1506a5cd4e3a3/5696686a4bdc2da3298b456a",
+              "condition": "Optional payment to Therapist for the SUV lead"
+            }
+          ]
         },
         {
           "id": "678fa1b62f3482f90842ff2f",
           "description": "Hand over the cash to Therapist",
           "optional": false,
           "sourceQuestId": "678fa1463977eb69290a3a06",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5696686a4bdc2da3298b456a"
+              ],
+              "count": 2000,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "falling-skies/68b5758c09b1506a5cd4e3a3/5696686a4bdc2da3298b456a",
+              "condition": "Optional payment to Therapist for the SUV lead"
+            }
+          ]
         },
         {
           "id": "68f3e4d558b556716299f8de",
@@ -751,6 +1485,23 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde22566ca1d79a202462f"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "falling-skies/678fa00a09dd512f7d493bd0/67bde22566ca1d79a202462f",
+              "questItemName": "Crashed plane's flight recorder"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "68bdb2dca55fc9decb4551a2"
           ]
         },
         {
@@ -773,6 +1524,23 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde22566ca1d79a202462f"
+              ],
+              "count": 1,
+              "role": "quest-plant",
+              "foundInRaid": null,
+              "batchId": "falling-skies/678fa00a09dd512f7d493bd0/67bde22566ca1d79a202462f",
+              "questItemName": "Crashed plane's flight recorder"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "plant",
+          "raidPrerequisiteIds": [
+            "678fa00a09dd512f7d493bd0"
           ]
         },
         {
@@ -787,42 +1555,108 @@
           "description": "Find the item in raid: Toolset",
           "optional": false,
           "sourceQuestId": "678fa2fe2e048957490ce617",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590c2e1186f77425357b6124"
+              ],
+              "count": 2,
+              "role": "find",
+              "foundInRaid": true,
+              "batchId": "falling-skies/68b95c8cf26f696276119422/590c2e1186f77425357b6124"
+            }
+          ]
         },
         {
           "id": "678fa38cc5377951addd369f",
           "description": "Hand over the item to Prapor: Toolset",
           "optional": false,
           "sourceQuestId": "678fa2fe2e048957490ce617",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590c2e1186f77425357b6124"
+              ],
+              "count": 2,
+              "role": "handover",
+              "foundInRaid": true,
+              "batchId": "falling-skies/68b95c8cf26f696276119422/590c2e1186f77425357b6124"
+            }
+          ]
         },
         {
           "id": "68b95cad7b5e2749d0f9bd46",
           "description": "Find the item in raid: Printed circuit board",
           "optional": false,
           "sourceQuestId": "678fa2fe2e048957490ce617",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590a3b0486f7743954552bdb"
+              ],
+              "count": 5,
+              "role": "find",
+              "foundInRaid": true,
+              "batchId": "falling-skies/68b95cad7b5e2749d0f9bd46/590a3b0486f7743954552bdb"
+            }
+          ]
         },
         {
           "id": "678fa3a6a65842dba9d420f8",
           "description": "Hand over the item to Prapor: Printed circuit board",
           "optional": false,
           "sourceQuestId": "678fa2fe2e048957490ce617",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590a3b0486f7743954552bdb"
+              ],
+              "count": 5,
+              "role": "handover",
+              "foundInRaid": true,
+              "batchId": "falling-skies/68b95cad7b5e2749d0f9bd46/590a3b0486f7743954552bdb"
+            }
+          ]
         },
         {
           "id": "68b95cca591ec8a847687a27",
           "description": "Find the item in raid: Rechargeable battery",
           "optional": false,
           "sourceQuestId": "678fa2fe2e048957490ce617",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590a358486f77429692b2790"
+              ],
+              "count": 3,
+              "role": "find",
+              "foundInRaid": true,
+              "batchId": "falling-skies/68b95cca591ec8a847687a27/590a358486f77429692b2790"
+            }
+          ]
         },
         {
           "id": "678fa3bd675748f2b6d98c7e",
           "description": "Hand over the item to Prapor: Rechargeable battery",
           "optional": false,
           "sourceQuestId": "678fa2fe2e048957490ce617",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590a358486f77429692b2790"
+              ],
+              "count": 3,
+              "role": "handover",
+              "foundInRaid": true,
+              "batchId": "falling-skies/68b95cca591ec8a847687a27/590a358486f77429692b2790"
+            }
+          ]
         },
         {
           "id": "68bdb3b00deb8afba70216bf",
@@ -851,7 +1685,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "689b4d39987b304021088e8d"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "falling-skies/68fd39472a6fa09d4555bdc8/689b4d39987b304021088e8d",
+              "questItemName": "Plane crew transcript"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "679cde2cf433587bbd608420",
@@ -873,21 +1721,59 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde548cf0cc29475092192"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "falling-skies/679cde2cf433587bbd608420/67bde548cf0cc29475092192",
+              "questItemName": "Elektronik's flash drive"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "679cde277d312130eefb88e7",
           "description": "Hand over Elektronik's secure flash drive to Prapor",
           "optional": false,
           "sourceQuestId": "679cdd71af268e67ff086be8",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde548cf0cc29475092192"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "falling-skies/679cde2cf433587bbd608420/67bde548cf0cc29475092192",
+              "questItemName": "Elektronik's flash drive"
+            }
+          ]
         },
         {
           "id": "69017129b491f9fe2c6d2d8f",
           "description": "Hand over the flight crew's transcript to Prapor",
           "optional": false,
           "sourceQuestId": "679cdd71af268e67ff086be8",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "689b4d39987b304021088e8d"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "falling-skies/68fd39472a6fa09d4555bdc8/689b4d39987b304021088e8d",
+              "questItemName": "Plane crew transcript"
+            }
+          ]
         },
         {
           "id": "68cc07e96a6359b02109da1a",
@@ -916,6 +1802,23 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde59edb4b617a6c0d69f8"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "falling-skies/679cdee4ce3a208fee0ad65a/67bde59edb4b617a6c0d69f8",
+              "questItemName": "Armored case"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "68cc07e96a6359b02109da1a"
           ]
         },
         {
@@ -923,7 +1826,20 @@
           "description": "Hand over the armored case to Prapor",
           "optional": false,
           "sourceQuestId": "679cdee4ce3a208fee0ad657",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bde59edb4b617a6c0d69f8"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "falling-skies/679cdee4ce3a208fee0ad65a/67bde59edb4b617a6c0d69f8",
+              "questItemName": "Armored case",
+              "condition": "If you choose to give the armored case to Prapor"
+            }
+          ]
         },
         {
           "id": "68fbbc8ea9ece72415bf5223",
@@ -951,7 +1867,12 @@
           "679cdee4ce3a208fee0ad657",
           "68cd7d6d9510d63fdb05a76a"
         ]
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/falling-skies",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/Falling_Skies"
+      }
     },
     {
       "id": "68da36cf7cff54fc6109874a",
@@ -1150,16 +2071,46 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68dbc04cd700686fbf0d77bd"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2c2abcd16d97906a2d2/68dbc04cd700686fbf0d77bd",
+              "questItemName": "Bogatyrs patch"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68cad2d7ab591bad52125950",
           "description": "Locate and obtain a dogtag of one of the Bogatyrs",
           "optional": true,
           "sourceQuestId": "68caba2ae86db94cdc051418",
-          "maps": [],
+          "maps": [
+            "Woods"
+          ],
           "parentObjectiveId": "690e753e2abdafe866160a6a",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68da4fa81ddecb1cc0077aee"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2d7ab591bad52125950/68da4fa81ddecb1cc0077aee",
+              "questItemName": "Moreman's dogtag"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68cad2ddd5ccb3a7be444363",
@@ -1199,7 +2150,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68da51d8f0e86677fe06c9b7"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2ddd5ccb3a7be444363/68da51d8f0e86677fe06c9b7",
+              "questItemName": "Taran's postcard"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68cad2e086e6f96ff175b95d",
@@ -1223,7 +2188,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68da4fe6f0e86677fe06bfe4"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2e086e6f96ff175b95d/68da4fe6f0e86677fe06bfe4",
+              "questItemName": "Strelets' amulet"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68cad2e142b4aa16844f4544",
@@ -1263,7 +2242,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68fd5aa1c85d51c0130623c9"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2e142b4aa16844f4544/68fd5aa1c85d51c0130623c9",
+              "questItemName": "Voevoda's audio recorder"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "690e753e2abdafe866160a6a",
@@ -1355,7 +2348,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "6915bb41efc107ce960110de",
@@ -1521,6 +2516,11 @@
                 }
               ]
             }
+          ],
+          "inRaid": true,
+          "raidAction": "visit",
+          "raidPrerequisiteIds": [
+            "6915bb41efc107ce960110e3"
           ]
         },
         {
@@ -1542,9 +2542,25 @@
           "description": "Locate and obtain Moreman's phone",
           "optional": true,
           "sourceQuestId": "68caba2f28ffeb58ad030255",
-          "maps": [],
+          "maps": [
+            "Woods"
+          ],
           "parentObjectiveId": "68f81b2cf92d7f60dac72678",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68d271fc17de6a40270d5657"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "batya/68cd72da971ca7fba504335a/68d271fc17de6a40270d5657",
+              "questItemName": "Moreman's phone"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68f81b2cf92d7f60dac72678",
@@ -1587,7 +2603,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68dbe472fc1cbb19989a792e",
@@ -1634,7 +2652,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68f9eed31dbc7a9f81001a43",
@@ -1681,6 +2701,11 @@
           "sourceQuestId": "68f9eed31dbc7a9f81001a3a",
           "maps": [
             "Interchange"
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "68cd76423e506353c08a0b71"
           ]
         },
         {
@@ -1809,35 +2834,95 @@
           "description": "Hand over the Bogatyr squad patch to Lightkeeper",
           "optional": false,
           "sourceQuestId": "68caba3985c14c12720e9287",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68dbc04cd700686fbf0d77bd"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2c2abcd16d97906a2d2/68dbc04cd700686fbf0d77bd",
+              "questItemName": "Bogatyrs patch"
+            }
+          ]
         },
         {
           "id": "692468bd1b012d5d716fd1f7",
           "description": "Hand over Moreman's dogtag to Lightkeeper",
           "optional": false,
           "sourceQuestId": "68caba3985c14c12720e9287",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68da4fa81ddecb1cc0077aee"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2d7ab591bad52125950/68da4fa81ddecb1cc0077aee",
+              "questItemName": "Moreman's dogtag"
+            }
+          ]
         },
         {
           "id": "692468bfc4613b982af2d8de",
           "description": "Hand over Strelets' amulet to Lightkeeper",
           "optional": false,
           "sourceQuestId": "68caba3985c14c12720e9287",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68da4fe6f0e86677fe06bfe4"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2e086e6f96ff175b95d/68da4fe6f0e86677fe06bfe4",
+              "questItemName": "Strelets' amulet"
+            }
+          ]
         },
         {
           "id": "692468c0d971a358ede70ad8",
           "description": "Hand over Taran's postcard to Lightkeeper",
           "optional": false,
           "sourceQuestId": "68caba3985c14c12720e9287",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68da51d8f0e86677fe06c9b7"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2ddd5ccb3a7be444363/68da51d8f0e86677fe06c9b7",
+              "questItemName": "Taran's postcard"
+            }
+          ]
         },
         {
           "id": "692468c2fd540f50d7e5558a",
           "description": "Hand over Voevoda's audio recorder to Lightkeeper",
           "optional": false,
           "sourceQuestId": "68caba3985c14c12720e9287",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68fd5aa1c85d51c0130623c9"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "batya/68cad2e142b4aa16844f4544/68fd5aa1c85d51c0130623c9",
+              "questItemName": "Voevoda's audio recorder"
+            }
+          ]
         },
         {
           "id": "69245fe39a65440680728ddb",
@@ -2007,7 +3092,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68dbed28d01c49f4ed397cea",
@@ -2055,7 +3142,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68dbed2b5268b9d311f2d2d2",
@@ -2095,7 +3184,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68dbff1b2281dcf3bf2ea214",
@@ -2149,7 +3240,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68dc05109075f2e13953ebec",
@@ -2173,7 +3266,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68dc0513d9f293e66c05c459",
@@ -2184,7 +3279,9 @@
             "Reserve"
           ],
           "parentObjectiveId": "68dbfc3fa283629c9270d9be",
-          "indent": 1
+          "indent": 1,
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "690f8a20c616b5a85666d054",
@@ -2224,7 +3321,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68faaab4615a04b8ee0be802",
@@ -2272,7 +3371,12 @@
           "68caba4119f13a8d1b0ad3ac",
           "6915bb52dff93d50490eaf54"
         ]
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/batya",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/Batya"
+      }
     },
     {
       "id": "6900927ab7d28358f80b9421",
@@ -2515,7 +3619,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "690963f5722bb1c0bb8747ec",
@@ -2543,7 +3649,26 @@
           "description": "Take the hard drive from Rzhevsky's car",
           "optional": false,
           "sourceQuestId": "68ec64b49012da9779025825",
-          "maps": []
+          "maps": [
+            "Streets of Tarkov"
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e7d35483bb1cc4ac02d8c7"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "the-unheard/68ec65ef83e462b8d58bd965/68e7d35483bb1cc4ac02d8c7",
+              "questItemName": "Hard drive from Rzhevsky's car"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "67e560b517db48126aa3489b"
+          ]
         },
         {
           "id": "68ec664b7c14902b2619508d",
@@ -2581,7 +3706,30 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "66acd6702b17692df20144c0"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "the-unheard/68ec664b7c14902b2619508d/66acd6702b17692df20144c0",
+              "consumed": false
+            },
+            {
+              "itemIds": [
+                "689b5187665c386d9c007a43"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "the-unheard/68ec664b7c14902b2619508d/689b5187665c386d9c007a43"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68ec665bcd1c8c1d5fa37586",
@@ -2779,7 +3927,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68ec687577b0c308f98a95d6",
@@ -2795,14 +3945,22 @@
           "description": "Obtain A.P.'s personal belongings",
           "optional": false,
           "sourceQuestId": "67ced017029b9dbe190f3c77",
-          "maps": []
+          "maps": [
+            "Shoreline"
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68ec690864eb5ad29037c8ca",
           "description": "Obtain A.P.'s data storage device",
           "optional": false,
           "sourceQuestId": "67ced017029b9dbe190f3c77",
-          "maps": []
+          "maps": [
+            "Shoreline"
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68ec69606665411e26746c35",
@@ -2816,7 +3974,26 @@
           "description": "Take the flash drive from A.P.'s room",
           "optional": false,
           "sourceQuestId": "67ced018d1e611aa410235e5",
-          "maps": []
+          "maps": [
+            "Shoreline"
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67ee77389fcc485cf10615f3"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "the-unheard/68ec69814fb1c1a2389383ce/67ee77389fcc485cf10615f3",
+              "questItemName": "Sliderkey flash drive marked with A.P."
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "67e561c8975a2620b00b388f"
+          ]
         },
         {
           "id": "68feaf8caa7a8463b8e873a6",
@@ -2830,21 +4007,55 @@
           "description": "Collect the required amount in RUB",
           "optional": false,
           "sourceQuestId": "67ced018d1e611aa410235e5",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5449016a4bdc2d6f028b456f"
+              ],
+              "count": 5000000,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "the-unheard/68feac1954fb4abc26e3cc22/5449016a4bdc2d6f028b456f"
+            }
+          ]
         },
         {
           "id": "68ec69e3234c86444b09d2f2",
           "description": "Hand over the cash to Mechanic",
           "optional": false,
           "sourceQuestId": "67ced018d1e611aa410235e5",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5449016a4bdc2d6f028b456f"
+              ],
+              "count": 5000000,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "the-unheard/68feac1954fb4abc26e3cc22/5449016a4bdc2d6f028b456f"
+            }
+          ]
         },
         {
           "id": "68ec6a093473fe8fe28b8543",
           "description": "Hand over the A.P. flash drive to Mechanic",
           "optional": false,
           "sourceQuestId": "67ced018d1e611aa410235e5",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e7d1be6656898e78015bd9"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "the-unheard/68ec6a093473fe8fe28b8543/68e7d1be6656898e78015bd9",
+              "questItemName": "Decrypted Sliderkey flash drive marked with A.P."
+            }
+          ]
         },
         {
           "id": "68eef29ea45d3ca8ff926f44",
@@ -2920,7 +4131,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67ee7680562d5057e60ccc3a"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "the-unheard/67e562960f167ed6145e0c93/67ee7680562d5057e60ccc3a",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68efb271fd3876d3ce82595e",
@@ -2934,7 +4159,27 @@
           "description": "Access the hidden room in A.P.'s apartment",
           "optional": false,
           "sourceQuestId": "67ced01df816f16d9a00d586",
-          "maps": []
+          "maps": [
+            "Streets of Tarkov"
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68c14b734a7e0bada00f8fd4"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "the-unheard/67e56349cefdf8b088f2edc9/68c14b734a7e0bada00f8fd4",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "visit",
+          "raidPrerequisiteIds": [
+            "68ef9d464d1064a1491ca10f",
+            "67e562960f167ed6145e0c93"
+          ]
         },
         {
           "id": "68efb30da8559201e9692841",
@@ -2964,7 +4209,12 @@
           "sourceQuestId": "67ced01df816f16d9a00d586",
           "maps": []
         }
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/the-unheard",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/The_Unheard"
+      }
     },
     {
       "id": "68e784b7fa3f1fa3770094ba",
@@ -3005,14 +4255,57 @@
           "description": "Locate and obtain the device fragment",
           "optional": false,
           "sourceQuestId": "67b892b4884d39aaea04ef26",
-          "maps": []
+          "maps": [
+            "Streets of Tarkov"
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "63a397d3af870e651d58e65b",
+                "64ccc25f95763a1ae376e447"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "blue-fire/67dbffc1b68b82b75762d7f9/Keys to the device fragment",
+              "groupLabel": "Keys to the device fragment",
+              "consumed": false
+            },
+            {
+              "itemIds": [
+                "68e638cf85c63c556c0272db"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "blue-fire/67dbffc1b68b82b75762d7f9/68e638cf85c63c556c0272db",
+              "questItemName": "Unknown device fragment"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "68e79075869625375c90c382"
+          ]
         },
         {
           "id": "67dbffd3805e26244091af8e",
           "description": "Hand over the device fragment to Mechanic",
           "optional": false,
           "sourceQuestId": "67b892b4884d39aaea04ef26",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e638cf85c63c556c0272db"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "blue-fire/67dbffc1b68b82b75762d7f9/68e638cf85c63c556c0272db",
+              "questItemName": "Unknown device fragment"
+            }
+          ]
         },
         {
           "id": "67dc0086b21e6bd940578ced",
@@ -3034,7 +4327,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e63a53371639e1e4004b6e"
+              ],
+              "count": 1,
+              "role": "plant",
+              "foundInRaid": null,
+              "batchId": "story-shared/lab-server-hacking-device",
+              "condition": "If you have not already planted it during Boreas"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "plant"
         },
         {
           "id": "67dc00dfbb13159031c752a6",
@@ -3180,7 +4487,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e8d8c79a957773413b115f",
@@ -3202,14 +4511,44 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e8da01fdb6719b81d22ab9",
           "description": "Obtain the blueprint for Item 1156",
           "optional": false,
           "sourceQuestId": "67b892bd55eaf7b06d011436",
-          "maps": []
+          "maps": [
+            "Streets of Tarkov"
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e63b56ad8cba49190ea529"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "blue-fire/68e8da01fdb6719b81d22ab9/68e63b56ad8cba49190ea529",
+              "consumed": false
+            },
+            {
+              "itemIds": [
+                "689b52d6886e9848a4085917"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "blue-fire/68e8da01fdb6719b81d22ab9/689b52d6886e9848a4085917"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "68e8d8c79a957773413b115f"
+          ]
         }
       ],
       "mutuallyExclusiveQuestPairs": [
@@ -3217,7 +4556,12 @@
           "67b892b832f50fb7ec084426",
           "67b892ba0e9aad30720bfc56"
         ]
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/blue-fire",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/Blue_Fire"
+      }
     },
     {
       "id": "6903d779fdfc4078740a4bd0",
@@ -3263,7 +4607,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e2f12bed4961f3b619381d",
@@ -3292,7 +4638,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68bc4228fb3735a6fc5897dc",
@@ -3316,7 +4664,20 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e96180901b9b10270f1eed"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/68bc4228fb3735a6fc5897dc/68e96180901b9b10270f1eed"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68e2f412da3da7800550bcca",
@@ -3354,7 +4715,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68e2f41bf02c52291042a3aa",
@@ -3376,7 +4739,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e2f43f658e1944967717d6",
@@ -3414,6 +4779,22 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "6811e9119b009e592c07a59e"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/68e2f43f658e1944967717d6/6811e9119b009e592c07a59e"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "68bc344f639c10be50558d6a"
           ]
         },
         {
@@ -3476,7 +4857,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e3bb8a6e6d760057339232",
@@ -3498,7 +4881,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68bc5954ea85c1ca2df2c19c",
@@ -3520,6 +4905,23 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590c2e1186f77425357b6124"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/68bc5954ea85c1ca2df2c19c/590c2e1186f77425357b6124",
+              "consumed": true
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "use",
+          "raidPrerequisiteIds": [
+            "68e3bb8a6e6d760057339232"
           ]
         },
         {
@@ -3542,7 +4944,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e3bbd3c0923a97a98a163c",
@@ -3587,7 +4991,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68bc6cda0fd9f69c1c860815",
@@ -3699,7 +5105,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68c721ef980898142c0b3c5a"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/690413d50750895a590a3bc0/68c721ef980898142c0b3c5a",
+              "questItemName": "Station 14-4 KORD Arshavin K. pass (Damaged)"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68bc7db61eac78aabb22522c",
@@ -3746,7 +5166,9 @@
           "sourceQuestId": "68588edb1dbd9790be0f5ee9",
           "maps": [
             "Interchange"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "68bea19153b3d0eb64d2003a",
@@ -3755,7 +5177,9 @@
           "sourceQuestId": "68588edb1dbd9790be0f5ee9",
           "maps": [
             "Interchange"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "68e57f11020d1274f717efaf",
@@ -3793,7 +5217,20 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590c621186f774138d11ea29"
+              ],
+              "count": 1,
+              "role": "plant",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/690b27c818894cbda1b19399/590c621186f774138d11ea29"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "plant"
         },
         {
           "id": "68bc7f690038ec4d99ec7a77",
@@ -3802,7 +5239,9 @@
           "sourceQuestId": "68588edb1dbd9790be0f5ee9",
           "maps": [
             "Interchange"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "690b27c818894cbda1b19399",
@@ -3811,6 +5250,17 @@
           "sourceQuestId": "68588edb1dbd9790be0f5ee9",
           "maps": [
             "Interchange"
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590c621186f774138d11ea29"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/690b27c818894cbda1b19399/590c621186f774138d11ea29"
+            }
           ]
         },
         {
@@ -3820,7 +5270,21 @@
           "sourceQuestId": "6914d59b1bd36f988e0d95bc",
           "maps": [
             "Interchange"
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68c725b516027530a50f0d4b"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/6914d59b1bd36f988e0d95be/68c725b516027530a50f0d4b",
+              "questItemName": "Flash drive for ARRS station"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "691509592ce11cbec81adf13",
@@ -3829,14 +5293,28 @@
           "sourceQuestId": "6914d59b1bd36f988e0d95bc",
           "maps": [
             "Interchange"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "68bc802a6df67927e13893a7",
           "description": "Hand over the flash drive with data to Mechanic",
           "optional": false,
           "sourceQuestId": "68588edc157cc3165608f2b7",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68c725b516027530a50f0d4b"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "they-are-already-here/6914d59b1bd36f988e0d95be/68c725b516027530a50f0d4b",
+              "questItemName": "Flash drive for ARRS station"
+            }
+          ]
         },
         {
           "id": "6932f2bc6527b555a335e292",
@@ -3845,7 +5323,9 @@
           "sourceQuestId": "68588edc157cc3165608f2b7",
           "maps": [
             "Interchange"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68e5976a0a045554d26a7d8c",
@@ -3931,7 +5411,12 @@
           "68588edf975681ee130def28",
           "6914d59b1bd36f988e0d95bc"
         ]
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/they-are-already-here",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/They_Are_Already_Here"
+      }
     },
     {
       "id": "69052e18e680c2d3e3034d3a",
@@ -3986,7 +5471,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68f0f88d1684e5a7eecbac40",
@@ -4015,7 +5502,21 @@
             "Customs"
           ],
           "parentObjectiveId": "68f10c6d450cc4e461d7d95b",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "59136e1e86f774432f15d133"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "accidental-witness/68f0ff6bb0c5f1c1e59ee772/59136e1e86f774432f15d133",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68f1003a16005381985a06e5",
@@ -4082,6 +5583,23 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e960db934bf7b02d005dab"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "accidental-witness/68f118992b0bc88a2b4f1f61/68e960db934bf7b02d005dab",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "visit",
+          "raidPrerequisiteIds": [
+            "68f115c333e89b83374fe8c9"
           ]
         },
         {
@@ -4091,7 +5609,19 @@
           "sourceQuestId": "68f0f5516871d33422038cd2",
           "maps": [],
           "parentObjectiveId": "68f117d2c52671056c769396",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e960db934bf7b02d005dab"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "accidental-witness/68f118992b0bc88a2b4f1f61/68e960db934bf7b02d005dab",
+              "consumed": false
+            }
+          ]
         },
         {
           "id": "68f1191a5344aa2765f03322",
@@ -4123,7 +5653,9 @@
           "sourceQuestId": "68f0f5516871d33422038cd2",
           "maps": [
             "Streets of Tarkov"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "68f3b826eece50a3d96ebb71",
@@ -4175,6 +5707,11 @@
                 }
               ]
             }
+          ],
+          "inRaid": true,
+          "raidAction": "visit",
+          "raidPrerequisiteIds": [
+            "68f3c0757ce65108fed2f60d"
           ]
         },
         {
@@ -4287,6 +5824,11 @@
                 }
               ]
             }
+          ],
+          "inRaid": true,
+          "raidAction": "visit",
+          "raidPrerequisiteIds": [
+            "68f3c383821de27bfba5655d"
           ]
         },
         {
@@ -4298,7 +5840,9 @@
             "Customs"
           ],
           "parentObjectiveId": "68f3c3b9840a2e65ebc7fee1",
-          "indent": 1
+          "indent": 1,
+          "inRaid": true,
+          "raidAction": "kill"
         },
         {
           "id": "68f3c46286136e291b3decea",
@@ -4309,7 +5853,21 @@
             "Customs"
           ],
           "parentObjectiveId": "68f3c3b9840a2e65ebc7fee1",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e95f4fa4a577e907015787"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "accidental-witness/68f3c46286136e291b3decea/68e95f4fa4a577e907015787",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68f3c48fd6712209faa7b385",
@@ -4318,6 +5876,23 @@
           "sourceQuestId": "68f0f55b6310272fc402e2dc",
           "maps": [
             "Customs"
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e95f4fa4a577e907015787"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "accidental-witness/68f3c46286136e291b3decea/68e95f4fa4a577e907015787",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "visit",
+          "raidPrerequisiteIds": [
+            "68f3c3b9840a2e65ebc7fee1"
           ]
         },
         {
@@ -4358,7 +5933,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68f3c5983d4d0d0bb462815c",
@@ -4391,9 +5968,30 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "688897e094cca0a80b070aed"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "accidental-witness/68f3c5983d4d0d0bb462815c/688897e094cca0a80b070aed"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "68f3c5703dba2961fcf0fa76"
           ]
         }
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/accidental-witness",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/Accidental_Witness"
+      }
     },
     {
       "id": "68e3a35002661eb2d30ce387",
@@ -4465,7 +6063,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "6907cf0a8bade80b86f79c5d",
@@ -4476,7 +6076,31 @@
             "Shoreline"
           ],
           "parentObjectiveId": "694a79ac3b98590cfb8423b0",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "679b9716597ba2ed120c3d3f"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "the-labyrinth/6907cf0a8bade80b86f79c5d/679b9716597ba2ed120c3d3f",
+              "consumed": false
+            },
+            {
+              "itemIds": [
+                "679b9819a2f2dd4da9023512"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "the-labyrinth/6907cf0a8bade80b86f79c5d/679b9819a2f2dd4da9023512",
+              "consumed": true
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "68e4e3eca3ce127ce890ec2f",
@@ -4500,7 +6124,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e4e506dbb7abb1bc047018",
@@ -4544,7 +6170,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e4e5235f8c749cfca48679",
@@ -4584,7 +6212,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e4e546688ec98b13d6350a",
@@ -4677,7 +6307,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e4e8b45fae2c907a1c4343",
@@ -4701,7 +6333,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "679baace4e9ca6b3d80586b2"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "the-labyrinth/68e4e8b45fae2c907a1c4343/679baace4e9ca6b3d80586b2",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "68e4e97ed2c83e861e65119c",
@@ -4715,7 +6361,18 @@
           "description": "Hand over the audio tape to Jaeger",
           "optional": false,
           "sourceQuestId": "68e3a3d2ff05916c250a898b",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "688897992f6b5b76380e6af9"
+              ],
+              "count": 1,
+              "role": "handover",
+              "foundInRaid": null,
+              "batchId": "the-labyrinth/68ffe3c1a2925d6e5d85cc40/688897992f6b5b76380e6af9"
+            }
+          ]
         },
         {
           "id": "68ffd68b52fa44fe7cb35762",
@@ -4739,7 +6396,20 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68d2fdbbf8817df4690db3d5"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "the-labyrinth/68ffd68b52fa44fe7cb35762/68d2fdbbf8817df4690db3d5"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68ffd719b3d6b70b0d469760",
@@ -4748,7 +6418,12 @@
           "sourceQuestId": "68e3a3e51edf1ca810009a99",
           "maps": []
         }
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/the-labyrinth",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/The_Labyrinth_(story_chapter)"
+      }
     },
     {
       "id": "68da33fe00868edcb6025ac4",
@@ -4806,20 +6481,8 @@
           "maps": [
             "Lighthouse"
           ],
-          "points": [
-            {
-              "map": "Lighthouse",
-              "floor": -1,
-              "kind": "pin",
-              "pts": [
-                {
-                  "x": 78.06,
-                  "z": 164.55
-                }
-              ]
-            }
-          ],
-          "placementId": "the-ticket-opt-1"
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68d9a1a4b21940c70508506e",
@@ -4881,7 +6544,19 @@
           "description": "Obtain the item: TerraGroup \"Blue Folders\" materials",
           "optional": true,
           "sourceQuestId": "67bc798e612537def10eac17",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "6389c8c5dbfd5e4b95197e6b"
+              ],
+              "count": 3,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "the-ticket/67bc79d9d5807d6fa5b18466/6389c8c5dbfd5e4b95197e6b",
+              "condition": "If you gave the armored case to Prapor in Falling Skies"
+            }
+          ]
         },
         {
           "id": "67bc79ed0e70fe1ee20ca3eb",
@@ -4904,7 +6579,19 @@
               ]
             }
           ],
-          "placementId": "the-ticket-main-29"
+          "placementId": "the-ticket-main-29",
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "6389c8c5dbfd5e4b95197e6b"
+              ],
+              "count": 3,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "the-ticket/67bc79d9d5807d6fa5b18466/6389c8c5dbfd5e4b95197e6b",
+              "condition": "If you gave the armored case to Prapor in Falling Skies"
+            }
+          ]
         },
         {
           "id": "67bc7aeb828af7a5f180b291",
@@ -4943,7 +6630,22 @@
               ]
             }
           ],
-          "placementId": "the-ticket-opt-9"
+          "placementId": "the-ticket-opt-9",
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "624c0b3340357b5f566e8766"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "the-ticket/67bc7aeb828af7a5f180b291/624c0b3340357b5f566e8766",
+              "condition": "If you gave the armored case to Prapor in Falling Skies",
+              "consumed": true
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "67bc7afbff2e9e386993ea66",
@@ -4952,7 +6654,9 @@
           "sourceQuestId": "67bc7abc7801bf5c41017b68",
           "maps": [
             "Interchange"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "kill"
         },
         {
           "id": "68dacb518adba673600f2536",
@@ -5021,7 +6725,21 @@
               ]
             }
           ],
-          "placementId": "the-ticket-main-7"
+          "placementId": "the-ticket-main-7",
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bdea3ecf0cc29475092196"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "the-ticket/67bc885febc1b9a2446146c2/67bdea3ecf0cc29475092196",
+              "questItemName": "Experimental signal jammer"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "67bc886390e71643f037a60f",
@@ -5030,7 +6748,18 @@
           "sourceQuestId": "67bc86024e7dbc3aa202431b",
           "maps": [],
           "parentObjectiveId": "67bc885febc1b9a2446146c2",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5c94bbff86f7747ee735c08f"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "the-ticket/67bc886390e71643f037a60f/5c94bbff86f7747ee735c08f"
+            }
+          ]
         },
         {
           "id": "68e2eb699fdd17b8c4065264",
@@ -5074,7 +6803,19 @@
           "description": "Obtain a blank RFID card",
           "optional": true,
           "sourceQuestId": "67bc93e6adb794ecb40f574d",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67c031b79320f644db06f456"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "the-ticket/68efcba85c7ddd51e1857a01/67c031b79320f644db06f456",
+              "condition": "If you agreed to work with Mr. Kerman"
+            }
+          ]
         },
         {
           "id": "67bc943b38c9039da6e5a284",
@@ -5095,7 +6836,20 @@
           "description": "Obtain the Laboratory master pass",
           "optional": true,
           "sourceQuestId": "67bc9970a23671dbdd023d38",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67bdf097600629c8f20322e5"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "the-ticket/67bc9970a23671dbdd023d3a/67bdf097600629c8f20322e5",
+              "questItemName": "TerraGroup Labs master keycard",
+              "condition": "If you agreed to work with Mr. Kerman"
+            }
+          ]
         },
         {
           "id": "67bc9a1bee1bde80279ca7d4",
@@ -5169,14 +6923,38 @@
           "description": "Hand over the Physical Bitcoins to Mechanic",
           "optional": true,
           "sourceQuestId": "67bc9eda1d99d6ebe5014b65",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "59faff1d86f7746c51718c9c"
+              ],
+              "count": 40,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "the-ticket/68e6aa67ad4bcfc1a03333c9/59faff1d86f7746c51718c9c",
+              "condition": "If you agreed to work with Mr. Kerman"
+            }
+          ]
         },
         {
           "id": "68e6aa67ad4bcfc1a03333c9",
           "description": "Obtain Physical Bitcoins to pay for Elektronik's services",
           "optional": true,
           "sourceQuestId": "67bc9eda1d99d6ebe5014b65",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "59faff1d86f7746c51718c9c"
+              ],
+              "count": 40,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "the-ticket/68e6aa67ad4bcfc1a03333c9/59faff1d86f7746c51718c9c",
+              "condition": "If you agreed to work with Mr. Kerman"
+            }
+          ]
         },
         {
           "id": "68e6a79bd472a1082654749c",
@@ -5190,7 +6968,20 @@
           "description": "Collect the RFID card encryption device",
           "optional": true,
           "sourceQuestId": "67bca04f21692c74e700bc72",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67c0324acc87f341720274b6"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "the-ticket/67bca0d332f7486973bcabbb/67c0324acc87f341720274b6",
+              "questItemName": "RFID keycard encryption device",
+              "condition": "If you agreed to work with Mr. Kerman"
+            }
+          ]
         },
         {
           "id": "67bca11cf4b9a801e92f1958",
@@ -5213,7 +7004,9 @@
           "sourceQuestId": "67bdafa17c1ef7a64804319c",
           "maps": [
             "Shoreline"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68e6b9b1ecabcb4c973b2cf4",
@@ -5222,7 +7015,9 @@
           "sourceQuestId": "67bdafa17c1ef7a64804319c",
           "maps": [
             "Shoreline"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "68eff999afc78b8a37fb6584",
@@ -5311,7 +7106,9 @@
           ],
           "modes": [
             "pve"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "kill"
         },
         {
           "id": "szepiz:wiki-the-ticket-1s27h1l",
@@ -5328,7 +7125,9 @@
             "Woods"
           ],
           "referenceId": "wiki-the-ticket-1s27h1l",
-          "referenceUrl": "https://escapefromtarkov.fandom.com/wiki/The_Ticket"
+          "referenceUrl": "https://escapefromtarkov.fandom.com/wiki/The_Ticket",
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "6924820dbf8cf5498b05dac2",
@@ -5340,7 +7139,9 @@
           ],
           "modes": [
             "pve"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "kill"
         },
         {
           "id": "szepiz:wiki-the-ticket-1snh2j9",
@@ -5357,7 +7158,9 @@
             "Reserve"
           ],
           "referenceId": "wiki-the-ticket-1snh2j9",
-          "referenceUrl": "https://escapefromtarkov.fandom.com/wiki/The_Ticket"
+          "referenceUrl": "https://escapefromtarkov.fandom.com/wiki/The_Ticket",
+          "inRaid": true,
+          "raidAction": "extract"
         },
         {
           "id": "68eadb1dd5f0fec15aecfa7d",
@@ -5375,7 +7178,9 @@
             "Shoreline"
           ],
           "endingId": "68a6e8f1a7455e5e23099ad8",
-          "section": "Savior ending"
+          "section": "Savior ending",
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "68f18b76d82c053a7f76e1cc",
@@ -5408,7 +7213,9 @@
             "Shoreline"
           ],
           "endingId": "68a6e8f1a7455e5e23099ad8",
-          "section": "Savior ending"
+          "section": "Savior ending",
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "67bdf90c8da8324b09e0c223",
@@ -5493,7 +7300,9 @@
           "parentObjectiveId": "68f7eadf2379685b4546303d",
           "indent": 1,
           "endingId": "68a6e8f1a7455e5e23099ad8",
-          "section": "Savior ending"
+          "section": "Savior ending",
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68f7ebcab907501e487e44eb",
@@ -5532,7 +7341,9 @@
           "parentObjectiveId": "68f7eadf2379685b4546303d",
           "indent": 1,
           "endingId": "68a6e8f1a7455e5e23099ad8",
-          "section": "Savior ending"
+          "section": "Savior ending",
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68f7edbd3a999dffc6a47b09",
@@ -5647,7 +7458,21 @@
           "parentObjectiveId": "68f7eadf2379685b4546303d",
           "indent": 1,
           "endingId": "68a6e8f1a7455e5e23099ad8",
-          "section": "Savior ending"
+          "section": "Savior ending",
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68ea998f01b9ce77ac07081c"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "the-ticket/68f8bac80d780029e9a1e4bb/68ea998f01b9ce77ac07081c",
+              "questItemName": "Electrical panel layout"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "68f174e12488a7ab54dedeb7",
@@ -5696,7 +7521,12 @@
           "resolvedInReference": false,
           "name": "Debtor"
         }
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/the-ticket",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/The_Ticket"
+      }
     },
     {
       "id": "69d38381cea4b428690ea1d9",
@@ -5750,7 +7580,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "69e7713495d0cd5e8bea7be6",
@@ -5772,6 +7604,23 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "590c2e1186f77425357b6124"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "boreas/69e7713495d0cd5e8bea7be6/590c2e1186f77425357b6124",
+              "consumed": true
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "use",
+          "raidPrerequisiteIds": [
+            "69e7706fa8d4414fc6625f92"
           ]
         },
         {
@@ -5817,6 +7666,11 @@
                 }
               ]
             }
+          ],
+          "inRaid": true,
+          "raidAction": "find",
+          "raidPrerequisiteIds": [
+            "69a9bc08babf5c053607fefc"
           ]
         },
         {
@@ -5856,14 +7710,40 @@
             "Reserve"
           ],
           "parentObjectiveId": "69b2b143b6449f7050b302ed",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "699f09767852da66a7003061"
+              ],
+              "count": 1,
+              "role": "quest-find",
+              "foundInRaid": null,
+              "batchId": "boreas/69b2b139114270cbf48bcff4/699f09767852da66a7003061",
+              "questItemName": "AMG-10 hydraulic fluid"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "69b2b143b6449f7050b302ed",
           "description": "Hand over the AMG-10 fluid to Prapor",
           "optional": false,
           "sourceQuestId": "69b2b0cc0a7db6b331031267",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "699f09767852da66a7003061"
+              ],
+              "count": 1,
+              "role": "quest-handover",
+              "foundInRaid": null,
+              "batchId": "boreas/69b2b139114270cbf48bcff4/699f09767852da66a7003061",
+              "questItemName": "AMG-10 hydraulic fluid"
+            }
+          ]
         },
         {
           "id": "69b41af35e0e9ae61396da9d",
@@ -5895,11 +7775,12 @@
         },
         {
           "id": "69ba8d651b499fbada0cd5ae",
-          "description": "Board the smuggler hovercraft on Shoreline",
+          "description": "Board the smuggler hovercraft on Shoreline or Lighthouse",
           "optional": false,
           "sourceQuestId": "69ba8cd91c440c14bb09a955",
           "maps": [
-            "Shoreline"
+            "Shoreline",
+            "Lighthouse"
           ],
           "points": [
             {
@@ -5913,7 +7794,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "6a8c4c7999baf8bd5802f7fe"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": false,
+              "batchId": "boreas/69e7871c5088efad039bac2a/6a8c4c7999baf8bd5802f7fe",
+              "consumed": true
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "69ba8dcbd7922704ff3ed3e2",
@@ -5922,7 +7817,9 @@
           "sourceQuestId": "69ba8cd91c440c14bb09a955",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "69d4f17c837544d785bbd4ac",
@@ -6006,7 +7903,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "69bb3e54d6c67f6265004ab9"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "boreas/69ba8edc64dd474d456ab839/69bb3e54d6c67f6265004ab9",
+              "consumed": false
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "69ba8ef59b8dfa643e494308",
@@ -6032,12 +7943,24 @@
         },
         {
           "id": "69e7871c5088efad039bac2a",
-          "description": "Bring Roubles to pay for the insertion onto the icebreaker",
+          "description": "Bring a Sudak-Tudak marine repair kit to board the hovercraft",
           "optional": true,
           "sourceQuestId": "69ba8cd91c440c14bb09a955",
           "maps": [],
           "parentObjectiveId": "69ba8d651b499fbada0cd5ae",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "6a8c4c7999baf8bd5802f7fe"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "boreas/69e7871c5088efad039bac2a/6a8c4c7999baf8bd5802f7fe",
+              "consumed": true
+            }
+          ]
         },
         {
           "id": "69e787cf1a8e0d067c803580",
@@ -6078,7 +8001,9 @@
           "sourceQuestId": "69baaaae8f45d6b3fa020ade",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "69bab4f68c85b53b8e473911",
@@ -6126,7 +8051,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "69bab557f31c7fb31a72591e",
@@ -6155,7 +8082,18 @@
           "description": "Obtain the SZ-1 explosive charge",
           "optional": false,
           "sourceQuestId": "69baaaae8f45d6b3fa020ade",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "69a0174087a75d2cbd0842e8"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "boreas/69bab56d31d685e0bb03223d/69a0174087a75d2cbd0842e8"
+            }
+          ]
         },
         {
           "id": "69bab5811e7544b19ccd5e90",
@@ -6164,7 +8102,20 @@
           "sourceQuestId": "69baaaae8f45d6b3fa020ade",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "69a0174087a75d2cbd0842e8"
+              ],
+              "count": 1,
+              "role": "plant",
+              "foundInRaid": null,
+              "batchId": "boreas/69bab56d31d685e0bb03223d/69a0174087a75d2cbd0842e8"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "plant"
         },
         {
           "id": "69bab59e8e59c8f34c271c22",
@@ -6219,12 +8170,25 @@
         },
         {
           "id": "69e7888de4ffa7159fc3ec35",
-          "description": "Bring Roubles to pay for the insertion onto the icebreaker",
+          "description": "Bring a Sudak-Tudak marine repair kit to board the hovercraft",
           "optional": true,
           "sourceQuestId": "69baaaae8f45d6b3fa020ade",
           "maps": [],
           "parentObjectiveId": "69baae00923698875e7b2941",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "6a8c4c7999baf8bd5802f7fe"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "boreas/69e7888de4ffa7159fc3ec35/6a8c4c7999baf8bd5802f7fe",
+              "condition": "If you return to the Icebreaker for this stage",
+              "consumed": true
+            }
+          ]
         },
         {
           "id": "69e788a5aa6ebbdbf9fad1ef",
@@ -6271,7 +8235,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "68e63a53371639e1e4004b6e"
+              ],
+              "count": 1,
+              "role": "plant",
+              "foundInRaid": null,
+              "batchId": "story-shared/lab-server-hacking-device",
+              "condition": "If you have not already planted it during Blue Fire"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "plant"
         },
         {
           "id": "69bbd8105270cff3a16f1bd1",
@@ -6287,7 +8265,9 @@
           "sourceQuestId": "69bbfae89ce356593c0e2f35",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "69bbfae89ce356593c0e2f41",
@@ -6318,7 +8298,9 @@
           "sourceQuestId": "69bbfae89ce356593c0e2f35",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "find"
         },
         {
           "id": "69bbfae89ce356593c0e2f47",
@@ -6349,7 +8331,9 @@
           "sourceQuestId": "69bbfae89ce356593c0e2f35",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "plant"
         },
         {
           "id": "69bbfae89ce356593c0e2f4f",
@@ -6358,7 +8342,9 @@
           "sourceQuestId": "69bbfae89ce356593c0e2f35",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "69bbfae89ce356593c0e2f4c",
@@ -6433,7 +8419,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "visit"
         },
         {
           "id": "69bc0278fe211e2c70fe4a6c",
@@ -6519,6 +8507,18 @@
                 }
               ]
             }
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67ab3d4b83869afd170fdd3f"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": null,
+              "batchId": "boreas/69bbfe997ac0792bddc9e8f8/67ab3d4b83869afd170fdd3f",
+              "condition": "If you use the frozen hatch to reach the bridge"
+            }
           ]
         },
         {
@@ -6541,7 +8541,21 @@
                 }
               ]
             }
-          ]
+          ],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "67ab3d4b83869afd170fdd3f"
+              ],
+              "count": 1,
+              "role": "use",
+              "foundInRaid": null,
+              "batchId": "boreas/69bbfe997ac0792bddc9e8f8/67ab3d4b83869afd170fdd3f",
+              "condition": "If you use the frozen hatch to reach the bridge"
+            }
+          ],
+          "inRaid": true,
+          "raidAction": "use"
         },
         {
           "id": "69bc102d23d5c5d97d6bdf42",
@@ -6579,12 +8593,25 @@
         },
         {
           "id": "69e78b09e728378a9d0f4925",
-          "description": "Bring Roubles to pay for the insertion onto the icebreaker",
+          "description": "Bring a Sudak-Tudak marine repair kit to board the hovercraft",
           "optional": true,
           "sourceQuestId": "69bbfae89ce356593c0e2f35",
           "maps": [],
           "parentObjectiveId": "69bbfae89ce356593c0e2f39",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "6a8c4c7999baf8bd5802f7fe"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "boreas/69e78b09e728378a9d0f4925/6a8c4c7999baf8bd5802f7fe",
+              "condition": "If you return to the Icebreaker for this stage",
+              "consumed": true
+            }
+          ]
         },
         {
           "id": "69e78b1409ffeb5a0cbffff3",
@@ -6625,14 +8652,36 @@
           "description": "Find the item in raid: Ultralink satellite communication module",
           "optional": false,
           "sourceQuestId": "69bc1265402142259105e144",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "69bb41c03b5fb75517065960"
+              ],
+              "count": 3,
+              "role": "find",
+              "foundInRaid": true,
+              "batchId": "boreas/69bc1365df7ea56ae5b7ec73/69bb41c03b5fb75517065960"
+            }
+          ]
         },
         {
           "id": "69bc1373ceb4678a2e393625",
           "description": "Hand over the Ultralink satellite modules to Mechanic",
           "optional": false,
           "sourceQuestId": "69bc1265402142259105e144",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "69bb41c03b5fb75517065960"
+              ],
+              "count": 3,
+              "role": "handover",
+              "foundInRaid": true,
+              "batchId": "boreas/69bc1365df7ea56ae5b7ec73/69bb41c03b5fb75517065960"
+            }
+          ]
         },
         {
           "id": "6a088c7a92e688af6eff80df",
@@ -6715,7 +8764,23 @@
           "sourceQuestId": "69c151fd9c9149a8dd01a29a",
           "maps": [],
           "parentObjectiveId": "69c159ad1ba493f9f60a66fb",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "59e7715586f7742ee5789605",
+                "5b432c305acfc40019478128",
+                "60363c0c92ec1c31037959f5",
+                "689b404db49f27df1c0873f6",
+                "689b880fff8b4adc420f5b56"
+              ],
+              "count": 5,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "boreas/69c15a0fb61d78c89b5fe307/Respirators or gas masks for the BTR driver",
+              "groupLabel": "Respirators or gas masks for the BTR driver"
+            }
+          ]
         },
         {
           "id": "69c15642d2d74180f90e78bb",
@@ -6724,7 +8789,9 @@
           "sourceQuestId": "69c151fd9c9149a8dd01a29a",
           "maps": [
             "Icebreaker"
-          ]
+          ],
+          "inRaid": true,
+          "raidAction": "kill"
         },
         {
           "id": "69c159db45b0d4bd6f227777",
@@ -6733,14 +8800,36 @@
           "sourceQuestId": "69c151fd9c9149a8dd01a29a",
           "maps": [],
           "parentObjectiveId": "69c1586cffdda1085a41cded",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5b44d22286f774172b0c9de8"
+              ],
+              "count": 1,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "boreas/69c159db45b0d4bd6f227777/5b44d22286f774172b0c9de8"
+            }
+          ]
         },
         {
           "id": "69c1586cffdda1085a41cded",
           "description": "Hand over the Kirasa-N body armor to the BTR driver",
           "optional": false,
           "sourceQuestId": "69c151fd9c9149a8dd01a29a",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "5b44d22286f774172b0c9de8"
+              ],
+              "count": 1,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "boreas/69c159db45b0d4bd6f227777/5b44d22286f774172b0c9de8"
+            }
+          ]
         },
         {
           "id": "69c159ef9fa4c0e8f7d74a8e",
@@ -6749,21 +8838,83 @@
           "sourceQuestId": "69c151fd9c9149a8dd01a29a",
           "maps": [],
           "parentObjectiveId": "69c158cd9e33113cb865839b",
-          "indent": 1
+          "indent": 1,
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "64afc71497cf3a403c01ff38",
+                "64afdcb83efdfea28601d041",
+                "65573fa5655447403702a816",
+                "655746010177119f4a097ff7",
+                "656fa53d94b480b8a500c0e4",
+                "656fa61e94b480b8a500c0e8",
+                "656fa76500d62bcd2e024080",
+                "656fa8d700d62bcd2e024084",
+                "656fa99800d62bcd2e024088",
+                "656fae5f7c2d57afe200c0d7",
+                "656faf0ca0dce000a2020f77",
+                "656fafe3498d1b7e3e071da4"
+              ],
+              "count": 2,
+              "role": "find",
+              "foundInRaid": false,
+              "batchId": "boreas/69c159ef9fa4c0e8f7d74a8e/Kirasa-N compatible class 5+ plates",
+              "groupLabel": "Kirasa-N compatible class 5+ plates"
+            }
+          ]
         },
         {
           "id": "69c158cd9e33113cb865839b",
           "description": "Hand over class 5 or higher ballistic plates to the BTR driver",
           "optional": false,
           "sourceQuestId": "69c151fd9c9149a8dd01a29a",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "64afc71497cf3a403c01ff38",
+                "64afdcb83efdfea28601d041",
+                "65573fa5655447403702a816",
+                "655746010177119f4a097ff7",
+                "656fa53d94b480b8a500c0e4",
+                "656fa61e94b480b8a500c0e8",
+                "656fa76500d62bcd2e024080",
+                "656fa8d700d62bcd2e024084",
+                "656fa99800d62bcd2e024088",
+                "656fae5f7c2d57afe200c0d7",
+                "656faf0ca0dce000a2020f77",
+                "656fafe3498d1b7e3e071da4"
+              ],
+              "count": 2,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "boreas/69c159ef9fa4c0e8f7d74a8e/Kirasa-N compatible class 5+ plates",
+              "groupLabel": "Kirasa-N compatible class 5+ plates"
+            }
+          ]
         },
         {
           "id": "69c159ad1ba493f9f60a66fb",
           "description": "Hand over the respirators to the BTR driver",
           "optional": false,
           "sourceQuestId": "69c151fd9c9149a8dd01a29a",
-          "maps": []
+          "maps": [],
+          "itemNeeds": [
+            {
+              "itemIds": [
+                "59e7715586f7742ee5789605",
+                "5b432c305acfc40019478128",
+                "60363c0c92ec1c31037959f5",
+                "689b404db49f27df1c0873f6",
+                "689b880fff8b4adc420f5b56"
+              ],
+              "count": 5,
+              "role": "handover",
+              "foundInRaid": false,
+              "batchId": "boreas/69c15a0fb61d78c89b5fe307/Respirators or gas masks for the BTR driver",
+              "groupLabel": "Respirators or gas masks for the BTR driver"
+            }
+          ]
         },
         {
           "id": "69c25db20ae364365b933df5",
@@ -6795,7 +8946,13 @@
           "sourceQuestId": "6a05e47ec8c57a62940cd74a",
           "maps": []
         }
-      ]
+      ],
+      "plannerReference": {
+        "itemCoverage": "partial",
+        "chapterGuide": "https://tarkovforge.com/story-guide/boreas",
+        "chapterWiki": "https://escapefromtarkov.fandom.com/wiki/Boreas",
+        "boardingUpdate": "https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503"
+      }
     }
   ]
 }

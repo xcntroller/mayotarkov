@@ -21,13 +21,15 @@ function stationRows(data, state) {
     const upgrades = (station.levels || []).filter(u => Number.isSafeInteger(u.level) && u.level > 0).sort((a,b) => a.level - b.level);
     const maxLevel = upgrades.at(-1)?.level || 0;
     let automaticLevel = 0;
+    let editionStash = null;
     let automaticEvidenceLabel = 'No construction recorded';
     if (station.slug === 'stash') {
       const editionLevel = edition ? stashByEdition[state.edition] : 1;
       automaticLevel = Math.min(editionLevel,maxLevel);
       automaticEvidenceLabel = edition ? edition + ' starting stash' : 'Base stash included with every edition';
-      if (state.edition === 'unheard' && maxLevel === 4) {
-        automaticEvidenceLabel = 'The Unheard Edition includes all four Stash upgrades and additional storage space';
+      if (state.edition === 'unheard') {
+        editionStash = { level:editionLevel, columns:10, rows:72,
+          source:'https://store.steampowered.com/app/4090980/', levelSource:source };
       }
     } else if (station.slug === 'cultist-circle' && state.edition === 'unheard') {
       automaticLevel = Math.min(1,maxLevel);
@@ -39,7 +41,7 @@ function stationRows(data, state) {
     rows.set(station.id, {
       station, upgrades, level, maxLevel, automaticLevel, manualLevel, automaticEvidenceLabel,
       evidenceLabel:manualLevel === null ? automaticEvidenceLabel : 'Recorded station level ' + manualLevel,
-      source:automaticLevel > 0 ? source : '',
+      source:automaticLevel > 0 ? source : '', ...(editionStash ? { editionStash } : {}),
     });
   }
   return rows;

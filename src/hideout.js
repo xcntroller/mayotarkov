@@ -9,6 +9,11 @@ const counts = new Intl.NumberFormat('en-US', {maximumFractionDigits:2});
 const percent = new Intl.NumberFormat('en-US', {style:'percent',maximumFractionDigits:2,signDisplay:'exceptZero'});
 const roubles = '5449016a4bdc2d6f028b456f';
 let lastFocusedEntry;
+const stationSearches = new Map();
+
+function searchKey(ctx) {
+  return ctx.data.source?.season?.id || ctx.data.source?.mode || ctx.mode || 'regular';
+}
 
 function stationLink(id, level) {
   const params = new URLSearchParams({ station:id });
@@ -39,12 +44,16 @@ function hero(ctx, rows) {
 
 function stationIndex(ctx, rows, selected) {
   const { esc } = ctx;
-  return `<div class="ho-mobile-picker"><label>Station<select data-ho-choose>${!selected ? '<option value="">Select a station</option>' : ''}${rows.map(r => `<option value="${esc(r.station.id)}"${r === selected ? ' selected' : ''}>${esc(r.station.name)} · Lv. ${r.level}</option>`).join('')}</select></label></div>
+  const search = stationSearches.get(searchKey(ctx)) || '';
+  const query = search.trim().toLowerCase();
+  const matches = row => row.station.name.toLowerCase().includes(query);
+  const capacity = row => row.editionStash ? ' · ' + row.editionStash.columns + '×' + row.editionStash.rows : '';
+  return `<div class="ho-mobile-picker"><label>Station<select data-ho-choose>${!selected ? '<option value="">Select a station</option>' : ''}${rows.map(r => `<option value="${esc(r.station.id)}"${r === selected ? ' selected' : ''}>${esc(r.station.name)} · Lv. ${r.level}${capacity(r)}</option>`).join('')}</select></label></div>
     <nav class="ho-nav" aria-label="Hideout stations"><h2>Stations <span>${rows.length}</span></h2>
-      <label class="ho-search">${ctx.icon('search',15)}<input type="search" aria-label="Search stations" placeholder="Find station…" data-ho-search></label>
-      <div class="ho-stations">${rows.map(r => `<a href="${esc(stationLink(r.station.id))}" data-ho-station="${esc(r.station.id)}"${r === selected ? ' aria-current="true"' : ''}>
-        ${stationImage(ctx,r.station)}<strong>${esc(r.station.name)}</strong><small>${r.level ? 'Lv. ' + r.level : 'Unbuilt'}</small></a>`).join('')}</div>
-      <p class="ho-muted" data-ho-no-results role="status" hidden>No matching stations.</p></nav>`;
+      <label class="ho-search">${ctx.icon('search',15)}<input type="search" aria-label="Search stations" placeholder="Find station…" value="${esc(search)}" data-ho-search></label>
+      <div class="ho-stations">${rows.map(r => `<a href="${esc(stationLink(r.station.id))}" data-ho-station="${esc(r.station.id)}"${r === selected ? ' aria-current="true"' : ''}${matches(r) ? '' : ' hidden'}>
+        ${stationImage(ctx,r.station)}<strong>${esc(r.station.name)}</strong><small>${r.level ? 'Lv. ' + r.level : 'Unbuilt'}${capacity(r)}</small></a>`).join('')}</div>
+      <p class="ho-muted" data-ho-no-results role="status"${rows.some(matches) ? ' hidden' : ''}>No matching stations.</p></nav>`;
 }
 
 function duration(seconds) {
@@ -107,7 +116,7 @@ function requirements(ctx, row, tier, stations) {
 
 function effects(ctx, upgrade, items) {
   if (!upgrade.bonuses?.length) return '';
-  return `<section class="ho-effects"><h4>Level effects</h4><ul>${upgrade.bonuses.map(b => {
+  return `<section class="ho-effects"><h4>Level ${upgrade.level} effects</h4><ul>${upgrade.bonuses.map(b => {
     let value = '';
     if (Number.isFinite(b.value) && !b.type?.startsWith('Unlock')) {
       value = percentages.has(b.type) ? percent.format(b.value) : counts.format(b.value) + (b.type === 'StashSize' ? ' cells' : '');
@@ -134,10 +143,11 @@ function dossier(ctx, row, tier, stations) {
   const params = new URLSearchParams({source:'hideout',station:station.id});
   if (tier && tier === row.next) params.set('scope','next');
   return `<article class="ho-dossier"><header class="ho-station-head"><div class="ho-title">${stationImage(ctx,station)}
-    <div><h2 tabindex="-1">${esc(station.name)}</h2><p>${row.level ? 'Built level ' + row.level + ' of ' + row.maxLevel : 'Unbuilt'}${row.level === row.maxLevel && row.maxLevel ? ' · Maximum level' : ''}</p></div></div>
+    <div><h2 tabindex="-1">${esc(station.name)}</h2><p>${row.level ? (row.editionStash ? 'Construction level ' : 'Built level ') + row.level + ' of ' + row.maxLevel : 'Unbuilt'}${row.level === row.maxLevel && row.maxLevel ? ' · Maximum ' + (row.editionStash ? 'buildable level' : 'level') : ''}</p></div></div>
     <label class="ho-record">Recorded level<select data-ho-level="${esc(station.id)}" aria-label="Recorded level for ${esc(station.name)}"${ctx.readOnly ? ' disabled' : ''}>
       <option value=""${!manual ? ' selected' : ''}>Auto · Lv. ${row.automaticLevel}</option>${options.map(n => `<option value="${n}"${manual && n === row.manualLevel ? ' selected' : ''}>${n ? 'Level ' + n : 'Unbuilt'}</option>`).join('')}</select></label>
-    </header>${row.evidenceLabel ? `<p class="ho-evidence">${esc(row.evidenceLabel)} ${!manual && row.source ? sourceLink(ctx,row.source,'Edition source') : ''}</p>` : ''}
+    </header>${row.evidenceLabel && (!row.editionStash || manual) ? `<p class="ho-evidence">${esc(row.evidenceLabel)} ${!manual && row.source ? sourceLink(ctx,row.source,'Edition source') : ''}</p>` : ''}
+    ${row.editionStash ? `<p class="ho-evidence">Unheard starting stash · ${row.editionStash.columns} × ${row.editionStash.rows} slots (edition level ${row.editionStash.level}) ${sourceLink(ctx,row.editionStash.source,'Edition capacity')}</p>` : ''}
     ${tier ? `<nav class="ho-tiers" aria-label="Upgrade levels">${row.levels.map(l => `<a href="${esc(stationLink(station.id,l.level))}"${l.level === tier.level ? ' aria-current="true"' : ''}>${l.status === 'built' ? ctx.icon('check',13) : ''}Level ${l.level}</a>`).join('')}</nav>
       <div class="ho-upgrade-head"><div><h3>Level ${tier.level}</h3><span class="ho-state ho-${tier.status}">${ctx.icon(statusIcon[tier.status] || 'circle-help',14)} ${statusText[tier.status] || 'Unconfirmed'}</span></div>
       <span class="ho-time">${ctx.icon('timer',17)} Build time <b>${duration(tier.upgrade.constructionTime)}</b></span></div>
@@ -166,7 +176,10 @@ export function bindHideout(ctx, container) {
   }
   lastFocusedEntry = entry;
   root.querySelector('[data-ho-search]')?.addEventListener('input',event => {
-    const query = event.target.value.trim().toLowerCase();
+    const text = event.target.value;
+    if (text) stationSearches.set(searchKey(ctx),text);
+    else stationSearches.delete(searchKey(ctx));
+    const query = text.trim().toLowerCase();
     const links = [...root.querySelectorAll('[data-ho-station]')];
     for (const link of links) link.hidden = !link.querySelector('strong').textContent.toLowerCase().includes(query);
     root.querySelector('[data-ho-no-results]').hidden = links.some(link => !link.hidden);

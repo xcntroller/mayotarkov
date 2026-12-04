@@ -23,6 +23,8 @@ test('each edition starts at its documented construction tiers and a manual leve
       assert.equal(current.get(stash).level,initialStash);
       assert.equal(current.get(circle).level,initialCircle);
       assert.equal(current.get(stash).manualLevel,null);
+      assert.equal(Boolean(current.get(stash).editionStash),edition === 'unheard');
+      assert.equal(current.get(circle).editionStash,undefined);
       assert.ok(current.get(stash).source);
       assert.deepEqual([...current.values()].filter(r => r.level > 0).map(r => r.station.id).sort(), (initialCircle ? [stash,circle] : [stash]).sort());
     }
@@ -34,6 +36,12 @@ test('each edition starts at its documented construction tiers and a manual leve
     assert.equal(reset.get(circle).next,null);
     assert.equal(reset.get(stash).next,null, 'Unheard has every constructible Stash tier');
     assert.equal(reset.get(stash).maxLevel,4);
+    const grant = reset.get(stash).editionStash;
+    assert.deepEqual([grant.level,grant.columns,grant.rows],[5,10,72]);
+    assert.match(grant.source,/store.steampowered.com\/app\/4090980/);
+    assert.equal(grant.levelSource,reset.get(stash).source);
+    assert.deepEqual(manual.get(stash).editionStash,grant, 'Recording construction cannot change the edition’s storage entitlement');
+    assert.deepEqual(reset.get(stash).levels.map(row => row.level),[1,2,3,4]);
   }
 });
 

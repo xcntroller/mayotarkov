@@ -83,6 +83,12 @@ test('station browsing, linked tiers, item details and search remain available i
   input.dispatchEvent(new window.Event('input'));
   assert.ok(find('[data-ho-station="bench"]').hidden);
   assert.equal(find('[data-ho-station="security"]').hidden,false);
+  render();
+  assert.equal(find('[data-ho-search]').value,'sec');
+  assert.ok(find('[data-ho-station="bench"]').hidden);
+  assert.equal(find('[data-ho-station="security"]').hidden,false);
+  find('[data-ho-search]').value = '';
+  find('[data-ho-search]').dispatchEvent(new window.Event('input'));
   find('[data-ho-item="bolt"]').click();
   assert.equal(ctx.lastItem,'bolt');
   ctx.hideoutParams.set('station','missing');
@@ -99,6 +105,14 @@ test('real edition stash levels and actual passive effects resolve in the bundle
   assert.match(find('.ho-evidence').textContent,/Edge of Darkness/i);
   assert.match(find('.ho-title p').textContent,/Built level 4 of 4/);
   assert.match(find('.ho-effects').textContent,/680 cells/);
+  ctx.state.edition = 'unheard';
+  render();
+  assert.match(find('.ho-title').textContent,/Construction level 4 of 4/);
+  assert.match(find('.ho-evidence').textContent,/10 × 72 slots \(edition level 5\)/);
+  assert.equal(find('.ho-evidence a').href,'https://store.steampowered.com/app/4090980/');
+  assert.equal(container.querySelectorAll('.ho-tiers a').length,4);
+  assert.match(find(`[data-ho-station="${stash.id}"]`).textContent,/10×72/);
+  assert.match(find('.ho-effects').textContent,/Level 4 effects.*680 cells/s);
   const wall = data.hideoutStations.find(s => s.slug === 'defective-wall');
   ctx.hideoutParams = new URLSearchParams({station:wall.id,level:1});
   render();

@@ -1,4 +1,6 @@
 import { providerMode, snapshotFile } from './modes.js';
+import { withTaskCatalog } from './task-catalog.js';
+import storyReference from './story-chapters.json' with { type: 'json' };
 
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
@@ -249,7 +251,7 @@ async function bundledData(mode) {
   return snapshot;
 }
 
-export async function loadData(mode = 'regular') {
+async function loadProviderData(mode) {
   providerMode(mode);
   const cached = await cacheData(mode).catch(() => null);
   if (!validData(cached, mode)) return bundledData(mode);
@@ -264,6 +266,10 @@ export async function loadData(mode = 'regular') {
   return { ...cached, source: { ...cached.source, status: 'cached' } };
 }
 
+export async function loadData(mode = 'regular') {
+  return withTaskCatalog(await loadProviderData(mode), storyReference);
+}
+
 const refreshing = new Map();
 export function refreshData(current, { force = false } = {}) {
   const mode = current.source.mode;
@@ -272,7 +278,7 @@ export function refreshData(current, { force = false } = {}) {
   const age = Date.now() - Date.parse(current.source.fetchedAt);
   const seasonIsCurrent = mode !== 'seasonal' || activeSeason(current.source.season);
   if (!force && seasonIsCurrent && ['live', 'cached'].includes(current.source.status) && age >= 0 && age < REFRESH_INTERVAL) {
-    return Promise.resolve(current);
+    return Promise.resolve(withTaskCatalog(current, storyReference));
   }
   const request = Promise.all([
     fetchFeeds(fetch, mode),
@@ -284,11 +290,11 @@ export function refreshData(current, { force = false } = {}) {
     const next = normalizeFeeds(raw, reference, current.source.bundledImages);
     if (!validData(next, mode)) throw new Error('The feed is incomplete.');
     await cacheData(mode, next).catch(() => {});
-    return next;
-  }).catch(() => ({
+    return withTaskCatalog(next, storyReference);
+  }).catch(() => withTaskCatalog({
     ...current,
     source: { ...current.source, status: 'offline' },
-  })).finally(() => { refreshing.delete(mode); });
+  }, storyReference)).finally(() => { refreshing.delete(mode); });
   refreshing.set(mode, request);
   return request;
 }

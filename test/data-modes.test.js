@@ -100,7 +100,7 @@ test('a same-mode cache from before quest gating loads the current bundled schem
   });
   const result = await loadData('pve');
   assert.equal(result.source.status, 'snapshot');
-  assert.ok(result.quests.every(quest => quest.gates));
+  assert.ok(result.quests.filter(q => q.kind === 'side').every(quest => quest.gates));
 });
 
 test('overlapping refreshes coalesce by mode and write isolated live caches', async t => {

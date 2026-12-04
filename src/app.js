@@ -25,14 +25,15 @@ let data, state, content, overlay = '', selectedItem = '', syncGeneration = null
 let mode = 'regular', pendingMode = '', failedMode = '', generation = 0;
 let storageKey = profilePrefix;
 let currentRoute = routeFromUrl();
+let requestedTaskKind = taskKindFromUrl();
 let mapEntry = 0;
 let displayedReadOnly = false;
 let availabilityTimer;
 function context() {
   let availability;
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem,
-    openProfile: (traderId, metric) => showOverlay('profile',traderId,metric), hasQuestMap: id => hasQuestMap(id,mode,data.source.season?.id),
-    showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
+    openProfile: (traderId, metric) => showOverlay('profile',traderId,metric), hasQuestMap: id => hasQuestMap(id,mode,data.source.season?.id,data.quests),
+    requestedTaskKind, setTaskKind, showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
     get availability() {
       if (availability) return availability;
       availability = questAvailability(data,state);
@@ -46,6 +47,18 @@ function context() {
       return availability;
     },
   };
+}
+
+function taskKindFromUrl() {
+  if (currentRoute !== 'quests') return '';
+  const kind = new URLSearchParams(location.hash.split('?')[1] || '').get('kind');
+  return kind === 'story' ? 'story' : 'side';
+}
+
+function setTaskKind(kind) {
+  if (currentRoute !== 'quests' || (kind !== 'story' && kind !== 'side')) return;
+  const target = '#quests?kind=' + kind;
+  if (target !== location.hash) window.history.replaceState(window.history.state,'',target);
 }
 
 function showQuestMap(id) {
@@ -122,6 +135,7 @@ async function switchMode(target, remember = true) {
     if (job !== generation) return;
     if (next.source.mode !== target) throw new Error('Unexpected game mode in snapshot');
     useData(next);
+    if (currentRoute === 'quests') requestedTaskKind = taskKindFromUrl();
     if (currentRoute === 'maps' && linkedMode() !== mode) {
       const params = new URLSearchParams(location.hash.split('?')[1] || '');
       params.set('mode',mode);
@@ -306,7 +320,10 @@ function renderPage() {
     (currentRoute === 'dashboard' ? renderOverview(ctx) : prog ? renderProgress(ctx) : economy ? renderEconomy(ctx) : currentRoute === 'maps' ? renderMaps(ctx) : renderBuilds(ctx));
   if (prog) bindProgress(ctx, content);
   if (currentRoute === 'maps') bindMaps(ctx,content);
-  if (currentRoute === 'quests') prepareQuestIndex();
+  if (currentRoute === 'quests') {
+    requestedTaskKind = '';
+    prepareQuestIndex();
+  }
   if (economy) bindEconomy(ctx, content);
   if (currentRoute === 'builds') bindBuilds(ctx, content);
 }
@@ -334,13 +351,16 @@ function resultList(query) {
   if (q) {
     for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.items,'Item','items']]) {
       for (const row of source) {
-        if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) result.push({id:row.id,name:row.name,shortName:row.shortName,kind,glyph});
+        if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) {
+          const label = kind === 'Quest' ? (row.kind === 'story' ? 'Story chapter' : 'Side task') : kind;
+          result.push({id:row.id,name:row.name,shortName:row.shortName,kind,glyph,label});
+        }
       }
     }
   }
   const rank = r => r.name.toLowerCase() === q || r.shortName?.toLowerCase() === q ? 0 : r.name.toLowerCase().startsWith(q) ? 1 : 2;
   const list = result.filter(r => r.kind !== 'Tool' || r.name.toLowerCase().includes(q)).sort((a,b) => rank(a)-rank(b)).slice(0,18);
-  return list.map(r => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span><small>${r.kind}</small></button>`).join('') || '<p class="no-results">No matching items, quests, skills, or tools.</p>';
+  return list.map(r => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span><small>${r.label || r.kind}</small></button>`).join('') || '<p class="no-results">No matching items, quests, skills, or tools.</p>';
 }
 function showOverlay(kind, traderId, traderMetric) {
   overlay = kind;
@@ -424,10 +444,12 @@ function showOverlay(kind, traderId, traderMetric) {
 }
 function fillSource() {
   const source = data.source;
+  const story = data.storySource;
   const when = new Date(source.fetchedAt || source.updatedAt);
   const time = Number.isFinite(when.getTime()) ? when.toLocaleString() : 'Unavailable';
   const labels = {snapshot:'Bundled snapshot',cached:'Browser cache',offline:'Offline snapshot or cache',live:'Live feed'};
-  dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2><p>Items, prices, quests and crafts come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev ${MODES[mode]} feed</a>. Prices are community observations and may change between scans.</p><dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}<div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div></dl><button class="btn" id="sync-data" ${syncGeneration === generation ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncGeneration === generation ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>. Cultist altar screenshot by <a href="https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&amp;name=orig" target="_blank" rel="noopener noreferrer">@k4ren_log</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
+  dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2><p>Items, prices, side tasks and crafts come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev ${MODES[mode]} feed</a>. Prices are community observations and may change between scans.</p>
+    ${story ? `<p>Story chapters use the bundled <a href="${esc(story.modeUrls[mode])}" target="_blank" rel="noopener noreferrer">TarkovTracker catalogue v${esc(story.version)}</a> and <a href="${esc(story.mapSource)}" target="_blank" rel="noopener noreferrer">community map placements</a>.</p>` : ''}<dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}<div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div></dl><button class="btn" id="sync-data" ${syncGeneration === generation ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncGeneration === generation ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>. Cultist altar screenshot by <a href="https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&amp;name=orig" target="_blank" rel="noopener noreferrer">@k4ren_log</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
   dialog.querySelector('#sync-data').addEventListener('click',() => sync(true));
 }
 // A price refresh keeps expanded recipes, the active control and its in-progress input.
@@ -526,6 +548,7 @@ window.addEventListener('storage', e => {
 });
 window.addEventListener('hashchange',() => {
   currentRoute = routeFromUrl();
+  requestedTaskKind = taskKindFromUrl();
   mapEntry++;
   setNav(false); if (dialog.open) dialog.close();
   const target = linkedMode();

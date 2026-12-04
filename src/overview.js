@@ -10,7 +10,10 @@ function empty(text, route, label) {
 }
 
 function characterRecord({data, state, mode, readOnly, availability}) {
-  const roster = data.quests.filter(q => !state.faction || !['USEC', 'BEAR'].includes(q.faction) || q.faction === state.faction);
+  const roster = data.quests.filter(q => q.kind !== 'story' &&
+    (!state.faction || !['USEC', 'BEAR'].includes(q.faction) || q.faction === state.faction));
+  const chapters = data.quests.filter(q => q.kind === 'story');
+  const chaptersDone = chapters.filter(q => availability.get(q.id)?.status === 'completed').length;
   let completed = 0, available = 0, subtasks = 0, done = 0;
   for (const quest of roster) {
     const status = availability.get(quest.id)?.status;
@@ -28,10 +31,12 @@ function characterRecord({data, state, mode, readOnly, availability}) {
       <button type="button" class="record-edit" data-overlay="profile">${icon(readOnly ? 'user' : 'pencil',14)} ${readOnly ? 'View' : 'Edit'} character</button></header>
     <dl class="record-stats">
       <div><dt>Character level</dt><dd>${state.level}</dd></div>
-      ${tally('Quests completed', completed, roster.length)}
-      ${tally('Subtasks done', done, subtasks)}
-      <div><dt>Available quests</dt><dd>${available.toLocaleString('en-US')}</dd></div>
+      ${tally('Side tasks completed', completed, roster.length)}
+      ${tally('Side subtasks done', done, subtasks)}
+      <div><dt>Available side tasks</dt><dd>${available.toLocaleString('en-US')}</dd></div>
     </dl>
+    ${chapters.length ? `<a class="record-story" href="#quests?kind=story">${icon('book-open',17)}
+      <span>Story chapters</span><strong>${chaptersDone} / ${chapters.length} complete</strong>${icon('chevron-right',16)}</a>` : ''}
   </section>`;
 }
 

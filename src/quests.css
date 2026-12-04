@@ -8,6 +8,18 @@
 .q-profile { color: var(--text); font-size: .94rem; }
 .q-profile .icon { color: var(--accent); }
 .q-profile:hover, .q-links :is(button,a):hover, .q-related:hover, .q-fail:hover { text-decoration: underline; text-underline-offset: .22em; }
+.q-categories { display: flex; flex-wrap: wrap; align-items: stretch; gap: clamp(16px, 2.2vw, 36px); border-bottom: 1px solid var(--line); }
+.q-categories button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0 12px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 700 1.08rem var(--heading); cursor: pointer; }
+.q-categories button:hover { color: var(--text); }
+.q-categories button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.q-categories button span { color: var(--muted); font: .78rem var(--mono); }
+.q-chapter-icon { display: grid; flex: none; place-items: center; width: 36px; height: 44px; color: var(--accent); }
+.q-season-reference { margin: 12px 0 0; color: var(--muted); font-size: .9375rem; }
+.q-chapter-description { max-width: 72ch; margin: 15px 0 0; line-height: 1.5; color: var(--muted); }
+.q-chapter-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.q-indented-step { padding-inline-start: calc(var(--step-depth) * .75rem); }
+.q-step-section { margin: 15px 0 7px; color: var(--accent); font: 700 1rem/1.35 var(--heading); }
+.q-branch-note { margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
 .q-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 20px; margin: 16px 0 24px; }
 .q-search { display: flex; align-items: center; gap: 9px; flex: 1.5 1 200px; min-height: 40px; padding: 0 11px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
 .q-search input { width: 100%; min-width: 0; border: 0; background: none; color: var(--text); outline: 0; font: inherit; }

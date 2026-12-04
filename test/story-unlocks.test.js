@@ -96,7 +96,8 @@ test('PvE tutorial evidence replaces only the documented missing field and prese
   const id = '6a763df2161e4b45b1015663';
   const base = catalogs.pve.quests.find(q => q.id === id);
   const evaluateFields = (missingFields, profile) => {
-    const quest = { ...base, gates: { ...base.gates, incomplete: true, missingFields } };
+    // Isolate the source field; the live catalogue also checks the event offer.
+    const quest = { ...base, startReference: undefined, gates: { ...base.gates, incomplete: true, missingFields } };
     const catalog = { source: { mode: 'pve' }, quests: [quest, { ...tour, kind: 'story' }] };
     return questAvailability(catalog, { level: 79, traderLevels: { '58330581ace78e27b8b10cee': 2 }, ...profile }).get(id);
   };
@@ -126,5 +127,79 @@ test('accepting a task with the shared C-1 gate establishes that handover for it
   }
   for (const field of ['trackedQuests', 'failedQuests']) {
     assert.equal(evaluate(boreas, [], wedge, 'regular', { [field]: [freshStock] }).status, 'needs-confirmation');
+  }
+});
+
+test('accepting a quest conditioned on a Tour conversation proves that conversation for its siblings only', () => {
+  const saving = '657315e4a6af4ab4b50f3459';
+  const introduction = '5d2495a886f77425cd51e403';
+  const therapist = '657315ddab5a49b71f098853';
+  for (const mode of Object.keys(MODES)) {
+    const availability = questAvailability(catalogs[mode], { activeQuests:[saving] });
+    const mechanic = availability.get(introduction).reasons.find(r => r.objectiveId === '68c41dde2ddd4581cfc7531c');
+    assert.equal(mechanic.state, 'met');
+    assert.match(mechanic.evidenceLabel, /Saving the Mole · active/);
+    const unrelated = availability.get(therapist).reasons.find(r => r.objectiveId === '68c81d6e82b7593afaa638e0');
+    assert.equal(unrelated.state, 'unknown');
+  }
+});
+
+test('Prapor LL2 blocks a first-level character in regular and PvE, while Seasonal publishes no PMC floor', () => {
+  const traderId = '54cb50c76803fa8b248b4571';
+  const req = { id:'ll2', type:'level', traderId, trader:'Prapor', compare:'>=', value:2 };
+  const task = { id:'test-ll2', name:'Prapor assignment', trader:'Prapor', level:1, faction:'Any', gates:{minimumLevel:1,traders:[req]} };
+  for (const [mode, expected] of [['regular','unmet'],['pve','unmet'],['seasonal','unknown']]) {
+    const catalog = catalogs[mode];
+    const reason = questAvailability({ ...catalog, quests:[task] }, { level:1 }).get(task.id).reasons.find(r => r.traderMetric === 'level');
+    assert.equal(reason.state, expected, mode);
+    assert.equal(catalog.traderLevelFloors[traderId][2], mode === 'seasonal' ? 0 : 6);
+  }
+});
+
+test('fresh and existing characters report trader access from this character’s Tour, explicit LL or accepted ordinary work', () => {
+  const shooting = '657315df034d76585f032e01';
+  const prapor = '54cb50c76803fa8b248b4571';
+  const handover = '6895daa6f935f3dbe1de0a9d';
+  for (const mode of Object.keys(MODES)) {
+    const status = state => questAvailability(catalogs[mode],state).get(shooting).status;
+    assert.equal(status({ level:1 }), 'needs-confirmation', mode);
+    assert.equal(status({ level:1, trackedQuests:[shooting] }), 'needs-confirmation');
+    assert.equal(status({ level:1, traderLevels:{[prapor]:1} }), 'available');
+    const locked = { level:1, traderLevels:{[prapor]:0}, completedObjectives:{[tour.id]:[handover]} };
+    assert.equal(status(locked), 'blocked');
+    assert.equal(status({ ...locked, activeQuests:[shooting] }), 'active', 'Explicit quest status stays authoritative');
+    assert.equal(status({ level:1, completedObjectives:{[tour.id]:[handover]} }), 'available');
+    assert.equal(status({ level:1, activeQuests:['5936d90786f7742b1420ba5b'] }), 'available');
+    assert.equal(status({ level:1, confirmedGates:['trader-access:'+prapor] }), 'available');
+  }
+});
+
+test('the Shifting Balance event offer stays separate from a known Ground Zero tutorial milestone', () => {
+  const id = '6a763df2161e4b45b1015663';
+  const state = { level:20, traderLevels:{ '58330581ace78e27b8b10cee':2 },
+    completedObjectives:{[tour.id]:['6895bc04162304804bdc056e']} };
+  const withoutOffer = questAvailability(catalogs.pve,state).get(id);
+  assert.equal(withoutOffer.status,'needs-confirmation');
+  const offer = withoutOffer.reasons.filter(r => r.key === id + ':verify-offer');
+  assert.equal(offer.length,1);
+  assert.match(offer[0].source, /shifting-balance/);
+  const known = questAvailability(catalogs.pve,{ ...state, confirmedGates:[offer[0].key] }).get(id);
+  assert.equal(known.status,'available');
+});
+
+test('an active Introduction blocks higher Jaeger loyalty until character evidence establishes access', () => {
+  const prior = '5d2495a886f77425cd51e403';
+  const jaeger = '5c0647fdd443bc2504c2d371';
+  for (const data of Object.values(catalogs)) {
+    const task = data.quests.find(q => q.name === 'The Survivalist Path - Thrifty');
+    const check = state => questAvailability(data,{ level:43, ...state }).get(task.id).reasons
+      .find(r => r.traderId === jaeger && r.traderMetric === 'level');
+    assert.equal(check({}).state, 'unknown');
+    const notYet = check({activeQuests:[prior]});
+    assert.equal(notYet.state, 'unmet');
+    assert.match(notYet.evidenceLabel,/Introduction is still active/);
+    assert.equal(check({activeQuests:[prior],traderLevels:{[jaeger]:2}}).state, 'met');
+    assert.equal(check({activeQuests:[prior], confirmedGates:['trader-access:'+jaeger]}).state, 'unknown',
+      'Knowing Jaeger is accessible does not establish loyalty level 2');
   }
 });

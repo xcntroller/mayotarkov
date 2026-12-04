@@ -12,7 +12,8 @@ for (const mode of Object.keys(MODES)) {
     const quests = new Map(data.quests.map(q => [q.slug, q]));
     const items = new Set(data.items.map(item => item.id));
     assert.ok(Date.parse(data.source.questUpdatedAt));
-    assert.equal(data.source.questSchema, 2);
+    assert.equal(data.source.questSchema, 3);
+    assert.equal(data.traderLevelFloors['54cb50c76803fa8b248b4571'][2], mode === 'seasonal' ? 0 : 6);
     assert.ok(quests.get('collector').kappaRequired);
     assert.equal(quests.get('shooting-cans').kappaRequired, false);
     assert.equal(quests.get('shooting-cans').hasRaidFailureConditions, false);

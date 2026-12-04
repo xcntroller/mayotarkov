@@ -46,16 +46,21 @@ function feeReduction(ctx) {
   return .3 * (1 + skill * .01);
 }
 
+function inKordFinale(time) {
+  return time >= KORD_FINALE_START && time < KORD_FINALE_END;
+}
+
 function marketState(ctx, now) {
   const source = ctx.data.source || {};
   const rules = ctx.data.fleaMarket || {};
   const season = source.season;
   const kord = ctx.mode === 'seasonal' && season?.id === KORD_SEASON_ID;
-  const sale = kord && now >= KORD_FINALE_START && now < KORD_FINALE_END;
   const feedTime = Date.parse(source.updatedAt);
+  const finaleActive = kord && inKordFinale(now);
+  const finaleFeed = kord && inKordFinale(feedTime);
   const closed = Boolean(ctx.readOnly) || (ctx.mode === 'seasonal' && (!season ||
     now < season.start || now >= season.end || (kord && now >= KORD_FINALE_END)));
-  return { source, rules, now, kord, sale, closed, feedTime, reduction:feeReduction(ctx),
+  return { source, rules, now, kord, finaleActive, finaleFeed, closed, feedTime, reduction:feeReduction(ctx),
     modeMismatch:source.mode !== ctx.mode, seasonalNoFlea:ctx.state.seasonalNoFlea };
 }
 
@@ -66,7 +71,7 @@ export function recentlyRetrieved(source, now) {
 
 function quoteStatus(market, scan, count) {
   if (market.closed) return 'Season archive';
-  if (market.sale && (market.feedTime < KORD_FINALE_START || scan < KORD_FINALE_START)) return 'Before finale';
+  if (market.finaleActive && market.feedTime < KORD_FINALE_START) return 'Before finale';
   if (!recentlyRetrieved(market.source,market.now)) return market.source.status === 'offline' ? 'Offline copy' : 'Saved copy';
   const feedAge = market.now - market.feedTime, quoteAge = market.now - scan;
   if (!Number.isFinite(feedAge) || feedAge < 0 || !Number.isFinite(quoteAge) || quoteAge < 0) return 'Date unverified';
@@ -80,7 +85,7 @@ function fleaGates(ctx, market, item) {
   if (market.kord && market.seasonalNoFlea !== false) {
     gates.push(market.seasonalNoFlea === true ? 'No Flea Market modifier' : 'Confirm seasonal flea access');
   }
-  if (market.sale) return gates;
+  if (market.finaleFeed) return gates;
   const level = market.rules.minPlayerLevel, itemLevel = item.minFleaLevel;
   if (!Number.isInteger(level) || !Number.isInteger(itemLevel)) gates.push('Flea level unverified');
   else if ((ctx.state.level || 1) < Math.max(level,itemLevel)) gates.push('PMC level ' + Math.max(level,itemLevel));
@@ -89,7 +94,7 @@ function fleaGates(ctx, market, item) {
 
 function traderGates(offer, selling, env) {
   const gates = [];
-  if (env.market.sale) return gates; // All shop items and LL4 are available during this specific event.
+  if (env.market.finaleFeed) return gates; // Shop gates belong to the quoted offer, including in an archive.
   const trader = env.traders?.get(offer.traderId);
   if (!trader?.accessible) gates.push('Unlock ' + offer.vendor);
   if (!selling && !Number.isInteger(offer.level)) gates.push(offer.vendor + ' loyalty unverified');
@@ -147,12 +152,11 @@ export function stonksAnalysis(ctx, now = Date.now()) {
     const scan = Date.parse(item.updatedAt);
     // The finale changed both trader pricing and flea access. A pre-sale ask cannot be
     // paired with a post-sale trader quote, even when viewing the archived character.
-    const saleScan = market.kord && scan >= KORD_FINALE_START && scan < KORD_FINALE_END;
-    const saleFeed = market.kord && market.feedTime >= KORD_FINALE_START && market.feedTime < KORD_FINALE_END;
-    if (market.kord && saleScan !== saleFeed) continue;
-    const benchmark = priceBenchmark(ctx.data.priceHistory?.[item.id], scan, saleScan ? KORD_FINALE_START : market.source.season?.start || 0);
+    const finaleQuote = market.kord && inKordFinale(scan);
+    if (market.kord && (finaleQuote !== market.finaleFeed || scan >= KORD_FINALE_END)) continue;
+    const benchmark = priceBenchmark(ctx.data.priceHistory?.[item.id], scan, finaleQuote ? KORD_FINALE_START : market.source.season?.start || 0);
     if (benchmark) analysis.benchmarkCount++;
-    const shared = {scan, benchmark, quality:quoteStatus(market,scan,item.lastOfferCount)};
+    const shared = {scan, benchmark, finaleQuote, quality:quoteStatus(market,scan,item.lastOfferCount)};
     const access = fleaGates(ctx,market,item);
     if (canList && positive(item.basePrice)) {
       // A trader resale competes with the current ask. Clip exaggerated asks to available market references.
@@ -160,7 +164,7 @@ export function stonksAnalysis(ctx, now = Date.now()) {
       const traderSale = Math.floor(Math.min(item.price,ceiling));
       const tax = price => fleaFee(item.basePrice,price,rates,1,1 - market.reduction);
       const traderFee = tax(traderSale);
-      const competition = {...shared,speculative:saleScan};
+      const competition = {...shared,speculative:finaleQuote};
       add(bestOffer(item.buyOffers,false,env,(offer,gates) =>
         comparison('trader',item,offer.price,traderSale,traderFee,[...gates,...access],competition,offer)));
       if (benchmark && item.price <= .9 * ceiling) {

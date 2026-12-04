@@ -172,3 +172,88 @@ test('candidate history enriches an open desk without blocking initial results o
   assert.equal(count(),'1');assert.deepEqual(ctx.data.priceHistory,{});
   await win.happyDOM.abort();
 });
+test('Kord M67 retains its observed shop gates and cap after closure, while earlier quotes retain permanent requirements',async t=>{
+  const start = Date.parse('2026-12-04T12:04:48Z'), end = Date.parse('2026-12-07T12:00:00Z');
+  const season = {id:'69e232a764dfe95549003f0f',name:'Kord Breach',start:start-200*day,end};
+  const task = '5a03173786f77451cb427172', trader = '5935c25fb3acc3127c3d8cd9';
+  const captured = Date.parse('2026-12-04T21:48:07Z');
+  const ctx=character({mode:'seasonal',source:{season,updatedAt:'2026-12-04T22:41:09Z'},state:{level:1,seasonalNoFlea:false},item:{
+    id:'58d3db5386f77426186285a0',name:'M67 hand grenade',minFleaLevel:25,updatedAt:iso(captured),
+    price:4444,averagePrice:62620,basePrice:8020,lastOfferCount:41,
+    buyOffers:[offer(trader,15,{vendor:'Peacekeeper',nativePrice:1,currency:'USD',level:3,taskUnlock:task})],sellOffers:[]}});
+  ctx.data.quests=[{id:task,name:'Spa Tour - Part 2'}];
+  ctx.traderProgress = new Map([[trader,{level:1,accessible:true}]]);
+  const filter={access:'unlocked',sort:'rank',search:'M67',strategy:'trader'};
+
+  for(const time of [Date.parse(ctx.data.source.updatedAt),end-1,end,end+day]) {
+    const analysis=stonksAnalysis(ctx,time);
+    const [row]=selectStonks(analysis.rows,filter);
+    assert.ok(row.finaleQuote);assert.deepEqual(row.gates,[]);assert.equal(row.actionable,false);
+    if(time>=end) assert.equal(row.quality,'Season archive');
+  }
+  let viewedAt=end;
+  t.mock.method(Date,'now',()=>viewedAt);
+  const win=new Window(),root=win.document.body;
+  root.innerHTML=renderStonks(ctx);
+  assert.match(root.textContent,/No purchase cap during the finale/);
+  assert.doesNotMatch(root.textContent,/Peacekeeper LL3|Spa Tour|Check trader stock at purchase/);
+
+  // The same listing shape captured just before the sale belongs to the old shop rules.
+  ctx.data.source.updatedAt=iso(start-1);
+  ctx.data.items[0].updatedAt=iso(start-1);
+  ctx.data.items[0].buyOffers[0].buyLimit=3;
+  for (const time of [start-1,start,start+60_000,end]) {
+    const analysis=stonksAnalysis(ctx,time),row=find(analysis,'trader');
+    assert.deepEqual(row.gates,['Peacekeeper LL3','Complete Spa Tour - Part 2','PMC level 25']);
+    assert.equal(row.finaleQuote,false);assert.equal(row.actionable,false);
+    assert.equal(selectStonks(analysis.rows,filter).length,0);
+    if(time>=start && time<end) assert.equal(row.quality,'Before finale');
+  }
+  viewedAt=start;
+  root.innerHTML=renderStonks(ctx);
+  assert.match(root.textContent,/Personal cap 3 per restock/);assert.match(root.textContent,/Peacekeeper LL3/);
+  assert.doesNotMatch(root.textContent,/No purchase cap during the finale/);
+  // Even a qualified pre-finale character cannot act on an obsolete quote at the exact transition.
+  ctx.state.level=25;ctx.state.completedQuests=[task];ctx.traderProgress.get(trader).level=3;
+  assert.equal(find(stonksAnalysis(ctx,start-1),'trader').actionable,true);
+  assert.equal(find(stonksAnalysis(ctx,start),'trader').actionable,false);
+  ctx.data.source.updatedAt=iso(start);
+  assert.equal(stonksAnalysis(ctx,start).rows.length,0,'scan and trader feed must agree on the regime');
+  ctx.data.items[0].updatedAt=iso(start);
+  assert.equal(find(stonksAnalysis(ctx,start),'trader').finaleQuote,true);
+  ctx.data.source.updatedAt=iso(end);ctx.data.items[0].updatedAt=iso(end);
+  assert.equal(stonksAnalysis(ctx,end).rows.length,0,'closure itself is not a valid trading time');
+  await win.happyDOM.abort();
+});
+test('unsolicited history updates preserve the focused quote action or toolbar, and focus the heading when a row disappears',async t=>{
+  t.mock.method(Date,'now',()=>now);
+  const win=new Window(),root=win.document.body;
+  for (const focus of ['expand','source','toolbar','removed']) {
+    const id='123456789012345678901234', ctx=character({mode:'pve',item:{id}});
+    ctx.data.priceHistory={};
+    const low=focus==='removed' ? 30000 : 100000;
+    let settle;
+    const fetcher=t.mock.method(globalThis,'fetch',async()=>{
+      await new Promise(resolve=>{settle=resolve;});
+      return new Response(JSON.stringify({data:[1,2,3].map(ago=>({timestamp:now-ago*day,priceMin:low,price:low}))}));
+    });
+    root.innerHTML=renderStonks(ctx);
+    bindStonks(ctx,root);
+    const toggle=win.document.getElementById('st-expand-trader-'+id);
+    toggle.click();
+    const previous=focus==='toolbar' ? root.querySelector('[data-st-search]') : focus==='source' ? win.document.getElementById('st-source-trader-'+id) : toggle;
+    previous.focus();assert.equal(win.document.activeElement,previous);
+    settle();await new Promise(resolve=>setImmediate(resolve));
+    const active=win.document.activeElement;
+    if(focus==='toolbar') assert.equal(active,previous);
+    else if(focus==='removed') {
+      assert.equal(win.document.getElementById(toggle.id),null);
+      assert.equal(active.id,'st-results-title');
+    } else {
+      assert.equal(active.id,previous.id);assert.notEqual(active,previous);
+      assert.equal(win.document.getElementById(toggle.id).getAttribute('aria-expanded'),'true');
+    }
+    fetcher.mock.restore();
+  }
+  await win.happyDOM.abort();
+});

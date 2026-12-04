@@ -30,9 +30,9 @@ function sourceName(status) {
 function quoteEvidence(row, ctx, market) {
   const {item, offer, benchmark} = row;
   const slug = providerMode(ctx.mode);
-  const external = (url,label) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('external-link',12)}</a>`;
-  const source = external('https://json.tarkov.dev/'+slug+'/items','Item feed');
-  const history = benchmark ? ' · ' + external('https://json.tarkov.dev/'+slug+'/prices/'+encodeURIComponent(item.id),'Price history') : '';
+  const external = (url,label,id) => `<a id="st-${id}-${row.strategy}-${esc(item.id)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('external-link',12)}</a>`;
+  const source = external('https://json.tarkov.dev/'+slug+'/items','Item feed','source');
+  const history = benchmark ? ' · ' + external('https://json.tarkov.dev/'+slug+'/prices/'+encodeURIComponent(item.id),'Price history','history') : '';
   let explanation = '';
   if (row.strategy === 'trader') {
     explanation = 'Buy from ' + offer.vendor + (nativeQuote(offer) ? ' for ' + nativeQuote(offer) + ' (' + money(row.buy) + ' equivalent)' : ' for ' + money(row.buy)) +
@@ -43,10 +43,10 @@ function quoteEvidence(row, ctx, market) {
     explanation = 'Look for an ask at ' + money(row.buy) + ' or less. ' + offer.vendor + ' quotes ' + money(row.sell) + ' in roubles per unit.';
   }
   const access = row.gates.length ? row.gates.join(' · ') :
-    market.closed ? 'Season closed' : 'Character meets recorded requirements';
-  const cap = row.strategy === 'trader' ? (market.sale ? 'No purchase cap during the finale.' :
+    market.closed ? 'Season closed. Your character meets the quoted requirements' : 'Character meets recorded requirements';
+  const cap = row.strategy === 'trader' ? (row.finaleQuote ? 'No purchase cap during the finale.' :
     (Number.isSafeInteger(offer.buyLimit) && offer.buyLimit > 0 ? 'Personal cap ' + whole.format(offer.buyLimit) + ' per restock.' : 'Personal cap unlisted.')) : '';
-  const unlock = row.strategy === 'trader' && !market.sale ? offer.vendor + ' LL' + offer.level +
+  const unlock = row.strategy === 'trader' && !row.finaleQuote ? offer.vendor + ' LL' + offer.level +
     (offer.taskUnlock ? ' · ' + (ctx.data.quests?.find(q => q.id === offer.taskUnlock)?.name || 'Quest unlock required') : '') : '';
   const trend = Number.isFinite(item.change) ? (item.change > 0 ? '+' : '') + whole.format(item.change) + '% over 48h' : '';
   return `<div class="st-detail-body"><div><h4>Trade calculation</h4><p>${esc(explanation)}</p>
@@ -59,7 +59,7 @@ function quoteEvidence(row, ctx, market) {
     ${benchmark ? `<div><dt>7d benchmark</dt><dd>${money(benchmark.target)}</dd></div><div><dt>History sample</dt><dd>${benchmark.days} days · ${benchmark.scans} scans</dd></div>` : ''}
     ${trend ? `<div><dt>Price change</dt><dd>${esc(trend)}</dd></div>` : ''}</dl></div>
     <div><h4>Character access</h4><p>${esc(access)}.</p>${unlock ? '<p>'+esc(unlock)+'.</p>' : ''}
-    ${cap ? '<p>'+esc(cap)+' Check trader stock at purchase.</p>' : ''}<p class="st-links">${source}${history}</p></div></div>`;
+    ${cap ? '<p>'+esc(cap)+(market.closed ? '' : ' Check trader stock at purchase.')+'</p>' : ''}<p class="st-links">${source}${history}</p></div></div>`;
 }
 
 function signalRow(row, ctx, market) {
@@ -70,15 +70,15 @@ function signalRow(row, ctx, market) {
   const sellTo = strategy === 'vendor' ? offer.vendor : 'Flea target';
   const dateShort = Number.isFinite(row.scan) ? new Date(row.scan).toISOString().slice(0,10) : 'Undated';
   return `<article class="st-signal"><div class="st-quote">
-    <div class="st-item">${thumb(item.image,'')}<div><button class="st-item-link" data-st-item="${esc(item.id)}" type="button">${esc(item.name)}</button>
+    <div class="st-item">${thumb(item.image,'')}<div><button id="st-item-${esc(key)}" class="st-item-link" data-st-item="${esc(item.id)}" type="button">${esc(item.name)}</button>
     <div class="st-route">${icon(deal.icon,13)} ${deal.route}</div></div></div>
     <div class="st-value"><span>${esc(buyFrom)}</span><strong>${money(row.buy)}</strong></div>
     <div class="st-value"><span>${esc(sellTo)}</span><strong>${money(row.sell)}</strong></div>
     <div class="st-value st-return ${row.actionable ? 'st-qualified' : ''}"><span>Net per unit</span><strong>+${money(row.margin)}</strong><small>${percent.format(row.roi)} ROI</small></div>
     <div class="st-quality"><span class="st-scan ${row.actionable ? 'st-recent' : ''}">${row.speculative ? 'Speculative spread' : row.quality}</span><small>${row.quality === 'Recent scan' && row.gates.length ? esc(row.gates[0]) : esc(dateShort)}</small></div>
-    <button class="st-expand" data-st-expand type="button" aria-expanded="false" aria-label="Quote details for ${esc(item.name)}" aria-controls="st-detail-${esc(key)}">${icon('chevron-down',18)}</button>
+    <button id="st-expand-${esc(key)}" class="st-expand" data-st-expand type="button" aria-expanded="false" aria-label="Quote details for ${esc(item.name)}" aria-controls="st-detail-${esc(key)}">${icon('chevron-down',18)}</button>
     </div>${row.gates.length && row.quality !== 'Recent scan' ? `<div class="st-access">${icon('lock-keyhole',12)} ${esc(row.gates.join(' · '))}</div>` : ''}
-    ${row.speculative ? '<div class="st-access">All characters can buy this trader stock without a purchase limit.</div>' : ''}
+    ${row.speculative ? '<div class="st-access">Finale traders offered this stock to all characters without a purchase limit.</div>' : ''}
     <div class="st-details" id="st-detail-${esc(key)}" hidden>${quoteEvidence(row,ctx,market)}</div></article>`;
 }
 
@@ -94,11 +94,11 @@ function results(ctx, analysis, filters) {
   else if (!analysis.market.rules.enabled) empty = 'The provider reports that the flea market is closed for this mode.';
   else if (!analysis.rows.length) empty = 'No comparable positive margins in this feed. A comparison needs a usable flea quote and a supported buy and sell price.';
   else if (filters.strategy === 'discount' && !analysis.totals.discount) empty = 'No sampled item clears both the historical discount and listing fee at its last observed ask.';
-  return `<div class="st-result-heading"><h2>${filters.strategy === 'all' ? 'All opportunities' : strategies[filters.strategy].name}</h2><span aria-live="polite">${summary}</span></div>
+  return `<div class="st-result-heading"><h2 id="st-results-title" tabindex="-1">${filters.strategy === 'all' ? 'All opportunities' : strategies[filters.strategy].name}</h2><span aria-live="polite">${summary}</span></div>
     ${selection.length ? `<div class="st-list">${selection.map(row => signalRow(row,ctx,analysis.market)).join('')}</div>` :
     `<div class="st-empty">${icon('search',25)}<div><strong>No matching opportunities</strong><p>${empty}</p></div></div>`}
-    ${pages > 1 ? `<nav class="st-pages" aria-label="Stonks results pages"><button class="btn" type="button" data-st-page="-1" ${page === 0 ? 'disabled' : ''}>${icon('chevron-left',15)} Previous</button>
-    <span>Page ${page+1} of ${pages}</span><button class="btn" data-st-page="1" type="button" ${page + 1 >= pages ? 'disabled' : ''}>Next ${icon('chevron-right',15)}</button></nav>` : ''}`;
+    ${pages > 1 ? `<nav class="st-pages" aria-label="Stonks results pages"><button class="btn" type="button" id="st-prev-page" data-st-page="-1" ${page === 0 ? 'disabled' : ''}>${icon('chevron-left',15)} Previous</button>
+    <span>Page ${page+1} of ${pages}</span><button class="btn" id="st-next-page" data-st-page="1" type="button" ${page + 1 >= pages ? 'disabled' : ''}>Next ${icon('chevron-right',15)}</button></nav>` : ''}`;
 }
 
 function choices(values,selected) {
@@ -110,7 +110,7 @@ function marketControls(ctx, market) {
   const current = market.seasonalNoFlea === true ? 'on' : market.seasonalNoFlea === false ? 'off' : 'unknown';
   return `<div class="st-season"><label>Seasonal modifier <select data-st-modifier ${market.closed ? 'disabled' : ''}>
     ${choices({unknown:'Confirm flea access',off:'Flea market enabled',on:'No Flea Market selected'},current)}</select></label>
-    ${market.sale ? '<span>Finale shop prices and LL4 access through 7 Dec, 12:00 UTC. <a href="'+KORD_FINALE_URL+'" target="_blank" rel="noopener noreferrer">Event details</a></span>' : ''}</div>`;
+    ${market.finaleActive ? '<span>Finale shop prices and LL4 access through 7 Dec, 12:00 UTC. <a href="'+KORD_FINALE_URL+'" target="_blank" rel="noopener noreferrer">Event details</a></span>' : ''}</div>`;
 }
 
 function analyze(ctx) {
@@ -134,7 +134,7 @@ export function renderStonks(ctx) {
   return `<section class="st-workspace" aria-labelledby="st-name"><header class="st-header"><div><h1 id="st-name">Stonks</h1>
     </div>
     <div class="st-source">${icon('radio',16)}<div><strong>${esc(modeName)}</strong><span>tarkov.dev · ${sourceName(market.source.status)}</span><small>${date(market.feedTime)}</small><button type="button" class="st-refresh" data-st-refresh>${icon('refresh-cw',12)} Refresh prices</button></div></div></header>
-    ${closed}${!market.closed && !market.sale && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. These trades are plans for your character. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
+    ${closed}${!market.closed && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. These trades are plans for your character. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
     ${marketControls(ctx,market)}
     <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(analysis.rows.length)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>
@@ -156,14 +156,21 @@ export function bindStonks(ctx, container) {
   for (const select of root.querySelectorAll('[data-st-select]')) select.value = filters[select.dataset.stSelect];
   const modifier = root.querySelector('[data-st-modifier]');
   if (modifier) modifier.value = ctx.state.seasonalNoFlea === true ? 'on' : ctx.state.seasonalNoFlea === false ? 'off' : 'unknown';
-  const paint = () => {
+  const paint = (preserveFocus = false) => {
     const target = root.querySelector('[data-st-results]');
+    const active = target.ownerDocument.activeElement;
+    const restore = preserveFocus && target.contains(active);
     const open = new Set([...target.querySelectorAll('[data-st-expand][aria-expanded=true]')].map(button => button.getAttribute('aria-controls')));
     target.innerHTML = results(ctx,analysis,filters);
     for (const button of target.querySelectorAll('[data-st-expand]')) {
       if (!open.has(button.getAttribute('aria-controls'))) continue;
       button.setAttribute('aria-expanded','true');
       button.closest('.st-signal').querySelector('.st-details').hidden = false;
+    }
+    if (restore) {
+      const replacement = target.ownerDocument.getElementById(active.id);
+      const focus = replacement && target.contains(replacement) && !replacement.disabled ? replacement : target.querySelector('h2');
+      focus.focus({preventScroll:true});
     }
   };
   root.addEventListener('input',event => {
@@ -233,6 +240,6 @@ export function bindStonks(ctx, container) {
       const count = button.dataset.stStrategy === 'all' ? analysis.rows.length : analysis.totals[button.dataset.stStrategy];
       button.querySelector('b').textContent = whole.format(count);
     }
-    paint();
+    paint(true);
   }).finally(() => observer.disconnect());
 }

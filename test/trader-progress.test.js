@@ -135,3 +135,31 @@ test('only published permanent grant stages and prior accepted work establish ac
   assert.equal(launch.get('finish').status,'available', 'A self-unlock offer does not require the shop it unlocks');
   assert.equal(launch.get('finish').traderLocked,false);
 });
+
+test('Customs and Factory unlocks each require their own raid stage and the handover, or an actual later trader contact', () => {
+  const cases = [
+    { trader:'5a7c2eca46aef81a7ca2145d', extract:'69bd7ff06c31a244742b1775', visits:'69bd80ade532cba53e0ae707',
+      handIn:'6895c4a6b9a96237b73e15a1', pickup:'68cd000e66cfbf075021bbb4', contact:'68c41dde2ddd4581cfc7531c' },
+    { trader:'54cb50c76803fa8b248b4571', extract:'69bd8255791d79ab057be056', visits:'69bd8290da9b3f505b1baac9',
+      handIn:'6895daa6f935f3dbe1de0a9d', pickup:'68cd03317ad9451d1d306448', contact:'6896020e3af3adc94b263d60' },
+  ];
+  for (const data of Object.values(catalogs)) {
+    for (const c of cases) {
+      const row = ids => traderProgress(data,steps(ids)).get(c.trader);
+      for (const partial of [[c.handIn],[c.extract],[c.visits],[c.extract,c.pickup]]) assert.equal(row(partial).level,0);
+      assert.equal(row([c.handIn]).objectiveId,c.extract);
+      assert.equal(row([c.visits]).objectiveId,c.handIn);
+      assert.equal(row([c.extract,c.handIn]).level,1);
+      assert.equal(row([c.visits,c.handIn]).level,1);
+      assert.equal(row([c.contact]).level,1);
+      assert.equal(row([c.contact]).objectiveId,c.contact);
+    }
+    const skier = '58330581ace78e27b8b10cee';
+    const skierLevel = ids => traderProgress(data,steps(ids)).get(skier).level;
+    assert.equal(skierLevel(['68c15e129c0090b717977bd4','69bd6bcb78ea678bd3d84907']),0);
+    assert.equal(skierLevel(['68cc123af7f4373ce2365213']),1, 'The return report is the post-recon unlock conversation');
+    assert.equal(skierLevel(['68c2c0907a45d1fc06b150a2']),1);
+    const [customs,factory] = cases;
+    assert.equal(traderProgress(data,steps([customs.extract,factory.handIn])).get(factory.trader).level,0);
+  }
+});

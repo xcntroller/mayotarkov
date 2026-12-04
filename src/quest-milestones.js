@@ -61,9 +61,20 @@ const traders = {
   Therapist: { id:'54cb57776803fa99248b456e', starter:true },
   Ragman: { id:'5ac3b934156ae10c4430e83c', starter:true },
   Fence: { id:'579dc571d53a0658a154fbec', starter:true, accessAtZero:true },
-  Skier: { id:'58330581ace78e27b8b10cee', steps:[['68cc123af7f4373ce2365213','68c2c0907a45d1fc06b150a2']], action:'Report the Interchange reconnaissance to Ragman' },
-  Mechanic: { id:'5a7c2eca46aef81a7ca2145d', steps:[['6895c4a6b9a96237b73e15a1','68c41dde2ddd4581cfc7531c']], action:'Hand the found-in-raid building supplies to Skier' },
-  Prapor: { id:'54cb50c76803fa8b248b4571', steps:[['6895daa6f935f3dbe1de0a9d','6896020e3af3adc94b263d60']], action:'Hand two found-in-raid weapons to Mechanic' },
+  Skier: {
+    id:'58330581ace78e27b8b10cee', action:'Report the Interchange reconnaissance to Ragman',
+    steps:[['68cc123af7f4373ce2365213']], contacts:['68c2c0907a45d1fc06b150a2','68c427c12529fc8fe8d2ded6','6895c4a6b9a96237b73e15a1'],
+  },
+  Mechanic: {
+    id:'5a7c2eca46aef81a7ca2145d', action:'Extract from Customs or visit it three times, and hand five found-in-raid building supplies to Skier',
+    steps:[['69bd7ff06c31a244742b1775','69bd80ade532cba53e0ae707'],['6895c4a6b9a96237b73e15a1']],
+    contacts:['68c41dde2ddd4581cfc7531c','6895d2d18f186d19d54d102c','6895daa6f935f3dbe1de0a9d'],
+  },
+  Prapor: {
+    id:'54cb50c76803fa8b248b4571', action:'Extract from Factory or visit it three times, and hand two found-in-raid weapons to Mechanic',
+    steps:[['69bd8255791d79ab057be056','69bd8290da9b3f505b1baac9'],['6895daa6f935f3dbe1de0a9d']],
+    contacts:['6896020e3af3adc94b263d60'],
+  },
   Peacekeeper: { id:'5935c25fb3acc3127c3d8cd9', steps:[['68c42742aba9a345346af424'],['69bd84d0e08ef0a8d3a85950','69bd84e421fa07eadaa652b5']], action:'Eliminate three targets on Woods and either extract or visit Woods three times' },
   Jaeger: { id:'5c0647fdd443bc2504c2d371', task:'5d2495a886f77425cd51e403' },
   Ref: { id:'6617beeaa9cfa777ca915b7c', tasks:{ regular:'66058cb22cee99303f1ba067', pve:'6834145ebc1f443d7603c8a7' } },
@@ -166,6 +177,10 @@ function automaticProgress(trader, routes, contact, context) {
   const earned = routes.find(path => rewardEarned(path.stage, recorded.get(path.quest.id)));
   if (earned) return { level:1, evidenceLabel:earned.quest.name + ' · ' + recordedLabel[recorded.get(earned.quest.id)], questId:earned.quest.id, source:earned.source };
   if (trader.steps && chapter?.kind === 'story' && supportedStory(data)) {
+    const conversation = trader.contacts?.find(id => checked.has(id));
+    if (conversation) {
+      return { level:1, evidenceLabel:'Tour · ' + checked.get(conversation).description, questId:tour, objectiveId:conversation, source:startSource };
+    }
     const matched = trader.steps.map(group => group.find(id => checked.has(id)));
     if (matched.every(Boolean)) {
       const first = matched[0];

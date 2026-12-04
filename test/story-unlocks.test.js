@@ -160,7 +160,7 @@ test('Prapor LL2 blocks a first-level character in regular and PvE, while Season
 test('fresh and existing characters report trader access from this character’s Tour, explicit LL or accepted ordinary work', () => {
   const shooting = '657315df034d76585f032e01';
   const prapor = '54cb50c76803fa8b248b4571';
-  const handover = '6895daa6f935f3dbe1de0a9d';
+  const factoryStage = ['69bd8255791d79ab057be056','6895daa6f935f3dbe1de0a9d'];
   for (const mode of Object.keys(MODES)) {
     const status = state => questAvailability(catalogs[mode],state).get(shooting).status;
     const fresh = 'blocked';
@@ -168,10 +168,10 @@ test('fresh and existing characters report trader access from this character’s
     assert.equal(status({ level:1, trackedQuests:[shooting] }), fresh);
     assert.equal(status({ level:1, confirmedGates:['pve-story-unlocked'] }), 'blocked');
     assert.equal(status({ level:1, traderLevels:{[prapor]:1} }), 'available');
-    const locked = { level:1, traderLevels:{[prapor]:0}, completedObjectives:{[tour.id]:[handover]} };
+    const locked = { level:1, traderLevels:{[prapor]:0}, completedObjectives:{[tour.id]:factoryStage} };
     assert.equal(status(locked), 'blocked');
     assert.equal(status({ ...locked, activeQuests:[shooting] }), 'active', 'Explicit quest status stays authoritative');
-    assert.equal(status({ level:1, completedObjectives:{[tour.id]:[handover]} }), 'available');
+    assert.equal(status({ level:1, completedObjectives:{[tour.id]:factoryStage} }), 'available');
     assert.equal(status({ level:1, activeQuests:['5936d90786f7742b1420ba5b'] }), 'available');
     assert.equal(status({ level:1, confirmedGates:['trader-access:'+prapor] }), 'available');
   }

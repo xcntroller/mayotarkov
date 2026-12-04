@@ -76,11 +76,12 @@ test('sweep explains sources and supplies and opens alternative maps and quest d
   ctx.readOnly=true;assert.match(renderSweep(ctx),/Seasonal raids are unavailable/);
 });
 
-test('new profiles in all bundled modes receive an eligible Ground Zero sweep with no trader hand-ins', async () => {
+test('level-one profiles with Shooting Cans accepted receive a Ground Zero sweep with no trader hand-ins in all modes', async () => {
   const reference=JSON.parse(await readFile(new URL('../src/story-chapters.json',import.meta.url)));
   for(const suffix of ['', '-pve', '-seasonal']) {
     const bytes=await readFile(new URL(`../public/data/snapshot${suffix}.json.gz`,import.meta.url));
-    const data=withTaskCatalog(JSON.parse(gunzipSync(bytes)),reference), state={level:1};
+    const data=withTaskCatalog(JSON.parse(gunzipSync(bytes)),reference);
+    const state={level:1,activeQuests:[data.quests.find(q=>q.name==='Shooting Cans').id]};
     const {plans}=planSweep({data,state,availability:questAvailability(data,state)});
     assert.equal(plans[0].map,'Ground Zero');assert.ok(plans[0].rows.every(r=>['available','active'].includes(r.status)));
     assert.ok(plans[0].rows.some(r=>r.q.name==='Shooting Cans'));assert.ok(plans[0].rows.every(r=>!r.o.type.startsWith('give')));

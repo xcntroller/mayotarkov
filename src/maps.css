@@ -77,3 +77,149 @@
 .qm-story-icon{color:var(--accent);border-color:#73664e;background:#302d22}.qm-quest[data-quest-kind="story"] .qm-quest-kind{color:var(--accent)}
 .qm-areas{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}.qm-areas polygon{fill:#dab36e35;stroke:#e5ba75;stroke-width:1.5px;stroke-dasharray:4 2;vector-effect:non-scaling-stroke;pointer-events:visiblePainted;cursor:pointer}.qm-areas polygon.is-selected,.qm-areas polygon:hover{fill:#fbd49261;stroke:#ffdfa0}
 .qm-areas polygon.is-done{fill:#869b6d55;stroke:var(--green)}.qm-areas polygon:focus-visible{fill:#fbd49261;stroke:#fff1cf;stroke-width:3px;outline:none}.qm-legend i.qm-area-symbol{border-radius:1px;border:1px dashed #e5ba75;background:#b89a613b}
+
+.qm-layer{margin-left:0}
+.qm-scopes{flex-wrap:wrap;max-width:100%}
+@media(max-width:550px){.qm-scopes{width:100%}.qm-scopes button{flex:auto;min-height:2.4rem}}
+.qm-keys{padding:.55rem .65rem;background:#272c23;border-left:2px solid #6d775c;color:var(--text);font-size:.84rem;line-height:1.45}
+.qm-quest-content>.qm-keys,.qm-picked>.qm-keys{margin-top:.65rem}
+.qm-objective-row>.qm-keys{margin:.5rem 0 0 1.34rem}
+.qm-keys>strong{display:flex;align-items:center;gap:.35rem;color:#c5cfb6;font-size:.77rem}
+.qm-keys ul,.qm-quest .qm-keys ul{list-style:disc;padding:0 0 0 1.05rem;margin:.25rem 0 0}
+.qm-keys li+li,.qm-facts li+li{margin-top:.18rem}
+.qm-keys small,.qm-or{color:var(--muted)}
+.qm-item{display:inline;padding:0;background:transparent;border:none;text-align:left;color:var(--accent);font:inherit;text-decoration:underline;text-decoration-color:#8e7854;text-underline-offset:.15em;cursor:pointer}
+.qm-ref-pin{position:absolute;z-index:2;display:grid;place-items:center;transform:translate(-50%,-50%);width:1.5rem;height:1.5rem;border:1.5px solid currentColor;border-radius:.25rem;box-shadow:0 1px 5px #111c;cursor:pointer;padding:0}
+.qm-extracts-pin{color:#c6f4ce;background:#20492e}.qm-locks-pin{color:#e1ddfa;background:#3e3854}
+.qm-ref-pin.is-selected,.qm-ref-pin:hover,.qm-ref-pin:focus-visible{outline:2px solid #fff3da;outline-offset:2px;z-index:4}
+.qm-ref-pin small{position:absolute;right:-.45rem;top:-.45rem;background:#191c18;color:var(--text);border:1px solid currentColor;border-radius:.5rem;min-width:.9rem;font:600 .61rem/1.3 var(--mono)}
+.qm-legend i.qm-legend-ref{display:grid;place-items:center;width:1rem;height:1rem;border-radius:.18rem;border:1px solid currentColor}
+.qm-legend i.qm-extracts-pin{background:#20492e}.qm-legend i.qm-locks-pin{background:#3e3854}
+.qm-reference-list{padding:.15rem .8rem .7rem}
+.qm-reference{border-bottom:1px solid var(--line);font-size:.91rem;overflow-wrap:anywhere}
+.qm-reference>summary{list-style:none;padding:.75rem .15rem;display:flex;align-items:center;justify-content:space-between;gap:.6rem;cursor:pointer}
+.qm-reference>summary::-webkit-details-marker{display:none}
+.qm-reference>summary strong,.qm-reference>summary small{display:block}
+.qm-reference>summary small{color:var(--muted);font-size:.78rem;margin-top:.17rem}
+.qm-reference[open]>summary>svg{transform:rotate(180deg)}.qm-reference.is-selected>summary strong{color:var(--accent)}
+.qm-reference>div{padding:0 .2rem .65rem}
+.qm-facts{margin:0 0 .25rem;padding:0 0 0 1rem;font-size:.84rem;line-height:1.5}
+.qm-ref-source{display:inline-flex;align-items:center;gap:.3rem;color:var(--muted);margin:.3rem .6rem .1rem 0;font-size:.78rem;text-underline-offset:.15em}
+.qm-reference .qm-quest-link{margin-right:.6rem}
+@media(max-width:550px){
+  .qm-layer{width:100%;order:1}
+  .qm-layer button{flex:1;min-height:2.4rem}
+  .qm-select.qm-quest-select{flex:1 1 50%}
+  .qm-reference>summary{min-height:3rem}
+  .qm-locations button,.qm-reference .qm-quest-link{min-height:2rem}
+}
+
+.qm-quest.is-quest-highlighted > summary,
+.qm-picked.is-quest-highlighted {
+  box-shadow: inset 3px 0 #f6ce83;
+  background-color: #3a3629;
+}
+.qm-pin.is-quest-highlighted:not(.is-selected, .qm-other-floor-pin) {
+  z-index: 3;
+}
+.qm-pin.is-quest-highlighted i {
+  box-shadow: 0 0 0 2px #382e19, 0 0 0 4px #ffdc8a, 0 0 0 6px #18190edb;
+}
+.qm-areas polygon.is-quest-highlighted {
+  stroke: #ffe2a0;
+  stroke-width: 3px;
+  stroke-dasharray: none;
+  fill: #ffd37768;
+}
+.qm-areas polygon.is-quest-highlighted.is-done {
+  fill: #a6cf8e68;
+}
+.qm-sheet.has-quest-highlight :is(.qm-pin, .qm-areas polygon):not(.is-quest-highlighted, .is-selected, :focus-visible, :hover) {
+  opacity: .4;
+}
+
+.qm-pin.qm-other-floor-pin {
+  z-index: 1;
+}
+.qm-pin.qm-other-floor-pin > i,
+.qm-legend i.qm-other-floor-symbol {
+  position: relative;
+  box-sizing: border-box;
+  width: 1.06rem;
+  height: 1.06rem;
+  border: 1.5px dashed currentColor;
+  border-radius: 50%;
+  color: #cbd4c8;
+  background: rgb(26 33 29 / 74%);
+  box-shadow: 0 0 0 1px #232923;
+}
+.qm-other-floor-pin > i > svg {
+  width: .68rem;
+  height: .68rem;
+  stroke-width: 2;
+}
+.qm-other-floor-pin small {
+  position: absolute;
+  top: -.35rem;
+  left: calc(100% - .22rem);
+  min-width: .8rem;
+  padding: 0 .1rem;
+  border: 1px solid currentColor;
+  border-radius: .2rem;
+  color: #d6ddd1;
+  background: #323a33;
+  font: 600 .62rem/1.1 var(--mono);
+  text-align: center;
+}
+.qm-other-floor-pin.is-coincident {
+  transform: translate(calc(-50% + var(--qm-other-x, 0rem)), calc(-50% + var(--qm-other-y, 0rem)));
+}
+.qm-other-floor-pin.is-coincident::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1rem;
+  width: max(0px, hypot(var(--qm-other-x, 0rem), var(--qm-other-y, 0rem)) - .88rem);
+  border-top: 1px dashed #d1d9cb;
+  box-shadow: 0 1px #242b26;
+  transform-origin: left center;
+  transform: rotate(var(--qm-leader-angle, 0deg)) translateX(.54rem);
+  pointer-events: none;
+}
+.qm-other-floor-pin:is(:hover, :focus-visible, .is-quest-highlighted) > i {
+  color: #fff1d2;
+  background: #2f352b;
+  box-shadow: 0 0 0 1px #282419, 0 0 0 3px #efca82, 0 0 0 4px #29271f;
+}
+.qm-other-floor-pin:focus-visible > i {
+  outline: 2px solid #fff4dc;
+  outline-offset: 3px;
+}
+.qm-legend i.qm-other-floor-symbol {
+  flex: none;
+  width: .88rem;
+  height: .88rem;
+}
+.qm-other-floor-symbol::before,
+.qm-other-floor-symbol::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: .35rem;
+  height: .35rem;
+  border: 1.25px solid currentColor;
+  transform: translateX(-50%) scaleY(.55) rotate(45deg);
+}
+.qm-other-floor-symbol::after {
+  top: 44%;
+  border-top-color: transparent;
+  border-left-color: transparent;
+}
+@media (forced-colors: active) {
+  .qm-other-floor-pin:is(:focus-visible, :hover, .is-quest-highlighted) > i {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

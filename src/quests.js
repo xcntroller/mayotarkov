@@ -1,5 +1,5 @@
 import { questAvailability } from './availability.js';
-import { goalCoverage, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
+import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
 
 const pageSize = 25;
 const modes = new Map();
@@ -102,13 +102,13 @@ function distinct(values) { return [...new Set(values.filter(Boolean))].sort((a,
 function filters(ctx, view, quests, kind) {
   const story = kind === 'story';
   const label = taskKinds[kind].toLowerCase();
-  const coverage = goalCoverage(quests, view.goal);
+  const coverage = goalNote(ctx, quests, view.goal);
   const statusOptions = [['all', 'All statuses'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
   const sorts = story ? [['chapter', 'Chapter order'], ['progression', 'Progression'], ['name', 'Chapter name']]
     : [['progression', 'Progression'], ['level', 'Lowest level'], ['xp', 'Highest XP'], ['name', 'Quest name'], ['trader', 'Trader name']];
   return `<div class="q-filters"><label class="q-search">${ctx.icon('search', 17)}<input type="search" data-search aria-label="Search ${label} or objectives" placeholder="Search ${label} or objectives…" value="${ctx.esc(view.query)}"></label>
     ${selectField(ctx, 'scope', 'Status', statusOptions, view.scope)}
-    ${!story ? selectField(ctx, 'goal', 'Required for', goalOptions, view.goal) : ''}
+    ${!story ? selectField(ctx, 'goal', 'Progression goal', goalOptions, view.goal) : ''}
     ${!story ? selectField(ctx, 'trader', 'Trader', [['', 'All traders'], ...distinct(quests.map(q => q.trader))], view.trader) : ''}
     ${selectField(ctx, 'map', 'Location', [['', 'All maps'], ...distinct(quests.flatMap(mapsFor))], view.map)}
     ${!story ? selectField(ctx, 'faction', 'Faction', [['', 'All factions'], ['Any', 'Both factions'], ['USEC', 'USEC only'], ['BEAR', 'BEAR only'], ['unlisted', 'Unlisted']], view.faction) : ''}
@@ -170,26 +170,76 @@ function completionTime(ctx, reason) {
     <button class="btn" type="submit"${disabled}>Save time</button>${value ? `<button class="q-related" type="button" data-clear-time="${ctx.esc(id)}"${disabled}>Clear time</button>` : ''}</form>`;
 }
 
+function questLinkById(ctx, id) {
+  const quest = ctx.data.quests.find(q => q.id === id);
+  return quest ? `<button type="button" class="q-related" data-req="${ctx.esc(id)}">${ctx.esc(quest.name)}</button>` : 'Unlisted quest';
+}
+
+function qualifyingTasks(ctx, reason) {
+  if (!reason.qualifyingQuestIds?.length && !reason.qualifyingGroups?.length) return '';
+  const finished = new Set(ctx.state.completedQuests);
+  const groups = reason.qualifyingGroups?.length ? reason.qualifyingGroups : reason.qualifyingQuestIds.map(id => ({
+    rule: 'all', questIds: [id], complete: finished.has(id)
+  }));
+  const rows = groups.map(group => {
+    const links = group.questIds.map(id => questLinkById(ctx,id));
+    const condition = links.length > 1 ? `<small>${group.rule === 'any' ? 'Any one' : 'All required'} for one credit</small>` : '';
+    return `<li>${group.complete ? ctx.icon('check',15) : '<span aria-hidden="true">·</span>'}<div>${condition}${links.join(group.rule === 'any' ? ' or ' : ' + ')}${group.complete ? '<span class="q-sr"> · completed</span>' : ''}</div></li>`;
+  }).join('');
+  return `<details class="q-qualifying"><summary>Qualifying quests <small>${ctx.esc(reason.completedCount)} / ${ctx.esc(reason.requiredCount)} credits</small></summary><ul>${rows}</ul></details>`;
+}
+
+function kappaLinks(ctx, quest) {
+  const edges = quest.kappaOptions || quest.kappaPath?.via || [];
+  const states = {complete:'completed',active:'active',failed:'failed'};
+  const rows = new Set();
+  for (const edge of edges) {
+    if (edge.questId === quest.id) continue;
+    const related = questLinkById(ctx,edge.questId);
+    if (edge.stage === 'trader') {
+      rows.add(`Unlocks ${ctx.esc(edge.trader)} for ${related}.`);
+    } else if (edge.stage === 'counter') {
+      const threshold = `${edge.requiredCredits} of ${edge.groupCount} qualifying credits`;
+      rows.add(`${related} requires ${threshold}. This task ${quest.kappaOptions ? 'is an option in its group' : 'is required to reach that total'}.`);
+    } else {
+      const status = edge.statuses.map(state => states[state]).filter(Boolean).join(' or ');
+      rows.add(`Required ${status ? '(' + status + ') ' : ''}for ${related}.`);
+    }
+  }
+  return rows.size ? `<div class="q-kappa-links">${[...rows].map(text => `<p>${text}</p>`).join('')}</div>` : '';
+}
+
 function requirements(ctx, reasons) {
   if (!reasons.length) return '<p class="q-note">No start requirements listed.</p>';
   const labels = {met:'Met', unmet:'Unmet', unknown:'Unconfirmed'};
   return `<ul class="q-conditions">${reasons.map(reason => {
-    const marker = `<span class="q-condition-state q-condition-${reason.state}">${ctx.icon(reason.state === 'met' ? 'check' : reason.state === 'unknown' ? 'circle-help' : 'lock', 14)}${labels[reason.state]}</span>`;
+    const marker = `<span class="q-condition-state q-condition-${reason.state}">${ctx.icon(reason.state === 'met' ? 'check' : reason.state === 'unknown' ? 'circle-help' : 'lock', 14)}${reason.state === 'unknown' && reason.unknownKind === 'source' ? 'Unverified rule' : labels[reason.state]}</span>`;
     const label = ctx.esc(reason.label);
     const evidence = reason.evidenceLabel ? `<small class="q-evidence">${ctx.esc(reason.evidenceLabel)}</small>` : '';
-    const chapter = reason.questId && reason.objectiveId ? ctx.data.quests.find(q => q.id === reason.questId) : null;
+    const chapter = reason.questId ? ctx.data.quests.find(q => q.id === reason.questId) : null;
     const evidenceLink = chapter ? `<button class="q-related" type="button" data-req="${ctx.esc(chapter.id)}">View ${ctx.esc(chapter.name)}</button>` : '';
     const source = sourceLink(ctx, reason.source, 'Source');
+    if (reason.profileField) {
+      return `<li>${marker}<div>${label} <button type="button" class="q-related" data-character-field="${ctx.esc(reason.profileField)}">${ctx.readOnly ? 'View' : 'Edit'} character</button> ${source}${evidence}</div></li>`;
+    }
+    const pool = qualifyingTasks(ctx,reason);
     if (reason.key) {
-      return `<li>${marker}<div><label class="q-condition-check"><input type="checkbox" data-gate="${ctx.esc(reason.key)}"${reason.state === 'met' ? ' checked' : ''}${ctx.readOnly ? ' disabled' : ''}>${label}</label> ${evidenceLink} ${source}${evidence}${completionTime(ctx, reason)}</div></li>`;
+      return `<li>${marker}<div><label class="q-condition-check"><input type="checkbox" data-gate="${ctx.esc(reason.key)}"${reason.state === 'met' ? ' checked' : ''}${ctx.readOnly ? ' disabled' : ''}>${label}</label> ${evidenceLink} ${source}${evidence}${pool}${completionTime(ctx, reason)}</div></li>`;
     }
     if (reason.traderId && reason.traderMetric) {
       const field = reason.traderMetric === 'level' ? 'trader level' : 'trader standing';
       const action = ctx.readOnly ? 'View trader' : (reason.state === 'unknown' ? 'Set ' : 'Edit ') + field;
-      return `<li>${marker}<div>${label} <button type="button" class="q-related" data-trader-profile="${ctx.esc(reason.traderId)}" data-trader-metric="${ctx.esc(reason.traderMetric)}">${action}</button></div></li>`;
+      return `<li>${marker}<div>${label} <button type="button" class="q-related" data-trader-profile="${ctx.esc(reason.traderId)}" data-trader-metric="${ctx.esc(reason.traderMetric)}">${action}</button> ${source}${evidence}</div></li>`;
     }
-    return `<li>${marker}<div>${reason.questId ? `<button class="q-related" type="button" data-req="${ctx.esc(reason.questId)}">${label}</button>` : `<span>${label}</span>`} ${source}${evidence}${completionTime(ctx, reason)}</div></li>`;
+    return `<li>${marker}<div>${reason.questId ? `<button class="q-related" type="button" data-req="${ctx.esc(reason.questId)}">${label}</button>` : `<span>${label}</span>`} ${source}${evidence}${pool}${completionTime(ctx, reason)}</div></li>`;
   }).join('')}</ul>`;
+}
+
+function startNotes(ctx, quest) {
+  const notes = quest.startReference?.notes || [];
+  if (!notes.length) return '';
+  return `<details class="q-start-notes"><summary>Start requirement sources</summary><ul>${notes.map(note =>
+    `<li>${ctx.esc(note.text)} ${sourceLink(ctx,note.source,'Source')}</li>`).join('')}</ul></details>`;
 }
 
 function objectiveChecklist(ctx, q) {
@@ -233,7 +283,7 @@ function dossier(ctx, q, result) {
     ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="${story ? 'Checked chapter steps' : 'Required objective progress'}"></progress>` : ''}
     ${story && q.referenceCoverage?.partial ? '<p class="q-branch-note">The chapter source lists only some objectives.</p>' : ''}
     ${story && q.branching ? '<p class="q-branch-note">This chapter has alternative paths. Check the steps you took.</p>' : ''}${objectiveChecklist(ctx, q)}</section>`;
-  const statusSections = `<section><div class="q-section-head"><h3>Start requirements</h3></div>${requirements(ctx, reasons)}</section>
+  const statusSections = `<section><div class="q-section-head"><h3>Start requirements</h3></div>${requirements(ctx, reasons)}${startNotes(ctx,q)}</section>
     <section><div class="q-section-head"><h3>${story ? 'Recorded chapter status' : 'Recorded quest status'}</h3></div><div class="q-state-actions">
     ${complete ? `<button class="btn" type="button" data-complete="${esc(q.id)}"${disabled}>${story ? 'Reopen chapter' : 'Reopen quest'}</button>` :
       `<button class="btn primary" type="button" data-complete="${esc(q.id)}"${disabled}>Mark completed</button>
@@ -242,8 +292,9 @@ function dossier(ctx, q, result) {
   return `<article id="quest-detail-${esc(q.id)}" class="q-dossier">
     <button class="q-back" type="button" data-q-back>${ctx.icon('chevron-left', 15)}Quest index</button>
     <header class="q-dossier-head">${story ? '' : portrait(ctx, q, true)}<div>${story ? '' : `<div class="q-contact">${esc(q.trader || 'Trader')}</div>`}<h2 tabindex="-1">${esc(q.name)}</h2><div class="q-row-flags">${statusMark(ctx, status)}${goalTags(q)}</div></div></header>
+    ${kappaLinks(ctx,q)}
     ${story && q.description ? `<p class="q-chapter-description">${esc(q.description)}</p>` : ''}
-    ${story ? storyFacts(ctx, q) : `<dl class="q-facts"><div><dt>Location</dt><dd>${esc(maps.length ? maps.join(', ') : q.map || 'Unlisted')}</dd></div><div><dt>Minimum level</dt><dd>${q.level || 'Unlisted'}</dd></div><div><dt>Faction</dt><dd>${esc(q.faction === 'Any' ? 'Both' : q.faction || 'Unlisted')}</dd></div><div><dt>Experience</dt><dd>${Number(q.xp || 0).toLocaleString('en-US')} XP</dd></div></dl>`}
+    ${story ? storyFacts(ctx, q) : `<dl class="q-facts"><div><dt>Location</dt><dd>${esc(maps.length ? maps.join(', ') : q.map || 'Unlisted')}</dd></div><div><dt>Minimum PMC level</dt><dd>${q.level ?? (q.gates?.minimumLevel === 0 ? 'No listed minimum' : 'Unknown')}</dd></div><div><dt>Faction</dt><dd>${esc(q.faction === 'Any' ? 'Both' : q.faction || 'Unlisted')}</dd></div><div><dt>Experience</dt><dd>${Number(q.xp || 0).toLocaleString('en-US')} XP</dd></div></dl>`}
     <div class="q-links"><button type="button" data-track="${esc(q.id)}" aria-pressed="${tracked}"${disabled}>${ctx.icon('bookmark', 16)}${tracked ? 'Tracked' : story ? 'Track chapter' : 'Track quest'}</button>
       ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}${sourceLink(ctx, q.wikiUrl || q.url, story ? 'Chapter source' : q.wikiUrl ? 'Wiki reference' : 'Quest reference')}</div>
     ${story ? statusSections + objectiveSection : objectiveSection + statusSections}
@@ -317,7 +368,7 @@ export function bindQuests(ctx, container) {
     results ??= ctx.availability || questAvailability(ctx.data, ctx.state);
     root.querySelector('[data-q-panels]').innerHTML = panels(ctx, view, results, quests, mode.kind);
     const coverage = root.querySelector('[data-q-coverage]');
-    coverage.textContent = goalCoverage(quests, view.goal);
+    coverage.innerHTML = goalNote(ctx, quests, view.goal);
     coverage.hidden = !coverage.textContent;
     restoreIndex();
   };
@@ -406,7 +457,8 @@ export function bindQuests(ctx, container) {
       Object.assign(view, initialView(mode.kind));
       ctx.setSelectedQuest?.('');
       ctx.rerender();
-    } else if ('traderProfile' in d) ctx.openProfile?.(d.traderProfile, d.traderMetric);
+    } else if ('characterField' in d) ctx.openProfile?.(d.characterField);
+    else if ('traderProfile' in d) ctx.openProfile?.(d.traderProfile, d.traderMetric);
     else if ('showMap' in d) ctx.showQuestMap(d.showMap);
     else if (!ctx.readOnly) {
       const q = selected();

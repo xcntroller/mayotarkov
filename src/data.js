@@ -5,7 +5,7 @@ import storyReference from './story-chapters.json' with { type: 'json' };
 
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
-const QUEST_SCHEMA = 2;
+const QUEST_SCHEMA = 3;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 
@@ -200,6 +200,21 @@ function normalizeCrafts(feeds, items) {
   });
 }
 
+// A player's level can rule out a loyalty tier even when no trader record has been entered.
+export function traderLevelFloors(traders) {
+  const floors = {};
+  for (const trader of Object.values(traders)) {
+    const tiers = {};
+    for (const tier of trader.levels || []) {
+      if (Number.isInteger(tier.level) && tier.level > 0 && Number.isInteger(tier.requiredPlayerLevel) && tier.requiredPlayerLevel >= 0) {
+        tiers[tier.level] = tier.requiredPlayerLevel;
+      }
+    }
+    if (Object.keys(tiers).length) floors[trader.id] = tiers;
+  }
+  return floors;
+}
+
 export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null }, reference, bundledImages = [], status = 'live') {
   const bundled = new Set(bundledImages);
   const traderNames = Object.fromEntries(Object.values(feeds.traders).map(trader => [
@@ -208,7 +223,7 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdate
   const items = normalizeItems(feeds, traderNames, bundled);
   return {
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
-    crafts: normalizeCrafts(feeds, items),
+    crafts: normalizeCrafts(feeds, items), traderLevelFloors: traderLevelFloors(feeds.traders),
     source: {
       provider: 'tarkov.dev', mode, questSchema: QUEST_SCHEMA, status, updatedAt, questUpdatedAt, fetchedAt: new Date().toISOString(), bundledImages,
       ...(feeds.season ? { season: { id: feeds.season.id, name: localize(feeds.season_en, feeds.season.name),

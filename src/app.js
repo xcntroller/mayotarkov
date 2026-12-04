@@ -30,15 +30,16 @@ let mode = 'regular', pendingMode = '', failedMode = '', generation = 0;
 let storageKey = profilePrefix;
 let currentRoute, questTab, requestedQuestId;
 readRoute();
-let mapEntry = 0;
+let mapEntry = Symbol('map entry');
 let displayedReadOnly = false;
 let availabilityTimer;
 function context() {
   let availability;
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem,
-    openProfile: (traderId, metric) => showOverlay('profile',traderId,metric), hasQuestMap: id => hasQuestMap(id,mode,data.source.season?.id,data.quests),
+    openProfile: (id, metric) => showOverlay('profile',id,metric),
+    hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
     questTab, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
-    openMap: map => navigateHash(questLink('map', {map, mode})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
+    openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
     get availability() {
       if (availability) return availability;
       availability = questAvailability(data,state);
@@ -86,13 +87,15 @@ function setSelectedQuest(id) {
 function showQuestMap(id) {
   navigateHash(questLink('map', {quest:id,mode}));
 }
-function setMapParams({map,quest,scope,floor}) {
+function setMapParams({map,quest,scope,floor,layer,faction}) {
   if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
-  if (scope === 'all' || scope === 'tracked') params.set('scope',scope);
+  if (scope) params.set('scope',scope);
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
+  if (['extracts','locks'].includes(layer)) params.set('layer',layer);
+  if (layer === 'extracts' && ['pmc','scav'].includes(faction)) params.set('faction',faction);
   const target = questLink('map',params);
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
@@ -140,7 +143,7 @@ function useData(next) {
   if (priorKey !== storageKey) {
     storageFailed = unsavedProfiles.has(storageKey);
     state = unsavedProfiles.get(storageKey) || readProfile();
-    mapEntry++;
+    mapEntry = Symbol('map entry');
   }
 }
 async function switchMode(target, remember = true) {
@@ -188,7 +191,7 @@ function go(route) {
 function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
-    name:'Operator', level:1, faction:'', traderLevels:{}, traderStanding:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
+    name:'Operator', level:1, faction:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
     completedQuests:[], questCompletedAt:{}, completedObjectives:{}, skillLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
@@ -209,12 +212,14 @@ function readProfile(fallback) {
       if (Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= Date.now()) initial.questCompletedAt[id] = timestamp;
     }
     if (Number.isInteger(saved.level) && saved.level >= 1 && saved.level <= 79) initial.level = saved.level;
+    if (Number.isSafeInteger(saved.prestige) && saved.prestige >= 0) initial.prestige = saved.prestige;
+    if (typeof saved.eodEntitlement === 'boolean') initial.eodEntitlement = saved.eodEntitlement;
     if (['USEC', 'BEAR'].includes(saved.faction)) initial.faction = saved.faction;
     if (Array.isArray(saved.cultistSlots)) initial.cultistSlots = saved.cultistSlots.filter(id => typeof id === 'string').slice(0,5);
     for (const key of ['completedObjectives','skillLevels','traderLevels','traderStanding']) {
       if (!saved[key] || typeof saved[key] !== 'object' || Array.isArray(saved[key])) continue;
       for (const [id,val] of Object.entries(saved[key])) {
-        if (key === 'traderLevels' && Number.isInteger(val) && val >= 1 && val <= 4) initial[key][id] = val;
+        if (key === 'traderLevels' && Number.isInteger(val) && val >= 0 && val <= 4) initial[key][id] = val;
         if (key === 'traderStanding' && Number.isFinite(val)) initial[key][id] = val;
         if (key === 'skillLevels' && Number.isInteger(val) && val >= 0 && val <= 51) initial.skillLevels[id] = val;
         if (key === 'completedObjectives' && Array.isArray(val)) initial.completedObjectives[id] = val.filter(x => typeof x === 'string');
@@ -428,7 +433,7 @@ function showOverlay(kind, traderId, traderMetric) {
       return `<div class="profile-trader-row" role="group" aria-label="${name}" tabindex="-1">
         <strong>${name}</strong><div class="profile-trader-inputs">
         ${record.metrics.has('level') ? `<label>Loyalty level<select data-trader-level="${id}" aria-label="${name} loyalty level" ${locked}>
-          <option value="">Unknown</option>${[1,2,3,4].map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
+          <option value="">Unknown</option><option value="0">Locked</option>${[1,2,3,4].map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
         ${record.metrics.has('reputation') ? `<label>Standing<input data-trader-standing="${id}" aria-label="${name} standing" type="number" step="any"
           placeholder="Unknown" value="${esc(standing ?? '')}" ${locked}></label>` : ''}</div></div>`;
     }).join('');
@@ -438,11 +443,24 @@ function showOverlay(kind, traderId, traderMetric) {
         <label>Operator name<input name="name" ${locked} value="${esc(state.name)}" required maxlength="30" autocomplete="off"></label>
         <div class="profile-fields"><label>Character level<input type="number" name="level" min="1" max="79" step="1" required ${locked} value="${state.level}"></label>
         <label>Faction<select name="faction" ${locked}>${[['','Not set'],['USEC','USEC'],['BEAR','BEAR']].map(([value,label]) => `<option value="${value}">${label}</option>`).join('')}</select></label></div>
+        <details class="profile-traders profile-unlocks"><summary>Prestige and edition</summary>
+          <div class="profile-fields"><label>Prestige rank<input name="prestige" type="number" min="0" step="1" placeholder="Unknown" value="${esc(original.prestige ?? '')}" ${locked}></label>
+          <label>Edge of Darkness entitlement<select name="eodEntitlement" ${locked}>
+            <option value="">Unknown</option><option value="yes">Owned, including upgrades</option><option value="no">Never owned</option>
+          </select></label></div></details>
         ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary>${traderRows}</details>` : ''}
         <button class="btn primary" type="submit" ${locked}>Save profile</button>
       </form></div>`;
     const traderFields = dialog.querySelectorAll('[data-trader-level], [data-trader-standing]');
     dialog.querySelector('[name="faction"]').value = original.faction;
+    const entitlement = dialog.querySelector('[name="eodEntitlement"]');
+    entitlement.value = original.eodEntitlement == null ? '' : original.eodEntitlement ? 'yes' : 'no';
+    if (['prestige','eodEntitlement'].includes(traderId)) {
+      const field = dialog.querySelector('[name="' + traderId + '"]');
+      const details = field.closest('details');
+      details.open = true;
+      traderFocus = field.disabled ? details.querySelector('summary') : field;
+    }
     for (const input of dialog.querySelectorAll('[data-trader-level]')) {
       input.value = String(original.traderLevels?.[input.dataset.traderLevel] ?? '');
     }
@@ -459,7 +477,10 @@ function showOverlay(kind, traderId, traderMetric) {
       const form = event.currentTarget;
       if (!form.reportValidity() || isSeasonReadOnly()) return;
       const fields = form.elements;
-      const edits = {name: fields.name.value.trim() || 'Operator', level: Number(fields.level.value), faction: fields.faction.value};
+      const edits = {name: fields.name.value.trim() || 'Operator', level: Number(fields.level.value), faction: fields.faction.value,
+        prestige: fields.prestige.value === '' ? null : Number(fields.prestige.value),
+        eodEntitlement: fields.eodEntitlement.value === '' ? null : fields.eodEntitlement.value === 'yes'};
+      if (edits.prestige !== null && !Number.isSafeInteger(edits.prestige)) return;
       const patch = Object.fromEntries(Object.entries(edits).filter(([key,value]) => value !== original[key]));
       for (const input of traderFields) {
         const key = input.hasAttribute('data-trader-level') ? 'traderLevels' : 'traderStanding';
@@ -487,7 +508,7 @@ function fillSource() {
   const questsUpdated = Date.parse(source.questUpdatedAt);
   const labels = {snapshot:'Bundled snapshot',cached:'Browser cache',offline:'Offline snapshot or cache',live:'Live feed'};
   dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2><p>Items, prices, side tasks and crafts come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev ${MODES[mode]} feed</a>. Prices are community observations and may change between scans.</p>
-    ${story ? `<p>Story chapters use the bundled <a href="${esc(story.modeUrls[mode])}" target="_blank" rel="noopener noreferrer">TarkovTracker catalogue v${esc(story.version)}</a> and <a href="${esc(story.mapSource)}" target="_blank" rel="noopener noreferrer">community map placements</a>. Story unlocks and the Lightkeeper access chain also use the <a href="https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=${providerMode(mode)}" target="_blank" rel="noopener noreferrer">TarkovTracker task catalogue</a>.</p>` : ''}<dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}<div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div>${Number.isFinite(questsUpdated) ? `<div><dt>Quest feed updated</dt><dd>${esc(new Date(questsUpdated).toLocaleString())}</dd></div>` : ''}</dl><button class="btn" id="sync-data" ${syncGeneration === generation ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncGeneration === generation ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>. Cultist altar screenshot by <a href="https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&amp;name=orig" target="_blank" rel="noopener noreferrer">@k4ren_log</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
+    ${story ? `<p>Story chapters use the bundled <a href="${esc(story.modeUrls[mode])}" target="_blank" rel="noopener noreferrer">TarkovTracker catalogue v${esc(story.version)}</a> and <a href="${esc(story.mapSource)}" target="_blank" rel="noopener noreferrer">community map placements</a>. Trader quest groups, story unlocks, and the Lightkeeper access chain also use the <a href="https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=${providerMode(mode)}" target="_blank" rel="noopener noreferrer">TarkovTracker task catalogue</a>.</p>` : ''}<dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}<div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div>${Number.isFinite(questsUpdated) ? `<div><dt>Quest feed updated</dt><dd>${esc(new Date(questsUpdated).toLocaleString())}</dd></div>` : ''}</dl><button class="btn" id="sync-data" ${syncGeneration === generation ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncGeneration === generation ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>. Cultist altar screenshot by <a href="https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&amp;name=orig" target="_blank" rel="noopener noreferrer">@k4ren_log</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
   dialog.querySelector('#sync-data').addEventListener('click',() => sync(true));
 }
 // A price refresh keeps expanded recipes, the active control and its in-progress input.
@@ -586,7 +607,7 @@ window.addEventListener('storage', e => {
 });
 window.addEventListener('hashchange',() => {
   readRoute();
-  mapEntry++;
+  mapEntry = Symbol('map entry');
   setNav(false); if (dialog.open) dialog.close();
   const target = linkedMode();
   if (target && target !== (pendingMode || mode)) void switchMode(target);

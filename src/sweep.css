@@ -47,3 +47,31 @@
   .sw-aside { border-left:0; padding-left:0; }
   .sw-quest header { align-items:flex-start; flex-direction:column; }
 }
+.sw-prep { margin:1.15rem 0 1.25rem; }
+.sw-prep > h4 { margin:0 0 .8rem; font-size:1.3rem; }
+.sw-prep-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.8rem; }
+.sw-prep-group { padding:.85rem .95rem; min-width:0; border:1px solid var(--line); background:color-mix(in srgb,var(--bg) 62%,var(--panel)); }
+.sw-prep-group h4 { color:var(--accent); font-size:.94rem; }
+.sw-prep-group ul { margin:.6rem 0 0; padding:0; list-style:none; }
+.sw-prep-group li { margin:0; padding:.45rem 0; border-top:1px solid var(--line); line-height:1.35; }
+.sw-prep-group li:last-child { padding-bottom:0; }
+.sw-prep-row { overflow-wrap:anywhere; }
+.sw-prep-row > b { color:var(--text); font-variant-numeric:tabular-nums; }
+.sw-prep-group li > small { display:block; margin-top:.22rem; color:var(--muted); line-height:1.4; font-size:.78rem; }
+.sw-or,.sw-no-prep { color:var(--muted); }
+.sw-item-link { display:inline; max-width:100%; padding:0; text-align:left; font:inherit; line-height:inherit; color:inherit; border:0; border-bottom:1px dotted var(--muted); background:none; cursor:pointer; }
+.sw-item-link:hover,.sw-item-link:focus-visible { color:var(--accent); border-color:currentColor; }
+.sw-prep-group a { color:var(--accent); }
+.sw-prep-group[data-sweep-group="collect"] h4 { color:var(--green); }
+.sw-choices { display:inline; }
+.sw-choices summary { display:inline list-item; padding:0; }
+.sw-choices > div { margin:.4rem 0; line-height:1.65; }
+.sw-prep [data-sweep-access]:not(:empty) { margin-top:.8rem; }
+@media (max-width:520px) {
+  .sw-prep-grid { grid-template-columns:minmax(0,1fr); gap:.5rem; }
+  .sw-prep-group { padding:.65rem .75rem; }
+}
+.sw-pack-line { display:grid; grid-template-columns:16px minmax(0,1fr); align-items:start; column-gap:.5rem; }
+.sw-pack-check { appearance:auto; width:15px; height:15px; margin:.2rem 0 0; accent-color:var(--green); cursor:pointer; }
+.sw-pack-line > small { grid-column:2; }
+.sw-pack-line:has(.sw-pack-check:checked) .sw-prep-row { color:var(--green); }

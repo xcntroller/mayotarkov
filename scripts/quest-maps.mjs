@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MODES, providerMode, questMapFile } from '../src/modes.js';
 import { matchesObjectiveMap } from '../src/quest-objectives.js';
+import { extractionReference, lockReference, mapEntryReferences } from './map-extraction-references.mjs';
 
 const configRevision = '0d4ade4df72acbadb01787faf82ea355716af979';
 const artworkRevision = '5a8b6115d1c0cf56f2ebaac1a96fa5ae3074d178';
@@ -158,14 +159,68 @@ function addObjectives(record, tasks, descriptions, position, floors) {
   }
 }
 
+// Distinguish an unpublished or out-of-frame point from a real position on the edge.
+function accessPosition(raw, position, floors) {
+  const point = raw.position;
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)
+    || point.x === 0 && point.y === 0 && point.z === 0) return { floorIds: [], elevation: null };
+  const elevation = Number.isFinite(point.y) ? rounded(point.y, 1) : null;
+  const projected = position(point.x, point.z);
+  return { ...projected, elevation, floorIds: projected ? classifyFloor(floors, point, raw.bottom, raw.top) : [] };
+}
+
+export function mapAccess(variant, names, mode, position, floors, taskNames = {}) {
+  const extracts = [];
+  const seen = new Set();
+  for (const raw of variant.extracts || []) {
+    const name = names[raw.name] || raw.name;
+    const faction = ['pmc', 'scav', 'shared'].includes(raw.faction) ? raw.faction : null;
+    const reference = extractionReference(variant.normalizedName, name, mode, faction);
+    if (!reference) continue;
+    // Some zones use one upstream ID for distinct faction positions. Night Factory
+    // also has two Gate 3 positions with no published faction for either.
+    const tag = [raw.id, faction || 'unknown', raw.position?.x, raw.position?.z].join(':');
+    if (seen.has(tag)) continue;
+    seen.add(tag);
+    const transfer = raw.transferItem;
+    extracts.push({
+      id: tag, sourceId: raw.id, nameKey: raw.name, name, faction,
+      ...accessPosition(raw, position, floors),
+      ...(transfer?.item && { transfer: { itemId: transfer.item, count: Number.isFinite(transfer.count) ? transfer.count : null } }),
+      // The public feed repeats the same switch list on every Customs and Labs
+      // extraction, including paid vehicles and the backpack-only vent. Only
+      // an exit-specific reference can establish that a switch is required.
+      ...reference,
+    });
+  }
+  const locks = (variant.locks || []).map(raw => ({
+    id: raw.id, keyId: raw.key ?? null, lockType: raw.lockType ?? null,
+    needsPower: raw.needsPower === true ? true : null,
+    ...accessPosition(raw, position, floors), ...lockReference(variant.normalizedName, raw.key),
+  }));
+  const accessKeys = [...new Set(variant.accessKeys || [])];
+  // Story inventory (e.g. the Alpha-1 evidence container) is published under tasks,
+  // not in the market item catalogue.
+  const accessKeyNames = Object.fromEntries(accessKeys.flatMap(id =>
+    taskNames[id + ' Name'] ? [[id, taskNames[id + ' Name']]] : []));
+  return {
+    accessKeys,
+    ...(Object.keys(accessKeyNames).length && { accessKeyNames }),
+    ...mapEntryReferences[variant.normalizedName],
+    accessKeysMinPlayerLevel: Number.isFinite(variant.accessKeysMinPlayerLevel) ? variant.accessKeysMinPlayerLevel : null,
+    extracts, locks,
+  };
+}
+
 async function loadModeFeed(mode) {
   const feedRoot = `https://json.tarkov.dev/${providerMode(mode)}/`;
   const readSeason = async () => (await json(feedRoot + 'season')).data?.id;
   const seasonId = mode === 'seasonal' ? await readSeason() : null;
-  const [mapFeed, mapNames, taskResponse, taskNames] = await Promise.all([
-    json(feedRoot + 'maps'), json(feedRoot + 'maps_en'), request(feedRoot + 'tasks'), json(feedRoot + 'tasks_en'),
+  const [mapResponse, mapNames, taskResponse, taskNames] = await Promise.all([
+    request(feedRoot + 'maps'), json(feedRoot + 'maps_en'), request(feedRoot + 'tasks'), json(feedRoot + 'tasks_en'),
   ]);
-  const tasks = (await taskResponse.json()).data.tasks;
+  const [mapFeed, taskFeed] = await Promise.all([mapResponse.json(), taskResponse.json()]);
+  const tasks = taskFeed.data.tasks;
   if (mode === 'seasonal' && (!seasonId || seasonId !== await readSeason())) {
     throw new Error('Season changed or could not be verified while generating the quest atlas. Retry the generation.');
   }
@@ -173,6 +228,8 @@ async function loadModeFeed(mode) {
   const output = {
     mode, feedRoot, ...(seasonId ? {seasonId} : {}), updatedAt: new Date(taskResponse.headers.get('last-modified') || Date.now()).toISOString(),
     source: 'https://json.tarkov.dev/endpoints', configUrl,
+    mapFeedUrl: feedRoot + 'maps',
+    mapUpdatedAt: mapResponse.headers.get('last-modified') ? new Date(mapResponse.headers.get('last-modified')).toISOString() : null,
     artworkSource: 'https://github.com/the-hideout/tarkov-dev-svg-maps/tree/' + artworkRevision,
     maps: [],
   };
@@ -198,8 +255,11 @@ async function main() {
       for (const {variants, names, descriptions, tasks, output} of modes) {
         for (const variant of variants.filter(v => aliases.has(v.normalizedName))) {
           const record = {id:variant.id, name:names[variant.name], slug:variant.normalizedName, locations:[], unpositioned:[]};
+          Object.assign(record, mapAccess(variant, names, output.mode, frame.position, floors, descriptions));
           addObjectives(record, tasks, descriptions, frame.position, floors);
-          record.locations.forEach(row => row.floorIds.forEach(floor => relevant.add(floor)));
+          for (const row of [...record.locations, ...record.extracts, ...record.locks]) {
+            row.floorIds.forEach(floor => relevant.add(floor));
+          }
           records.push({record, output});
         }
       }

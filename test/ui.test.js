@@ -139,10 +139,10 @@ test('the tracker can confirm a shared chapter gate, bookmark a quest, and recor
   const id = row.dataset.questSelect;
   row.click();
   const status = () => page.get('.q-dossier-head .q-status').textContent.trim();
-  assert.equal(status(), 'Needs confirmation');
+  assert.equal(status(), 'Locked');
   assert.match(page.get('[data-gate="boreas-c1-drives"]').parentElement.textContent, /hard drives/i);
   page.get(`[data-track="${id}"]`).click();
-  assert.equal(status(), 'Needs confirmation');
+  assert.equal(status(), 'Locked');
   assert.deepEqual(page.profile().activeQuests, []);
   page.get('[data-gate="boreas-c1-drives"]').click();
   assert.ok(page.profile().confirmedGates.includes('boreas-c1-drives'));
@@ -155,7 +155,7 @@ test('the tracker can confirm a shared chapter gate, bookmark a quest, and recor
   assert.ok(!page.profile().activeQuests.includes(id));
   page.get(`[data-fail="${id}"]`).click();
   page.get('[data-gate="boreas-c1-drives"]').click();
-  assert.equal(status(), 'Needs confirmation');
+  assert.equal(status(), 'Locked');
 });
 
 test('quest filters and sorting apply together across index pages', async t => {
@@ -348,6 +348,17 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   trackerButton.click();
   await window.happyDOM.waitUntilComplete();
 
+  assert.equal(get('.q-dossier-head .q-status').textContent.trim(),'Locked');
+  get(`[data-show-map="${quest}"]`).click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(get('[data-qm-scope="all"]').getAttribute('aria-pressed'),'true');
+  assert.match(get(`[data-qm-quest="${quest}"] summary`).textContent,/Locked/);
+  get('[data-qm-scope="available"]').click();
+  assert.equal(window.document.querySelector(`[data-qm-quest="${quest}"]`),null);
+
+  window.location.hash = '#quests/side?quest=' + quest;
+  await window.happyDOM.waitUntilComplete();
+  get(`[data-active="${quest}"]`).click();
   get(`[data-show-map="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
   assert.ok(window.location.hash.startsWith('#quests/map?'));
@@ -355,6 +366,7 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   assert.match(get('.qm-canvas').getAttribute('aria-label'), /^Ground Zero quest map/);
   assert.equal(get('[data-qm-select="quest"] option[selected]').value, quest);
   assert.equal(get('.qm-picked h3').textContent, 'First in Line');
+  assert.equal(get('[data-qm-scope="active"]').getAttribute('aria-pressed'),'true');
   assert.ok(get('[data-qm-pin][aria-pressed="true"]'));
 
   get(`.qm-picked [data-qm-open="${quest}"]`).click();
@@ -365,6 +377,46 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   assert.ok(get(`#quest-detail-${quest} input[data-objective]`));
 });
 
+
+test('opening Quest map shows available offers and returns to them after browsing active quests', async t => {
+  const {regular} = await gameDataByMode();
+  const tour = regular.quests.find(q => q.kind === 'story' && q.name === 'Tour');
+  const active = regular.quests.find(q => q.slug === 'shooting-cans');
+  const locked = regular.quests.find(q => q.slug === 'first-in-line');
+  const {window,get} = await browser(t)('quests/map',{activeQuests:[active.id]});
+  await waitForState(() => window.document.querySelector('[data-qm-scope="available"]'),'The map should load its quest filters');
+  const row = quest => window.document.querySelector(`[data-qm-quest="${quest.id}"]`);
+  assert.equal(get('[data-qm-scope="available"]').getAttribute('aria-pressed'),'true');
+  assert.ok(row(tour));
+  assert.equal(row(active),null);
+  assert.equal(row(locked),null);
+  get('[data-qm-scope="active"]').click();
+  assert.ok(row(active));
+  assert.match(window.location.hash,/scope=active/);
+  window.location.hash = '#quests';
+  await window.happyDOM.waitUntilComplete();
+  window.location.hash = get('[data-quest-tab="map"]').getAttribute('href');
+  await window.happyDOM.waitUntilComplete();
+  assert.ok(row(tour));
+  assert.equal(row(active),null);
+  assert.equal(get('[data-qm-scope="available"]').getAttribute('aria-pressed'),'true');
+});
+
+test('a mixed sweep opens both playable statuses on the map and excludes locked quests', async t => {
+  const {regular} = await gameDataByMode();
+  const active = regular.quests.find(q => q.slug === 'shooting-cans');
+  const available = regular.quests.find(q => q.slug === 'first-in-line');
+  const locked = regular.quests.find(q => q.slug === 'burning-rubber');
+  const tour = regular.quests.find(q => q.kind === 'story' && q.name === 'Tour');
+  const {window,get} = await browser(t)('quests/sweep',{activeQuests:[active.id],completedObjectives:{[tour.id]:['68c81d6e82b7593afaa638e0']}});
+  if (!get('[data-sweep-available]').checked) get('[data-sweep-available]').click();
+  get('[data-sweep-map]').click();
+  await waitForState(() => window.document.querySelector('[data-qm-select="map"]'),'Mixed sweep should open its recommended map');
+  assert.equal(get('[data-qm-scope="playable"]').getAttribute('aria-pressed'),'true');
+  assert.ok(get(`[data-qm-quest="${active.id}"]`));
+  assert.ok(get(`[data-qm-quest="${available.id}"]`));
+  assert.equal(window.document.querySelector(`[data-qm-quest="${locked.id}"]`),null);
+});
 
 test('a bookmarked untracked quest opens on its saved map after reload', async t => {
   const shoreline = JSON.parse(atlas).maps.find(map => map.slug === 'shoreline');
@@ -679,7 +731,9 @@ test('the journal and global search open the correct task category across naviga
 });
 
 test('quest workspace connects trader goals, dossiers, the sweep map and item sources', async t => {
-  const page = await browser(t)('quests');
+  const {regular} = await gameDataByMode();
+  const shootingCans = regular.quests.find(q => q.slug === 'shooting-cans');
+  const page = await browser(t)('quests',{activeQuests:[shootingCans.id]});
   const {get,window} = page;
   const visit = async tab => {
     window.location.hash = get(`[data-quest-tab="${tab}"]`).getAttribute('href');
@@ -693,7 +747,7 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   };
   assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,6);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
-  for (const [goal,tasks] of [['kappa',11],['lightkeeper',9]]) {
+  for (const [goal,tasks] of [['kappa',12],['kappa-options',29],['lightkeeper',9]]) {
     filter('[data-to-filter="goal"]',goal);
     assert.match(get('.to-results-head [role="status"]').textContent,new RegExp('^'+tasks+' tasks'));
   }
@@ -706,9 +760,12 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   assert.equal(window.location.hash,'#quests/side?quest='+id);
   assert.match(get('.q-dossier-head').textContent,/Lightkeeper/i);
   await visit('sweep');
+  get('[data-sweep-available]').click();
   assert.equal(get('[data-sweep-map]').dataset.sweepMap,'Ground Zero');
   get('[data-sweep-map]').click();
   await waitForState(() => window.document.querySelector('[data-qm-select="map"] option[selected]')?.textContent.includes('Ground Zero'),'Sweep should open its recommended map');
+  assert.equal(get('[data-qm-scope="active"]').getAttribute('aria-pressed'),'true');
+  assert.ok(get(`[data-qm-quest="${shootingCans.id}"]`));
   await visit('items');
   filter('[data-ni-filter="search"]','Salewa','input');
   get('[data-ni-expand]').click();
@@ -721,4 +778,74 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   await window.happyDOM.waitUntilComplete();
   assert.equal(new URLSearchParams(window.location.hash.split('?')[1]).get('quest'),sourceId);
   assert.equal(get(`[data-quest-select="${sourceId}"]`).getAttribute('aria-current'),'true');
+});
+
+test('prestige and Edge of Darkness are optional and persist for the correct character', async t => {
+  const page = await browser(t)('quests/side');
+  const edit = () => page.get('[data-overlay="profile"]').click();
+  const set = (field,value) => { page.get('#profile-form [name="' + field + '"]').value = value; };
+  const submit = () => page.get('#profile-form [type="submit"]').click();
+  edit();
+  assert.equal(page.get('[name="prestige"]').value,'');
+  assert.equal(page.get('[name="eodEntitlement"]').value,'');
+  set('prestige','0'); set('eodEntitlement','no'); submit();
+  assert.equal(page.profile().prestige,0);
+  assert.equal(page.profile().eodEntitlement,false);
+  setQuestFilter(page,'scope','all');
+  searchQuests(page,'Quality Standard');
+  page.get('[data-quest-select]').click();
+  page.get('[data-character-field="eodEntitlement"]').click();
+  assert.ok(page.get('.profile-unlocks').open);
+  set('eodEntitlement','yes'); set('prestige','2'); submit();
+  assert.equal(page.profile().eodEntitlement,true);
+  selectMode(page,'pve');
+  await waitForState(() => page.window.document.title.includes('PvE') && page.window.document.querySelector('.q-filters'),'Expected PvE quest catalogue');
+  edit();
+  assert.equal(page.get('[name="prestige"]').value,'');
+  assert.equal(page.get('[name="eodEntitlement"]').value,'');
+  page.get('[data-dismiss]').click();
+  selectMode(page,'regular');
+  await waitForState(() => page.window.document.title.includes('PvP') && page.window.document.querySelector('.q-filters'),'Expected PvP quest catalogue');
+  edit();
+  assert.equal(page.get('[name="prestige"]').value,'2');
+  assert.equal(page.get('[name="eodEntitlement"]').value,'yes');
+  set('prestige',''); set('eodEntitlement',''); submit();
+  assert.equal(page.profile().prestige,null);
+  assert.equal(page.profile().eodEntitlement,null);
+});
+
+test('a Kappa progression option links to the qualifying group and follows recorded progress', async t => {
+  const {regular} = await gameDataByMode();
+  const option = regular.quests.find(q => q.slug === 'acquaintance');
+  const target = regular.quests.find(q => q.slug === 'the-tarkov-shooter-part-1');
+  const page = await browser(t)('quests/side?quest='+option.id,{completedQuests:[option.id]});
+  assert.ok(page.get('.q-dossier-head .q-goal-kappa-options'));
+  const parent = page.get(`.q-kappa-links [data-req="${target.id}"]`);
+  assert.match(parent.closest('.q-kappa-links').textContent,/3 of/);
+  parent.click();
+  await page.window.happyDOM.waitUntilComplete();
+  const details = page.get('.q-dossier .q-qualifying');
+  assert.match(details.querySelector('summary').textContent,/1 \/ 3 credits/);
+  details.querySelector('summary').click();
+  assert.ok(details.open);
+  assert.match(details.querySelector(`[data-req="${option.id}"]`).closest('li').textContent,/completed/);
+  details.querySelector(`[data-req="${option.id}"]`).click();
+  await page.window.happyDOM.waitUntilComplete();
+  assert.equal(page.window.location.hash,'#quests/side?quest='+option.id);
+});
+
+test('extraction layer and operator filter survive a shared map link', async t => {
+  const page = await browser(t)('quests/map?map=factory&layer=extracts&faction=pmc');
+  const selected = () => page.window.document.querySelector('[data-qm-layer="extracts"][aria-pressed="true"]');
+  await waitForState(selected,'The deep link should open the extraction layer');
+  assert.equal(page.get('[data-qm-select="faction"]').value,'pmc');
+  assert.match(page.get('.qm-page').textContent,/Cellars/i);
+  const filter = page.get('[data-qm-select="faction"]');
+  filter.value = 'scav';
+  filter.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  assert.equal(new URLSearchParams(page.window.location.hash.split('?')[1]).get('faction'),'scav');
+  page.get('[data-qm-layer="locks"]').click();
+  const params = new URLSearchParams(page.window.location.hash.split('?')[1]);
+  assert.equal(params.get('layer'),'locks');
+  assert.ok(!params.has('faction'));
 });

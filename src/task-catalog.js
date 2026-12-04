@@ -1,3 +1,5 @@
+import { withKappaRoute } from './kappa.js';
+import { withQuestStartReference } from './quest-start-reference.js';
 import lightkeeper from './lightkeeper.json' with {type:'json'};
 
 function addAccessChain(quests, mode) {
@@ -82,5 +84,6 @@ export function withTaskCatalog(data, reference) {
   });
 
   const storySeasonVerified = mode === 'seasonal' ? Boolean(season && reference.source.seasonIds?.includes(season)) : null;
-  return { ...data, quests: [...addAccessChain(side, mode), ...story], storySource: reference.source, storyScope: scope, storySeasonVerified };
+  const catalog = { ...data, quests: [...addAccessChain(side, mode), ...story], storySource: reference.source, storyScope: scope, storySeasonVerified };
+  return withKappaRoute(withQuestStartReference(catalog));
 }

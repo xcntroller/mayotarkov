@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { Window } from 'happy-dom';
 import { withTaskCatalog } from '../src/task-catalog.js';
+import { questAvailability } from '../src/availability.js';
 import { esc, icon } from '../src/ui.js';
 
 const reference = JSON.parse(await readFile(new URL('../src/story-chapters.json', import.meta.url)));
@@ -17,15 +18,21 @@ async function setup(t, key, index = atlas, catalog = data) {
   t.mock.method(globalThis, 'fetch', async () => ({ok:true, json:async () => index}));
   await maps.loadMaps(catalog.source.mode, catalog.source.season?.id);
   const window = new Window(), body = window.document.body;
-  const ctx = {data:catalog, mode:catalog.source.mode, state:{trackedQuests:[], completedQuests:[], completedObjectives:{}}, esc, icon, mapEntry:0};
-  function render() {body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);}
-  function visit(params) {ctx.mapEntry++; ctx.mapParams = new URLSearchParams(params); render();}
+  const ctx = {data:catalog, mode:catalog.source.mode, state:{activeQuests:[], trackedQuests:[], completedQuests:[], completedObjectives:{}}, esc, icon, mapEntry:0};
+  function render() {
+    ctx.availability = questAvailability(ctx.data,ctx.state);
+    body.innerHTML = maps.renderMaps(ctx); maps.bindMaps(ctx, body);
+  }
+  function visit(params) {
+    ctx.mapEntry++; ctx.mapParams = new URLSearchParams({scope:'all',...params}); render();
+  }
   return {maps, window, body, ctx, render, visit};
 }
 
 test('enriches a cached atlas with story assignments while preserving side objectives and explicit map bookmarks', async t => {
   const {maps, body, ctx, visit} = await setup(t, 'coverage');
   const tour = chapter('Tour');
+  ctx.state.activeQuests = [tour.id, snapshot.quests.find(q => q.name === 'First in Line').id];
   assert.equal(maps.hasQuestMap(tour.id, 'regular', null, snapshot.quests), false);
   assert.equal(maps.hasQuestMap(tour.id, 'regular', null, data.quests), true);
   assert.equal(maps.hasQuestMap(snapshot.quests.find(q => q.name === 'First in Line').id), true);
@@ -46,12 +53,14 @@ test('enriches a cached atlas with story assignments while preserving side objec
 });
 
 test('published story pins agree with known in-game landmarks on two independent map plans', async t => {
-  const {body, visit} = await setup(t, 'anchors');
+  const {body, ctx, visit} = await setup(t, 'anchors');
   for (const [name, slug, description, landmark, tolerance] of [
     ['They Are Already Here','shoreline','Repair the Sordi tower','Radio Tower',1],
     ['Falling Skies','woods',"Retrieve the plane's flight recorder",'Crash Site',1.2]
   ]) {
-    visit({quest:chapter(name).id, map:slug});
+    const id = chapter(name).id;
+    ctx.state.activeQuests = [id];
+    visit({quest:id, map:slug});
     const pin = [...body.querySelectorAll('[data-qm-pin]')].find(p => p.getAttribute('aria-label').includes(description));
     assert.ok(pin, name);
     const label = atlas.maps.find(m => m.slug === slug).labels.find(l => l.name === landmark);
@@ -67,14 +76,16 @@ test('chapter links prefer verified geometry and The Ticket lists the correct Fe
       const raw = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot' + suffix + '.json.gz', import.meta.url))));
       const index = JSON.parse(await readFile(new URL('../public/data/quest-maps' + suffix + '.json', import.meta.url)));
       const catalog = withTaskCatalog(raw, reference);
-      const {body, visit} = await setup(sub, 'direct-' + mode, index, catalog);
+      const {body, ctx, visit} = await setup(sub, 'direct-' + mode, index, catalog);
       for (const name of ['Tour','The Ticket','They Are Already Here']) {
         const quest = catalog.quests.find(q => q.kind === 'story' && q.name === name);
+        ctx.state.activeQuests = [quest.id];
         visit({quest:quest.id});
         assert.equal(body.querySelector('[data-qm-select="quest"] option[selected]').textContent, name);
         assert.ok(body.querySelector('[data-qm-pin], [data-qm-area]'), name + ' opens a mapped location');
       }
       const ticket = catalog.quests.find(q => q.kind === 'story' && q.name === 'The Ticket');
+      ctx.state.activeQuests = [ticket.id];
       for (const [map, id, valid] of [
         ['interchange', '69247e3953de0941eff6df58', mode === 'pve'],
         ['woods', 'szepiz:wiki-the-ticket-1s27h1l', mode !== 'pve'],
@@ -112,7 +123,7 @@ test('older atlases without a projection keep map-only entries and headings neve
     {id:'heading', type:'section', description:'Section title', maps:['Shoreline']},
     {id:'unspecified', description:'Speak to a trader', maps:[]}
   ]};
-  ctx.data = {...data, quests:[quest]}; visit({quest:quest.id});
+  ctx.data = {...data, quests:[quest]}; ctx.state.activeQuests = [quest.id]; visit({quest:quest.id});
   assert.equal(maps.hasQuestMap(quest.id, 'regular', null, ctx.data.quests), true);
   assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent,'Shoreline');
   assert.equal(body.querySelectorAll('.qm-unplaced [data-qm-objective]').length, 1);
@@ -129,7 +140,7 @@ test('unusable survey geometry keeps the named assignment without synthesizing a
   ];
   const quest = {id:'survey', kind:'story', name:'Survey', objectives:broken.map((shape,i) =>
     ({id:String(i), description:'Visit station ' + i, maps:[map], points:[{map,...shape}]}))};
-  ctx.data = {...data, quests:[quest]}; visit({quest:quest.id});
+  ctx.data = {...data, quests:[quest]}; ctx.state.activeQuests = [quest.id]; visit({quest:quest.id});
   assert.equal(body.querySelectorAll('.qm-unplaced [data-qm-objective]').length, 3);
   assert.equal(body.querySelector('[data-qm-pin], [data-qm-area]'), null);
 });

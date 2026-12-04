@@ -16,6 +16,8 @@ const driveTasks = [
   '69ce1de03e15cd80bd06f6c9', // Oil Change
   '69ce204c8702b378f9091e4b', // War Never Changes
 ];
+export function directStoryGrant(quest) { return driveTasks.includes(quest.id); }
+
 const boreasDrives = [{
   unlockedTasks: driveTasks,
   id: 'boreas-c1-drives', chapterId: boreas, objectiveIds: ['69bc0b6069651f9af0993d2c'],
@@ -43,7 +45,7 @@ const stickToIt = [
 // Quest list cross-checked against the Wiki, the provider IDs and
 // https://github.com/sp-tarkov/server-csharp/issues/808
 const edgeOfDarkness = [{
-  id: 'edge-of-darkness-entitlement',
+  id: 'edge-of-darkness-entitlement', profileField: 'eodEntitlement',
   label: 'This account has the Edge of Darkness entitlement, including an upgrade from EOD to The Unheard Edition',
   source: 'https://tarkov-market.com/progression/quests?quest=e1fad005-c3cc-48bf-8757-53a895eb3b49',
 }];
@@ -90,23 +92,34 @@ const tourDialogues = [
     ['5ae449c386f7744bde357697', '6a4b3757c4724593f07e762d'], // Pathfinder
   ]],
 ];
+const tourContactKeys = new Map();
 for (const [trader, objectiveId, tasks] of tourDialogues) {
+  const keys = tasks.map(([id, dialogue]) => [id, 'dialogue', dialogue].join(':'));
+  tourContactKeys.set(trader, keys);
   for (const [taskId, dialogueId] of tasks) {
     gatesByQuest.set(taskId, [{
       id: [taskId, 'dialogue', dialogueId].join(':'), dialogueId, chapterId: tour, objectiveIds: [objectiveId],
+      unlockedTasks: tasks.map(([id]) => id), equivalentConfirmations: keys,
       label: 'Speak to ' + trader + ' during Tour',
     }]);
   }
 }
+// These per-task keys predate the unified Tour checklist. Each key in one
+// group attests to the same named trader conversation on the same character.
+export function confirmedTourContact(name, confirmed) {
+  return tourContactKeys.get(name)?.some(key => confirmed.has(key)) || false;
+}
+
 const pveTutorial = [{
-  id: 'tour-escape-ground-zero', chapterId: tour, coversMissingOther: true, objectiveIds: ['6895bc04162304804bdc056e'],
+  id: 'tour-escape-ground-zero', chapterId: tour, coversMissingOther: true,
+  unlockedTasks: ['6a763df2161e4b45b1015663', '6a764077161e4b45b101566e'], objectiveIds: ['6895bc04162304804bdc056e'],
   label: 'Complete the Ground Zero tutorial in Tour', modes: ['pve'],
 }];
 gatesByQuest.set('6a763df2161e4b45b1015663', pveTutorial);
 gatesByQuest.set('6a764077161e4b45b101566e', pveTutorial);
 
 gatesByQuest.set('placeholder_to_the_light_trust_but_verify', [{
-  id: 'tour-lighthouse-access', chapterId: tour, objectiveIds: ['68c6a969f7d6765264b9c44f'],
+  id: 'tour-lighthouse-access', chapterId: tour, objectiveIds: ['68c6a969f7d6765264b9c44f', '6895d2d18f186d19d54d102c'],
   label: 'Unlock Lighthouse during Tour', source: 'https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503',
 }]);
 

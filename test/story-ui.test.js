@@ -172,9 +172,10 @@ test('a side requirement links to its chapter and the recorded step replaces man
   const { ctx, container, get } = tracker(t, 'chapter-evidence');
   const boreas = { ...story, id: '69d38381cea4b428690ea1d9', name: 'Boreas',
     objectives: [{ id: '69bc0b6069651f9af0993d2c', description: 'Deliver the C-1 hard drives to Mechanic' }] };
-  const wedge = { ...side, id: '69ce1cfb298a6529b30d712b', name: 'A Wedge Between Us', faction: 'Any' };
+  const wedge = { ...side, id: '69ce1cfb298a6529b30d712b', name: 'A Wedge Between Us', faction:'Any', gates:{minimumLevel:0, incomplete:false} };
   ctx.data.quests = [boreas, wedge];
   ctx.openQuest(wedge.id);
+  assert.equal(get('.q-dossier-head .q-status').textContent, 'Locked');
   assert.equal(get('[data-gate="boreas-c1-drives"]').checked, false);
   get('[data-req]').click();
   assert.equal(get('.q-view-title').textContent, 'Storyline');
@@ -182,6 +183,7 @@ test('a side requirement links to its chapter and the recorded step replaces man
   get('[data-objective]').click();
   ctx.openQuest(wedge.id);
   assert.equal(get('.q-view-title').textContent, 'Side tasks');
+  assert.equal(get('.q-dossier-head .q-status').textContent, 'Available');
   assert.equal(container.querySelector('[data-gate="boreas-c1-drives"]'), null);
   const proof = get('.q-evidence');
   assert.match(proof.textContent, /Boreas · Deliver the C-1 hard drives/);

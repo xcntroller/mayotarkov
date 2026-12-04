@@ -81,8 +81,8 @@ test('chapter unlocks use documented campaign starts and character confirmations
   assert.equal(availablePvE.get(tour.id).status, 'available');
   // Falling Skies starts during Tour. Completing Tour cannot establish its actual dialogue trigger.
   const unconfirmed = questAvailability(regular, { completedQuests: [tour.id], level: 79 }).get(falling.id);
-  assert.equal(unconfirmed.status, 'needs-confirmation');
-  const key = unconfirmed.reasons.find(r => r.state === 'unknown').key;
+  assert.equal(unconfirmed.status, 'blocked');
+  const key = unconfirmed.reasons.find(r => r.state === 'unmet').key;
   assert.equal(questAvailability(regular, { confirmedGates: [key] }).get(falling.id).status, 'available');
   assert.equal(questAvailability(regular, { activeQuests: [falling.id] }).get(falling.id).status, 'active');
 });

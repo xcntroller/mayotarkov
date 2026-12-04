@@ -2,7 +2,7 @@ import { focusQuest, objectiveDone } from './quests.js';
 import { MODES, questMapFile } from './modes.js';
 import { statusNames } from './quest-labels.js';
 import { currentQuest } from './event-catalog.js';
-import { mapItems, objectiveKeys, questKeys, mapAccess, referenceRows, referenceList, referencePins, referenceName } from './map-reference.js';
+import { mapItems, objectiveKeys, questKeys, extractRows, extractList, extractPins, extractName, validPoint, mapAnchor, markerOffset } from './map-reference.js';
 
 const atlases = new Map();
 const requests = new Map();
@@ -10,7 +10,7 @@ const boundViews = new WeakMap();
 let currentEntry;
 let viewMode;
 const questScopes = new Map([['available','Available'], ['active','Active'], ['playable','Active + available'], ['tracked','Tracked'], ['all','All quests']]);
-const view = {mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, layer:'objectives', faction:'all', reference:'', zoom: 1, dx: 0, dy: 0};
+const view = {mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, faction:'all', extractId:'', extractsOpen:null, zoom: 1, dx: 0, dy: 0};
 
 class SeasonUnavailable extends Error {}
 
@@ -45,7 +45,6 @@ export function loadMaps(mode = 'regular', seasonId) {
   return requests.get(key);
 }
 
-const validPoint = p => [p.x, p.y].every(n => Number.isFinite(n) && n >= 0 && n <= 100);
 const hasPosition = (map, id) => map.locations.some(p => p.questId === id && validPoint(p));
 const hasMapAssignment = (map, id) => map.unpositioned?.some(p => (p.kind === 'story-map' || p.kind === 'supplement-map') && p.questId === id);
 const mergedAtlases = new WeakMap();
@@ -125,7 +124,7 @@ function compatibleWithFloor(map, point, floorId) {
 }
 function resetCamera() { Object.assign(view, {zoom: 1, dx: 0, dy: 0}); }
 function setMap(map) {
-  Object.assign(view, {mapId: map.id, quest: '', floor: map.baseFloor || 'base', point: -1, reference:''});
+  Object.assign(view, {mapId: map.id, quest: '', floor: map.baseFloor || 'base', point: -1, extractId:'', extractsOpen:null});
   resetCamera();
 }
 function destinationFloor(map, point) {
@@ -139,10 +138,12 @@ function setPoint(map, index) {
   const point = map.locations[index];
   if (!point) return;
   view.point = index;
+  view.extractId = '';
   showFloor(map, point);
 }
 function selectQuest(map, questId, preserveFloor = false) {
   view.quest = questId;
+  view.extractId = '';
   view.point = -1;
   if (!questId) return;
   let index = map.locations.findIndex(p => p.questId === questId && validPoint(p) && compatibleWithFloor(map, p, view.floor));
@@ -175,9 +176,9 @@ function chooseMap(ctx) {
     const previous = switching && maps.find(m => m.id === view.mapId);
     const map = requested || questMap || previous || starterMap;
     setMap(map);
-    const layer = params?.get('layer'), faction = params?.get('faction');
-    view.layer = !quest && ['extracts','locks'].includes(layer) ? layer : 'objectives';
-    view.faction = view.layer === 'extracts' && ['pmc','scav'].includes(faction) ? faction : 'all';
+    const faction = params?.get('faction');
+    view.faction = ['pmc','scav'].includes(faction) ? faction : 'all';
+    if (params?.get('layer') === 'extracts') view.extractsOpen = true;
     const requestedFloor = floors(map).find(floor => floor.id === params?.get('floor'));
     if (requestedFloor) view.floor = requestedFloor.id;
     selectQuest(map, quest || '', Boolean(requestedFloor));
@@ -186,18 +187,22 @@ function chooseMap(ctx) {
 }
 function syncUrl(ctx, map) {
   ctx.setMapParams?.({map: map.slug, quest: view.quest, scope: view.scope, floor: view.floor === (map.baseFloor || 'base') && !view.quest ? '' : view.floor,
-    layer:view.layer === 'objectives' ? '' : view.layer, faction:view.layer === 'extracts' && view.faction !== 'all' ? view.faction : ''});
+    faction:view.faction !== 'all' ? view.faction : ''});
 }
 
 function mapRecords(ctx) {
   const map = chooseMap(ctx);
   const items = mapItems(ctx.data.items);
-  if (view.layer !== 'objectives') {
-    const references = referenceRows(map,view.layer,view.faction,items);
-    const reference = references.find(row => row.id === view.reference);
-    if (!reference) view.reference = '';
-    return {map, items, groups:[], visible:[], clustered:[], references, reference};
-  }
+  const extracts = extractRows(map,view.faction);
+  const extract = extracts.find(row => row.id === view.extractId);
+  if (!extract) view.extractId = '';
+  const extractMarkers = new Map();
+  extracts.forEach((row,index) => {
+    if (!validPoint(row) || !compatibleWithFloor(map,row,view.floor)) return;
+    const anchor = mapAnchor(row);
+    if (!extractMarkers.has(anchor)) extractMarkers.set(anchor,[]);
+    extractMarkers.get(anchor).push(index);
+  });
   const availability = ctx.availability;
   const tracked = new Set(ctx.state.trackedQuests);
   const quests = new Map(ctx.data.quests.filter(q => currentQuest(q,ctx.data) && inQuestScope(q.id,availability,view.scope,tracked)).map(q => [q.id, q]));
@@ -228,7 +233,7 @@ function mapRecords(ctx) {
     for (const {points} of byObjective.values()) {
       for (const idx of points) {
         const p = map.locations[idx];
-        const anchor = `${p.x.toFixed(2)},${p.y.toFixed(2)}`;
+        const anchor = mapAnchor(p);
         if (!compatibleWithFloor(map, p, view.floor)) {
           const floor = destinationFloor(map,p);
           if (!floor) continue;
@@ -248,14 +253,22 @@ function mapRecords(ctx) {
   }
   const clustered = [...markers.values()];
   if (!clustered.some(cluster => cluster.includes(view.point))) view.point = -1;
+  const extractOffsets = new Map();
+  for (const [anchor,indices] of extractMarkers) {
+    if (currentAnchors.has(anchor)) {
+      const ghosts = otherFloors.get(anchor)?.size || 0;
+      extractOffsets.set(anchor,markerOffset(extracts[indices[0]],ghosts,ghosts + 1));
+    }
+  }
   const floorHints = [];
   for (const [anchor, destinations] of otherFloors) {
     let slot = 0;
     for (const group of destinations.values()) {
-      floorHints.push({...group, offset:currentAnchors.has(anchor) || destinations.size > 1, slot:slot++, slots:destinations.size});
+      floorHints.push({...group, offset:currentAnchors.has(anchor) || extractMarkers.has(anchor) || destinations.size > 1,
+        slot:slot++, slots:destinations.size + Number(extractOffsets.has(anchor))});
     }
   }
-  return {map, quests, items, groups, visible, clustered, floorHints, offFloorCount, references:[]};
+  return {map, quests, items, groups, visible, clustered, floorHints, offFloorCount, extracts, extract, extractMarkers, extractOffsets};
 }
 
 function option(ctx, value, label, active) {
@@ -274,10 +287,9 @@ function toolbar(ctx, model) {
   return `<div class="qm-toolbar">
     <label class="qm-select"><span>Location</span><select data-qm-select="map">${locations}</select>${ctx.icon('chevron-down', 15)}</label>
     <label class="qm-select"><span>Floor</span><select data-qm-select="floor"${levels.length < 2 ? ' disabled' : ''}>${floorOptions}</select>${ctx.icon('chevron-down', 15)}</label>
-    <div class="qm-segment qm-layer" role="group" aria-label="Map layer">${[['objectives','Objectives'],['extracts','Extracts'],['locks','Locks']].map(([value,label]) => `<button type="button" data-qm-layer="${value}" aria-pressed="${view.layer === value}">${label}</button>`).join('')}</div>
-    ${view.layer === 'objectives' ? `<label class="qm-select qm-quest-select"><span>Quest</span><select data-qm-select="quest">${option(ctx, '', 'All matching quests', view.quest)}${quests}</select>${ctx.icon('chevron-down', 15)}</label>
-    <div class="qm-segment qm-scopes" role="group" aria-label="Quest filter">${[...questScopes].map(([value,label]) => `<button type="button" data-qm-scope="${value}" aria-pressed="${view.scope === value}">${label}</button>`).join('')}</div>` : ''}
-    ${view.layer === 'extracts' ? `<label class="qm-select"><span>Faction</span><select data-qm-select="faction">${[['all','All factions'],['pmc','PMC'],['scav','Scav']].map(([value,label]) => option(ctx,value,label,view.faction)).join('')}</select>${ctx.icon('chevron-down',15)}</label>` : ''}
+    <label class="qm-select qm-quest-select"><span>Quest</span><select data-qm-select="quest">${option(ctx, '', 'All matching quests', view.quest)}${quests}</select>${ctx.icon('chevron-down', 15)}</label>
+    <label class="qm-select"><span>Extracts for</span><select data-qm-select="faction">${[['all','All operators'],['pmc','PMC'],['scav','Scav']].map(([value,label]) => option(ctx,value,label,view.faction)).join('')}</select>${ctx.icon('chevron-down',15)}</label>
+    <div class="qm-segment qm-scopes" role="group" aria-label="Quest filter">${[...questScopes].map(([value,label]) => `<button type="button" data-qm-scope="${value}" aria-pressed="${view.scope === value}">${label}</button>`).join('')}</div>
   </div>`;
 }
 function portrait(ctx, quest) {
@@ -288,14 +300,7 @@ function portrait(ctx, quest) {
 function otherFloorPin(ctx, model, hint) {
   const {indices, floor, offset, slot, slots} = hint;
   const point = model.map.locations[indices[0]];
-  let style = `left:${point.x}%;top:${point.y}%`;
-  if (offset) {
-    // Fan out destinations that share a map coordinate. The leader stays anchored to the survey point.
-    const inward = Math.atan2(point.y < 50 ? 1 : -1, point.x < 50 ? 1 : -1);
-    const angle = inward + slot * 2 * Math.PI / slots;
-    const radius = Math.max(1.65, slots * 0.3);
-    style += `;--qm-other-x:${(radius * Math.cos(angle)).toFixed(2)}rem;--qm-other-y:${(radius * Math.sin(angle)).toFixed(2)}rem;--qm-leader-angle:${Math.round(angle * 180 / Math.PI + 180)}deg`;
-  }
+  const style = `left:${point.x}%;top:${point.y}%${offset ? markerOffset(point,slot,slots) : ''}`;
   const descriptions = new Set(indices.map(index => {
     const location = model.map.locations[index];
     const quest = model.quests.get(location.questId);
@@ -308,7 +313,7 @@ function otherFloorPin(ctx, model, hint) {
 }
 function canvas(ctx, model) {
   const {map, quests} = model;
-  const clustered = view.layer === 'objectives' ? model.clustered : [];
+  const {clustered} = model;
   const floor = activeFloor(map);
   const storySource = ctx.data.storySource?.mapSource;
   const labels = (map.labels || []).filter(p => validPoint(p) && compatibleWithFloor(map, p, floor.id)).map(p => `<span class="qm-landmark" style="left:${p.x}%;top:${p.y}%">${ctx.esc(p.name)}</span>`).join('');
@@ -338,23 +343,23 @@ function canvas(ctx, model) {
   }).join('');
   const hints = (model.floorHints || []).map(hint => otherFloorPin(ctx,model,hint)).join('');
   const showContext = floor.id !== map.baseFloor && floor.image?.endsWith('.svg');
-  const selected = view.layer === 'objectives' ? map.locations[view.point] : undefined;
+  const selected = map.locations[view.point];
   const selectedQuest = selected && quests.get(selected.questId);
   const selectedDescription = selectedQuest?.objectives.find(o => o.id === selected.objectiveId)?.description;
-  const mobileTitle = selectedQuest?.name || (model.reference && referenceName(model.reference,view.layer,model.items));
-  const mobileDescription = selectedDescription || (view.layer === 'locks' ? 'View lock details' : 'View extract conditions');
+  const mobileTitle = selectedQuest?.name || (model.extract && extractName(model.extract));
+  const mobileDescription = selectedDescription || 'View extract conditions';
   const credit = map.authorUrl && /^https:\/\//.test(map.authorUrl) ? `<a target="_blank" rel="noopener noreferrer" href="${ctx.esc(map.authorUrl)}">${ctx.esc(map.author || 'Map designer')}</a>` : ctx.esc(map.author || 'Tarkov.dev map contributors');
   const license = map.licenseUrl?.startsWith('https://') ? ` · <a target="_blank" rel="noopener noreferrer" href="${ctx.esc(map.licenseUrl)}">${ctx.esc(map.license)}</a>` : '';
   return `<div class="qm-canvas-wrap">
     <div class="qm-canvas" tabindex="0" role="region" aria-label="${ctx.esc(map.name)} quest map, ${ctx.esc(floor.name)}" aria-describedby="qm-map-help">
-      <div class="qm-sheet"><img alt="${ctx.esc(map.name)} · ${ctx.esc(floor.image ? floor.name : floors(map).find(f => f.id === map.baseFloor)?.name || 'overview')} plan" draggable="false" src="${ctx.esc(floor.image || map.image)}">${showContext ? `<img class="qm-context" alt="" aria-hidden="true" draggable="false" src="${ctx.esc(map.image)}">` : ''}${areas ? `<svg class="qm-areas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Story objective search areas">${areas}</svg>` : ''}${labels}${hints}${markers}${referencePins(ctx,model,view,compatibleWithFloor)}</div>
+      <div class="qm-sheet"><img alt="${ctx.esc(map.name)} · ${ctx.esc(floor.image ? floor.name : floors(map).find(f => f.id === map.baseFloor)?.name || 'overview')} plan" draggable="false" src="${ctx.esc(floor.image || map.image)}">${showContext ? `<img class="qm-context" alt="" aria-hidden="true" draggable="false" src="${ctx.esc(map.image)}">` : ''}${areas ? `<svg class="qm-areas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Story objective search areas">${areas}</svg>` : ''}${labels}${hints}${markers}${extractPins(ctx,model,view)}</div>
       <div class="qm-controls" role="group" aria-label="Map controls"><button type="button" data-qm-camera="in" aria-label="Zoom in" title="Zoom in">${ctx.icon('plus',17)}</button><button type="button" data-qm-camera="out" aria-label="Zoom out" title="Zoom out"><b aria-hidden="true">−</b></button><button type="button" data-qm-camera="reset" aria-label="Reset map view" title="Reset map view">${ctx.icon('rotate-ccw',16)}</button></div>
       <span class="qm-zoom" aria-label="Map zoom">${Math.round(view.zoom * 100)}%</span>
       ${mobileTitle ? `<button type="button" class="qm-mobile-selection" data-qm-info><span><strong>${ctx.esc(mobileTitle)}</strong><small>${ctx.esc(mobileDescription)}</small></span>${ctx.icon('chevron-down',16)}</button>` : ''}
     </div>
     ${!floor.image ? `<p class="qm-reference-plan">${ctx.esc(floor.name)} positions appear on the ${ctx.esc(floors(map).find(f => f.id === map.baseFloor)?.name || 'overview')} plan. Separate artwork is unavailable for this floor.</p>` : ''}
-    <div class="qm-legend" aria-label="Map legend">${view.layer === 'objectives' ? '<span><i></i>Objective</span><span><i class="qm-done-symbol"></i>Completed</span>' : `<span><i class="qm-legend-ref qm-${view.layer}-pin">${ctx.icon(view.layer === 'locks' ? 'lock-keyhole' : 'arrow-up-right',11)}</i>${view.layer === 'locks' ? 'Lock' : 'Extract'}</span>`}${hints ? '<span><i class="qm-other-floor-symbol"></i>Other floor</span>' : ''}${areas ? '<span><i class="qm-area-symbol"></i>Search area</span>' : ''}<small>Map by ${credit}${license}${view.layer === 'objectives' && storySource?.startsWith('https://') && model.visible.some(({quest}) => quest.kind === 'story') ? ` · <a href="${ctx.esc(storySource)}" target="_blank" rel="noopener noreferrer">Story locations</a>` : ''}</small></div>
-    <p id="qm-map-help" class="qm-help">${view.layer === 'objectives' ? 'Hover or focus a quest to highlight its locations. ' : ''}Scroll or use + and − to zoom. Drag or use arrow keys to pan.</p>
+    <div class="qm-legend" aria-label="Map legend"><span><i></i>Objective</span><span><i class="qm-done-symbol"></i>Completed</span><span><i class="qm-legend-ref qm-extracts-pin">${ctx.icon('arrow-up-right',11)}</i>Extract</span>${hints ? '<span><i class="qm-other-floor-symbol"></i>Other floor</span>' : ''}${areas ? '<span><i class="qm-area-symbol"></i>Search area</span>' : ''}<small>Map by ${credit}${license}${storySource?.startsWith('https://') && model.visible.some(({quest}) => quest.kind === 'story') ? ` · <a href="${ctx.esc(storySource)}" target="_blank" rel="noopener noreferrer">Story locations</a>` : ''}</small></div>
+    <p id="qm-map-help" class="qm-help">Hover or focus a quest to highlight its locations. Scroll or use + and − to zoom. Drag or use arrow keys to pan.</p>
   </div>`;
 }
 
@@ -419,7 +424,7 @@ function questList(ctx, model) {
   const offFloorNote = offFloorCount ? `<p class="qm-off-floor">${offFloorCount} ${offFloorCount === 1 ? 'position is' : 'positions are'} on other floors. Select a hollow marker to switch floors.</p>` : '';
   const empty = view.scope === 'all' ? '<p>No quests with published map assignments match this map.</p>'
     : `<p>No ${view.scope === 'playable' ? 'active or available' : view.scope} quests have objectives assigned to this map.</p><button class="btn" data-qm-scope="all">Browse all quests</button>`;
-  return `${selection(ctx, model)}<header><div>${ctx.icon('list-checks',17)}<h2>Quest objectives</h2></div><span>${visible.length} ${visible.length === 1 ? 'quest' : 'quests'}</span></header>
+  return `<header><div>${ctx.icon('list-checks',17)}<h2>Quest objectives</h2></div><span>${visible.length} ${visible.length === 1 ? 'quest' : 'quests'}</span></header>
     ${offFloorNote}<div class="qm-objectives">${visible.length ? visible.map((g,i) => objectiveGroup(ctx,model,g,i)).join('') : `<div class="qm-empty">${empty}</div>`}</div>`;
 }
 function viewer(ctx) {
@@ -427,11 +432,65 @@ function viewer(ctx) {
   const {map} = model;
   const floor = activeFloor(map).name;
   return `${toolbar(ctx, model)}<div class="qm-layout">${canvas(ctx, model)}<aside class="qm-inspector">
-    ${mapAccess(ctx,model)}${view.layer === 'objectives' ? questList(ctx,model) : referenceList(ctx,model,view,floorLabel)}
+    ${selection(ctx,model)}${extractList(ctx,model,view,floorLabel)}${questList(ctx,model)}
   </aside></div><div class="qm-footer"><span>${ctx.icon('layers',14)} ${ctx.esc(map.name)} · ${ctx.esc(floor)}</span><a href="https://tarkov.dev/map/${encodeURIComponent(map.slug)}" target="_blank" rel="noopener noreferrer">Source map ${ctx.icon('external-link',12)}</a></div>`;
 }
 export function renderMaps(ctx) {
   return `<div class="qm-page"><h2 class="quest-tool-heading">Quest map</h2><section class="panel qm-atlas" data-qm-atlas>${mapsFor(ctx) ? viewer(ctx) : '<div class="qm-loading" role="status">Loading quest maps…</div>'}</section></div>`;
+}
+
+// Keep nearby exits individually reachable at the current zoom. Their leaders point to the source coordinates.
+function arrangeExtracts(canvas, width, height) {
+  if (!width || !height) return [];
+  const frame = canvas.getBoundingClientRect();
+  const marginX = Math.max(0,(frame.width-width)/2), marginY = Math.max(0,(frame.height-height)/2);
+  const rem = parseFloat(canvas.ownerDocument.defaultView.getComputedStyle(canvas.ownerDocument.documentElement).fontSize) || 16;
+  const position = node => ({
+    x:parseFloat(node.style.left) * width / 100, y:parseFloat(node.style.top) * height / 100,
+    dx:(parseFloat(node.style.getPropertyValue('--qm-other-x')) || 0) * rem,
+    dy:(parseFloat(node.style.getPropertyValue('--qm-other-y')) || 0) * rem,
+  });
+  const objectives = [...canvas.querySelectorAll('.qm-pin')].map(node => {
+    const {x,y,dx,dy} = position(node);
+    return {x:x+dx,y:y+dy};
+  });
+  const exits = [];
+  for (const pin of canvas.querySelectorAll('.qm-ref-pin')) {
+    const base = position(pin);
+    function candidate(dx,dy) {
+      const x = base.x + dx, y = base.y + dy;
+      const overlaps = (p,radius) => Math.abs(x-p.x) < radius && Math.abs(y-p.y) < radius;
+      // Preserve a separate target for every exit first, then avoid covering quest buttons.
+      const size = 1.55 * rem;
+      const questOverlap = objectives.reduce((area,p) => area +
+        Math.max(0,size-Math.abs(x-p.x)) * Math.max(0,size-Math.abs(y-p.y)) / (size * size),0);
+      const collision = 100 * exits.filter(p => overlaps(p,size)).length + questOverlap;
+      return {x,y,dx,dy,collision};
+    }
+    let best = candidate(base.dx,base.dy);
+    const inward = Math.atan2(height / 2 - base.y,width / 2 - base.x);
+    if (best.collision) {
+      for (const radius of [1.85 * rem,3.2 * rem]) {
+        for (let i=0; i<12 && best.collision; i++) {
+          const angle = inward + i * Math.PI / 6;
+          const point = candidate(radius * Math.cos(angle),radius * Math.sin(angle));
+          if (point.x < rem-marginX || point.x > width+marginX-rem || point.y < rem-marginY || point.y > height+marginY-rem) continue;
+          if (point.collision < best.collision) best = point;
+        }
+      }
+    }
+    const moved = best.dx !== base.dx || best.dy !== base.dy;
+    pin.classList.toggle('is-offset',moved);
+    if (moved) {
+      pin.style.setProperty('--qm-layout-x',best.dx + 'px');
+      pin.style.setProperty('--qm-layout-y',best.dy + 'px');
+      pin.style.setProperty('--qm-layout-angle',Math.atan2(best.dy,best.dx) * 180 / Math.PI + 180 + 'deg');
+    } else {
+      for (const key of ['--qm-layout-x','--qm-layout-y','--qm-layout-angle']) pin.style.removeProperty(key);
+    }
+    exits.push(best);
+  }
+  return exits;
 }
 
 function adjustCamera(surface, map, action = '', point = null, wheel = null) {
@@ -465,12 +524,13 @@ function adjustCamera(surface, map, action = '', point = null, wheel = null) {
   const layoutKey = `${worldWidth}:${worldHeight}`;
   if (canvas.dataset.labelLayout !== layoutKey) {
     canvas.dataset.labelLayout = layoutKey;
+    const exits = arrangeExtracts(canvas,worldWidth,worldHeight);
     const occupied = [];
     for (const label of canvas.querySelectorAll('.qm-landmark')) {
       const x = parseFloat(label.style.left) * worldWidth / 100;
       const y = parseFloat(label.style.top) * worldHeight / 100;
       const radius = label.textContent.length * 3.8 + 5;
-      label.hidden = occupied.some(other => Math.abs(x - other.x) < radius + other.radius && Math.abs(y - other.y) < 17);
+      label.hidden = exits.some(exit => Math.abs(x-exit.x) < radius+13 && Math.abs(y-exit.y) < 20) || occupied.some(other => Math.abs(x - other.x) < radius + other.radius && Math.abs(y - other.y) < 17);
       if (!label.hidden) occupied.push({x, y, radius});
     }
   }
@@ -485,7 +545,6 @@ function adjustCamera(surface, map, action = '', point = null, wheel = null) {
 
 // Index the rendered floor once. A clustered pin can belong to several quests.
 function bindQuestHighlights(surface, map) {
-  if (view.layer !== 'objectives') return;
   const inspector = surface.querySelector('.qm-inspector');
   const sheet = surface.querySelector('.qm-sheet');
   if (!inspector || !sheet) return;
@@ -531,19 +590,36 @@ export function bindMaps(ctx, container) {
   if (!surface) return;
   const mode = ctx.mode || 'regular';
   // Mark the current mount so an older pending request cannot paint over a mode switch.
+  boundViews.get(container)?.resize?.disconnect();
   const mounted = {surface, mode};
   boundViews.set(container, mounted);
   const isMounted = () => boundViews.get(container) === mounted && container.contains(surface);
   const activeMap = () => mapsFor(ctx)?.find(m => m.id === view.mapId);
+  const Resize = surface.ownerDocument.defaultView?.ResizeObserver;
+  if (Resize) {
+    mounted.resize = new Resize(() => {
+      if (!isMounted()) { mounted.resize.disconnect(); return; }
+      const map = activeMap();
+      if (map) adjustCamera(surface,map);
+    });
+    mounted.resize.observe(surface);
+  }
   surface.addEventListener('error', event => {
     if (event.target.matches?.('.qm-portrait img')) event.target.hidden = true;
   }, true);
+  function syncControls() {
+    for (const field of surface.querySelectorAll('[data-qm-select]')) {
+      const selected = field.querySelector('option[selected]');
+      if (selected) field.value = selected.value;
+    }
+  }
   function draw(focusSelector, centerPoint = false) {
     surface.innerHTML = viewer(ctx);
+    syncControls();
     const map = activeMap();
     bindQuestHighlights(surface, map);
     syncUrl(ctx, map);
-    const target = view.layer === 'objectives' ? map.locations[view.point] : (map[view.layer] || []).find(row => row.id === view.reference);
+    const target = map.locations[view.point] || map.extracts?.find(row => row.id === view.extractId);
     adjustCamera(surface, map, '', centerPoint && target ? target : null);
     if (focusSelector) surface.querySelector(focusSelector)?.focus({preventScroll: true});
   }
@@ -569,12 +645,16 @@ export function bindMaps(ctx, container) {
   }
   if (!mapsFor(ctx)) requestData();
   else {
+    syncControls();
     const map = activeMap();
     bindQuestHighlights(surface, map);
     syncUrl(ctx, map);
     adjustCamera(surface, map);
   }
 
+  surface.addEventListener('toggle', event => {
+    if (event.target.matches?.('.qm-extract-directory') && surface.contains(event.target)) view.extractsOpen = event.target.open;
+  }, true);
   surface.addEventListener('change', event => {
     const key = event.target.dataset.qmSelect;
     if (key === 'map') {
@@ -584,8 +664,8 @@ export function bindMaps(ctx, container) {
       selectQuest(activeMap(),mapEligible(ctx.availability,event.target.value) ? event.target.value : '');
       resetCamera();
     }
-    else if (key === 'floor') { view.floor = event.target.value; view.point = -1; view.reference = ''; }
-    else if (key === 'faction') { view.faction = event.target.value; view.reference = ''; }
+    else if (key === 'floor') { view.floor = event.target.value; view.point = -1; view.extractId = ''; }
+    else if (key === 'faction') { view.faction = event.target.value; view.extractId = ''; }
     else return;
     draw(`[data-qm-select="${key}"]`);
   });
@@ -600,26 +680,30 @@ export function bindMaps(ctx, container) {
     if (!button) return;
     const d = button.dataset;
     if ('qmRetry' in d) { requestData(); return; }
-    if ('qmInfo' in d) { surface.querySelector('.qm-picked,.qm-reference.is-selected summary')?.focus(); return; }
+    if ('qmInfo' in d) {
+      if (view.extractId) {
+        surface.querySelector('.qm-extract-directory').open = true;
+        const row = surface.querySelector('.qm-reference.is-selected');
+        if (row) { row.open = true; row.querySelector('summary').focus(); }
+      } else surface.querySelector('.qm-picked')?.focus();
+      return;
+    }
     if (d.qmItem) { ctx.openItem?.(d.qmItem); return; }
     if ('qmAllFactions' in d) {
       view.faction = 'all';
-      view.reference = '';
+      view.extractId = '';
       draw('[data-qm-select="faction"]');
-      return;
-    }
-    if (d.qmLayer) {
-      view.layer = d.qmLayer; view.point = -1; view.quest = ''; view.reference = '';
-      draw(`[data-qm-layer="${view.layer}"]`);
       return;
     }
     if ('qmRefPin' in d || 'qmLocate' in d) {
       const locate = 'qmLocate' in d;
       const index = Number(locate ? d.qmLocate : d.qmRefPin);
-      const {map,references} = mapRecords(ctx);
-      const row = references[index];
+      const {map,extracts} = mapRecords(ctx);
+      const row = extracts[index];
       if (!row || !validPoint(row)) return;
-      view.reference = row.id;
+      view.extractId = row.id;
+      view.point = -1;
+      view.extractsOpen = true;
       showFloor(map,row);
       draw(locate ? `[data-qm-locate="${index}"]` : '.qm-ref-pin.is-selected',locate);
       const inspector = surface.querySelector('.qm-inspector'), selected = inspector.querySelector('.qm-reference.is-selected');

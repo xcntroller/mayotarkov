@@ -71,7 +71,7 @@ test('confirmation status hides quest map links, default map choice, polygons, p
   assert.match(app.find('[data-qm-quest="side"]').textContent,/Unconfirmed task/);
 });
 
-test('extracts and doors show their own keys, floor positions, source conditions and faction choices',async t => {
+test('the combined map shows extract conditions, floor positions and operator choices, and retires the standalone key directory',async t => {
   const map = {...blank,floors:[{id:'base',name:'Ground',image:'/base.svg'},{id:'down',name:'Garage',image:'/garage.svg'}],
     accessKeys:['entry'],accessKeysMinPlayerLevel:21,extracts:[
       {id:'garage',name:'Garage exit',faction:'pmc',x:25,y:40,floorIds:['down'],conditions:['Drop your backpack.'],switchRequired:true,keyIds:['door'],sourceUrl:'https://example.test/exit'},
@@ -81,13 +81,15 @@ test('extracts and doors show their own keys, floor positions, source conditions
     ],locks:[{id:'d',keyId:'door',lockType:'door',needsPower:true,x:52,y:20,floorIds:['base']}]};
   const items = [{id:'entry',name:'Map entry card'},{id:'door',name:'Garage key'},{id:'rub',name:'Roubles'}];
   const app = await setup(t,[map],[],new Map(),'map=ground-zero&layer=extracts&faction=pmc',items);
-  assert.equal(app.find('[data-qm-layer="extracts"]').getAttribute('aria-pressed'),'true');
-  assert.match(app.body.textContent,/Listed map entry items from player level 21/);
+  assert.ok(app.find('.qm-extract-directory').open,'An old extract link expands its directory');
+  assert.equal(app.find('[data-qm-layer]'),null);
+  assert.doesNotMatch(app.body.textContent,/Map entry card|Listed map entry items|Locked doors and trunks/);
+  assert.ok(app.find('.qm-objectives'));
   assert.match(app.body.textContent,/Drop your backpack/);
   assert.match(app.body.textContent,/switch must be activated/);
   assert.match(app.body.textContent,/Base payment · 5,000 Roubles/);
   assert.doesNotMatch(app.body.textContent,/Scav checkpoint|Surveyed exit/);
-  assert.match(app.body.textContent,/1 exit has no published faction/);
+  assert.match(app.body.textContent,/1 exit has no published operator/);
   app.find('[data-qm-all-factions]').click();
   assert.match(app.body.textContent,/Surveyed exit/);
   assert.equal(app.find('[data-qm-select="faction"]').value,'all');
@@ -109,17 +111,14 @@ test('extracts and doors show their own keys, floor positions, source conditions
   const checkpoint = [...app.body.querySelectorAll('.qm-reference')].find(row => row.textContent.includes('Scav checkpoint'));
   assert.match(checkpoint.textContent,/No published position/);
   assert.equal(checkpoint.querySelector('[data-qm-locate]'),null);
-  app.find('[data-qm-layer="locks"]').click();
-  assert.equal(app.params().faction,'');
-  assert.equal(app.params().layer,'locks');
-  assert.match(app.body.textContent,/Unlock with Garage key/);
-  assert.match(app.body.textContent,/Power must be on/);
-  assert.doesNotMatch(app.body.textContent,/Scav checkpoint/);
-  app.find('[data-qm-locate]').click();
-  assert.equal(app.find('.qm-ref-pin.is-selected').getAttribute('aria-label'),'Locked door · Garage key');
-  app.find('[data-qm-layer="objectives"]').click();
-  assert.equal(app.params().layer,'');
-  assert.equal(app.find('.qm-reference'),null);
+  app.navigate('map=ground-zero&layer=locks');
+  assert.equal(app.params().map,'ground-zero');
+  assert.equal(app.params().layer,undefined);
+  assert.equal(app.find('[data-qm-select="faction"]').value,'all');
+  assert.equal(app.find('.qm-locks-pin'),null);
+  assert.doesNotMatch(app.body.textContent,/Unlock with Garage key|Locked doors and trunks/);
+  assert.ok(app.find('[data-qm-ref-pin]'));
+  assert.ok(app.find('.qm-objectives'));
 });
 
 test('map dossier distinguishes alternative objective keys, quantities, quest keys and story item uses',async t => {
@@ -158,6 +157,68 @@ test('co-located exits keep distinct faction details, click targets and keyboard
   assert.doesNotMatch(app.find('.qm-reference-list').textContent,/South checkpoint/);
 });
 
+test('objectives and extracts share the canvas, with independent actions at coincident floor positions',async t => {
+  const floors = [{id:'base',name:'Ground',image:'/base.svg'},{id:'down',name:'Garage',image:'/garage.svg'}];
+  const positions = {x:38,y:61};
+  const map = {...blank,floors,locations:[
+    {...positions,questId:'survey',objectiveId:'look',floorIds:['base']},
+    {...positions,questId:'survey',objectiveId:'downstairs',floorIds:['down']},
+  ],extracts:[{...positions,id:'gate',name:'North gate',faction:'pmc',floorIds:['base']}]};
+  const quest = {id:'survey',name:'Survey the site',objectives:[{id:'look',description:'Look around'},{id:'downstairs',description:'Reach the garage'}]};
+  const app = await setup(t,[map],[quest],new Map([['survey',{status:'available'}]]));
+  const exit = () => app.find('[data-qm-ref-pin]');
+  const objective = () => app.find('[data-qm-pin]');
+  const ghost = () => app.find('[data-qm-other-floor]');
+  assert.ok(exit().classList.contains('is-coincident'));
+  assert.ok(ghost().classList.contains('is-coincident'));
+  assert.notEqual(ghost().style.getPropertyValue('--qm-other-x'),exit().style.getPropertyValue('--qm-other-x'));
+  assert.equal(objective().getAttribute('aria-label'),'Survey the site · Look around');
+  assert.match(app.find('.qm-legend').textContent,/Objective.*Extract.*Other floor/);
+  exit().click();
+  assert.ok(app.find('.qm-reference.is-selected').open);
+  const directory = app.find('.qm-extract-directory');
+  assert.equal(directory.open,true);
+  directory.open = false;
+  app.find('[data-qm-info]').click();
+  assert.ok(directory.open);
+  assert.equal(app.body.ownerDocument.activeElement,app.find('.qm-reference.is-selected summary'));
+  assert.ok(objective());
+  objective().click();
+  assert.match(app.find('.qm-picked').textContent,/Look around/);
+  assert.equal(app.find('.qm-reference.is-selected'),null);
+  assert.ok(exit());
+  app.select('faction','scav');
+  assert.equal(exit(),null);
+  assert.ok(objective().classList.contains('is-selected'));
+  app.select('faction','all');
+  app.find('[data-qm-scope="active"]').click();
+  assert.equal(objective(),null);
+  assert.ok(exit());
+  assert.equal(exit().classList.contains('is-coincident'),false);
+  app.find('[data-qm-scope="available"]').click();
+  ghost().click();
+  assert.equal(app.params().floor,'down');
+  assert.match(app.find('.qm-picked').textContent,/Reach the garage/);
+  assert.equal(exit(),null,'Extract locations respect the active floor');
+  app.select('floor','base');
+  assert.ok(exit());
+});
+
+test('nearby exits remain separate click targets on a narrow map and return to their source positions as you zoom',async t => {
+  const pos = {faction:'shared',floorIds:['base'],y:50};
+  const map = {...blank,extracts:[{...pos,id:'one',name:'First exit',x:51},{...pos,id:'two',name:'Second exit',x:54}],
+    labels:[{...pos,name:'Crossroads',x:51}]};
+  const app = await setup(t,[map],[],new Map());
+  t.mock.method(app.find('.qm-canvas'),'getBoundingClientRect',() => ({width:390,height:330,left:0,top:0}));
+  app.find('[data-qm-camera="reset"]').click();
+  assert.equal(app.body.querySelectorAll('[data-qm-ref-pin]').length,2);
+  assert.equal(app.body.querySelectorAll('.qm-ref-pin.is-offset').length,1);
+  assert.ok(app.find('.qm-landmark').hidden);
+  for (let i=0; i<5; i++) app.find('[data-qm-camera="in"]').click();
+  assert.equal(app.find('.qm-ref-pin.is-offset'),null);
+  assert.deepEqual([...app.body.querySelectorAll('[data-qm-ref-pin]')].map(pin=>pin.style.left),['51%','54%']);
+});
+
 test('Cargo X shows either room key, Provocation lists both Kiba door keys, and Saving the Mole explains optional entry',async t => {
   const {maps} = JSON.parse(await readFile(new URL('../public/data/quest-maps.json',import.meta.url)));
   const data = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot.json.gz',import.meta.url))));
@@ -192,7 +253,8 @@ test('mode-specific extract panel resolves published Police Cordon payment, Fact
       assert.match(findByName('ZB-1013').textContent,/power in Warehouse 4/);
       assert.match(findByName('ZB-1013').textContent,/Factory emergency exit key/);
       app.navigate('map=ground-zero&layer=locks');
-      assert.match(app.find('.qm-reference-list').textContent,/Locked trunk/);
+      assert.doesNotMatch(app.find('.qm-reference-list').textContent,/Locked trunk/);
+      assert.ok(findByName('Police Cordon V-Ex'));
     });
   }
 });

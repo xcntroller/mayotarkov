@@ -129,15 +129,14 @@ function setNeededItemsParams(filters) {
   const target = '#needed-items' + (query ? '?' + query : '');
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
-function setMapParams({map,quest,scope,floor,layer,faction}) {
+function setMapParams({map,quest,scope,floor,faction}) {
   if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
   if (scope) params.set('scope',scope);
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
-  if (['extracts','locks'].includes(layer)) params.set('layer',layer);
-  if (layer === 'extracts' && ['pmc','scav'].includes(faction)) params.set('faction',faction);
+  if (['pmc','scav'].includes(faction)) params.set('faction',faction);
   const target = questLink('map',params);
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }

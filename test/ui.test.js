@@ -664,13 +664,13 @@ test('a bookmarked untracked quest opens on its saved map after reload', async t
   const route = 'maps?' + new URLSearchParams({map:'shoreline',quest,scope:'all'});
   const load = browser(t);
   const first = await load(route, {trackedQuests:[]});
-  await first.window.happyDOM.waitUntilComplete();
+  await waitForState(() => first.window.document.querySelector('.qm-canvas'),'The bookmarked map should finish loading');
   assert.match(first.get('.qm-canvas').getAttribute('aria-label'), /^Shoreline quest map/);
   assert.equal(first.get('[data-qm-select="map"] option[selected]').value, shoreline.id);
   assert.equal(first.get('[data-qm-select="quest"] option[selected]').value, quest);
   assert.equal(first.get('[data-qm-scope="all"]').getAttribute('aria-pressed'),'true');
   const again = await load(first.window.location.hash.slice(1),{trackedQuests:[]});
-  await again.window.happyDOM.waitUntilComplete();
+  await waitForState(() => again.window.document.querySelector('.qm-canvas'),'The saved map should finish reloading');
   assert.equal(again.get('[data-qm-select="quest"] option[selected]').value,quest);
 });
 
@@ -1107,20 +1107,28 @@ test('a Kappa progression option links to the qualifying group and follows recor
   assert.equal(page.window.location.hash,'#quests/side?quest='+option.id);
 });
 
-test('extraction layer and operator filter survive a shared map link', async t => {
-  const page = await browser(t)('quests/map?map=factory&layer=extracts&faction=pmc');
-  const selected = () => page.window.document.querySelector('[data-qm-layer="extracts"][aria-pressed="true"]');
-  await waitForState(selected,'The deep link should open the extraction layer');
+test('shared map links show quests and extracts together, preserve the operator filter and retire old layer URLs', async t => {
+  const load = browser(t);
+  const page = await load('quests/map?map=factory&layer=extracts&faction=pmc&scope=all');
+  await waitForState(() => page.window.document.querySelector('.qm-extract-directory[open]'),'The old extract link should expand the extract directory');
+  const params = p => new URLSearchParams(p.window.location.hash.split('?')[1]);
+  assert.equal(params(page).has('layer'),false);
   assert.equal(page.get('[data-qm-select="faction"]').value,'pmc');
-  assert.match(page.get('.qm-page').textContent,/Cellars/i);
-  const filter = page.get('[data-qm-select="faction"]');
-  filter.value = 'scav';
-  filter.dispatchEvent(new page.window.Event('change',{bubbles:true}));
-  assert.equal(new URLSearchParams(page.window.location.hash.split('?')[1]).get('faction'),'scav');
-  page.get('[data-qm-layer="locks"]').click();
-  const params = new URLSearchParams(page.window.location.hash.split('?')[1]);
-  assert.equal(params.get('layer'),'locks');
-  assert.ok(!params.has('faction'));
+  assert.match(page.get('.qm-reference-list').textContent,/Cellars/i);
+  assert.ok(page.get('[data-qm-ref-pin]'));
+  assert.ok(page.get('[data-qm-pin],[data-qm-other-floor],[data-qm-area]'));
+  selectField(page,'[data-qm-select="faction"]','scav');
+  assert.equal(params(page).get('faction'),'scav',page.window.location.hash);
+  const reloaded = await load(page.window.location.hash.slice(1),undefined,page.window.localStorage);
+  await waitForState(() => reloaded.window.document.querySelector('.qm-extract-directory'),'The shared map should reload');
+  assert.equal(reloaded.get('[data-qm-select="faction"]').value,'scav');
+  assert.equal(params(reloaded).get('faction'),'scav');
+  assert.equal(params(reloaded).get('scope'),'all');
+  reloaded.window.location.hash = '#quests/map?map=customs&layer=locks&scope=all';
+  await waitForState(() => params(reloaded).get('map') === 'customs' && !params(reloaded).has('layer'),'The old lock link should open the requested map');
+  assert.ok(reloaded.get('[data-qm-ref-pin]'));
+  assert.ok(reloaded.get('[data-qm-select="quest"] option[value]:not([value=""])'));
+  assert.equal(reloaded.window.document.querySelector('[data-qm-layer],.qm-locks-pin'),null);
 });
 
 test('global search opens an archived event dossier, restores its deep link and respects seasonal coverage',async t => {

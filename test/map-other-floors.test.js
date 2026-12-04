@@ -99,8 +99,8 @@ test('one preview per position and destination floor preserves the native pin an
   assert.equal(el('[data-qm-select="floor"]').value,'lower');
 });
 
-test('other-floor clusters highlight for each contributing quest and track the same filters and map layers as on-floor markers', async t => {
-  const {el,body,marker,previews,visit} = await mount(t);
+test('other-floor clusters highlight for each contributing quest and preserve scope across old layer links', async t => {
+  const {el,marker,previews,visit} = await mount(t);
   for (const q of ['alpha','bravo']) {
     el('[data-qm-quest="' + q + '"] summary').focus();
     assert.ok(marker('office').classList.contains('is-quest-highlighted'),q);
@@ -113,9 +113,10 @@ test('other-floor clusters highlight for each contributing quest and track the s
   visit('map=ground-zero&scope=all&quest=locked&floor=base');
   assert.deepEqual(previews(),['closed-room']);
   for (const layer of ['extracts','locks']) {
-    el('[data-qm-layer="' + layer + '"]').click();
-    assert.deepEqual(previews(),[]);
-    assert.equal(body.querySelector('[data-qm-pin], [data-qm-area]'),null);
+    visit('map=ground-zero&scope=all&quest=locked&floor=base&layer=' + layer);
+    assert.deepEqual(previews(),['closed-room']);
+    assert.ok(el('.qm-extract-directory'));
+    assert.equal(el('[data-qm-layer]'),null);
   }
   visit('map=ground-zero&scope=tracked');
   assert.deepEqual(previews(),[]);

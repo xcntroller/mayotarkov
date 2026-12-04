@@ -55,12 +55,18 @@ test('every bundled mode uses its own market, quest roster and seasonal metadata
   assert.notDeepEqual(result[0].quests.map(q => q.id), result[2].quests.map(q => q.id));
   assert.ok(result[0].items.some((item, index) => item.price !== result[1].items[index]?.price));
   assert.ok(result[2].source.season.id && result[2].source.season.name);
+  assert.deepEqual(result.map(data => data.hideoutStations.length), [26,26,26]);
+  assert.deepEqual(result.map(data => data.hideoutSource.mode), Object.keys(MODES));
+  assert.equal(result[2].hideoutSource.seasonId, result[2].source.season.id);
 });
 
 test('legacy PvP cache remains usable and a mismatched cache or bundle is rejected', async t => {
   stubCache(t, new Map([['regular-en-v1', snapshots.regular], ['pve-en-v1', snapshots.regular]]));
   const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(snapshots.regular));
-  assert.equal((await loadData()).source.status, 'cached');
+  const cached = await loadData();
+  assert.equal(cached.source.status, 'cached');
+  assert.equal(cached.hideoutSource.status, 'bundled');
+  assert.equal(cached.hideoutStations.length, 26);
   assert.equal(mock.mock.callCount(), 0);
   await assert.rejects(loadData('pve'), /pve data/);
   assert.equal(mock.mock.calls[0].arguments[0], '/data/snapshot-pve.json.gz');
@@ -85,7 +91,10 @@ function rawFetcher(url, ended = false) {
       objectives: [{ id: 'bring', type: 'giveItem', items: [itemId], count: 2, foundInRaid: true }] } } },
     tasks_en: { quest: 'Quest' }, traders: { t: { id: 't', name: 't' } }, traders_en: { t: 'Trader' },
     crafts: [{ id: mode, productItem: { item: itemId, count: 1 }, requiredItems: [], station: 's', duration: 60 }],
-    hideout: { s: { name: 'workbench', normalizedName: 'workbench' } }, hideout_en: { workbench: 'Workbench' },
+    hideout: { s: { id: 's', name: 'workbench', normalizedName: 'workbench', levels: [{ id: 's-1', level: 1,
+      constructionTime: 123, stationLevelRequirements: [], traderRequirements: [], skillRequirements: [],
+      itemRequirements: [{ id: 'r', item: itemId, count: 2, attributes: { foundInRaid: mode !== 'seasonal' } }], bonuses: [] }] } },
+    hideout_en: { workbench: 'Workbench' },
     maps_en: { map: 'Map' }, season: { id: 'season-test', name: 'season-name', start: 1, end: ended ? 2 : Date.now() + 1e8 },
     season_en: { 'season-name': 'Test season' },
   };
@@ -129,7 +138,16 @@ test('overlapping refreshes coalesce by mode and write isolated live caches', as
     assert.ok(data.source.questUpdatedAt);
     assert.equal(calls.filter(url => url.endsWith('/' + providerMode(mode) + '/items')).length, 1);
     assert.equal(entries.get(mode + '-en-v1').source.mode, mode);
-    assert.equal((await loadData(mode)).items[0].price, data.items[0].price);
+    const cached = await loadData(mode);
+    assert.equal(cached.items[0].price, data.items[0].price);
+    assert.equal(data.hideoutStations.length, 1);
+    assert.equal(data.hideoutStations[0].name, 'Workbench');
+    assert.deepEqual(data.hideoutStations[0].levels[0].itemRequirements, [
+      { id: 'r', itemId: 'item-' + mode, count: 2, foundInRaid: mode !== 'seasonal' },
+    ]);
+    assert.equal(data.hideoutSource.url, 'https://json.tarkov.dev/' + providerMode(mode) + '/hideout');
+    assert.ok(Date.parse(data.hideoutSource.updatedAt));
+    assert.deepEqual(cached.hideoutStations, data.hideoutStations);
   }
   assert.equal(fresh[2].source.season.id, 'season-test');
 });

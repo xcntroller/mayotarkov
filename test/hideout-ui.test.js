@@ -119,3 +119,17 @@ test('real edition stash levels and actual passive effects resolve in the bundle
   assert.match(find('.ho-conditions').textContent,/wall stage.*visible/i);
   assert.equal(find('[data-ho-build]'),null);
 });
+
+test('Air Filtering Unit identifies its operating-only Physical skill bonus separately from passive bonuses', t => {
+  const data = withHideoutCatalog({items:[],source:{mode:'regular'}});
+  const air = data.hideoutStations.find(s => s.slug === 'air-filtering-unit');
+  const library = data.hideoutStations.find(s => s.slug === 'library');
+  const { ctx, render, container, find } = page(t,{data,hideoutParams:new URLSearchParams({station:air.id})});
+  const effects = [...container.querySelectorAll('.ho-effects li')];
+  assert.match(effects.find(li => li.textContent.includes('Physical')).textContent,/While operating.*\+40%/);
+  assert.doesNotMatch(effects.find(li => li.textContent.includes('Additional slots')).textContent,/While operating/);
+  ctx.hideoutParams.set('station',library.id);
+  render();
+  assert.match(find('.ho-effects').textContent,/Practical.*\+30%/);
+  assert.doesNotMatch(find('.ho-effects').textContent,/While operating/);
+});

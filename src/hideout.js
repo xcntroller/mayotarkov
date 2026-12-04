@@ -89,7 +89,7 @@ function materials(ctx, tier, items) {
   });
   const quoted = rows.filter(r => Number.isFinite(r.total));
   const cost = quoted.reduce((sum,r) => sum + r.total,0);
-  const estimate = quoted.length ? `<span>${quoted.length < rows.length ? 'Priced subtotal' : 'Estimated cost'} <b>${money(cost)}</b></span>` : '';
+  const estimate = quoted.length ? `<span>${quoted.length < rows.length || tier.upgrade.incomplete ? 'Priced subtotal' : 'Estimated cost'} <b>${money(cost)}</b></span>` : '';
   return `<section class="ho-materials"><div class="ho-section-head"><h4>Materials</h4>${estimate}</div>
     ${rows.length ? `<table><thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Listed cost</th></tr></thead><tbody>${rows.map(({ m, item, offer, total }) => {
       const qualification = m.foundInRaid === true ? 'Found in raid' : m.foundInRaid !== false ? 'FiR unconfirmed' : '';
@@ -122,7 +122,8 @@ function effects(ctx, upgrade, items) {
       value = percentages.has(b.type) ? percent.format(b.value) : counts.format(b.value) + (b.type === 'StashSize' ? ' cells' : '');
     }
     const names = (b.slotItems || []).map(id => items.get(id)?.name).filter(Boolean);
-    return `<li><span>${ctx.esc(b.name || b.type)}${b.skill ? ' · ' + ctx.esc(b.skill) : ''}${names.length ? '<small>' + ctx.esc(names.join(', ')) + '</small>' : ''}</span>${value ? '<b>' + ctx.esc(value) + '</b>' : ''}</li>`;
+    const timing = b.production === true && b.passive === false ? '<small>While operating</small>' : '';
+    return `<li><span>${ctx.esc(b.name || b.type)}${b.skill ? ' · ' + ctx.esc(b.skill) : ''}${timing}${names.length ? '<small>' + ctx.esc(names.join(', ')) + '</small>' : ''}</span>${value ? '<b>' + ctx.esc(value) + '</b>' : ''}</li>`;
   }).join('')}</ul></section>`;
 }
 

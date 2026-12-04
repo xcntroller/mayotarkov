@@ -49,7 +49,7 @@ test('dependent quest items, exclusive tasks and story sequence stay feasible', 
   const story=quest('Story',[objective('trip',{}, {raidAction:'visit'}),objective('later',{}, {raidAction:'visit'})],{kind:'story'});
   const branch=quest('Branch',[objective('branch',{}, {raidAction:'visit'}),objective('scoped',{}, {raidAction:'visit',raidPrerequisiteIds:['opening']})],{kind:'story',branching:true});
   const unknown=quest('Indeterminate',[objective('uncert',{unverified:true})]);
-  const fail=quest('Avoid failure',[objective('conflicting')],{hasRaidFailureConditions:true});
+  const fail=quest('Avoid failure',[objective('conflicting')],{hasRaidFailureConditions:true,raidFailureRules:[{type:'shoot',maps:['Woods'],raid:{shotType:'kill',targetIds:['bossSanitar'],targets:['Sanitar']}}]});
   const ctx=profile([transport,choice,story,branch,unknown,fail]);
   const result=planSweep(ctx);assert.deepEqual(ids(result.plans[0]), ['get','put','trip']);
   assert.ok(result.activeFailures.includes(fail));assert.ok(result.held.some(r=>r.q===fail));
@@ -85,4 +85,57 @@ test('new profiles in all bundled modes receive an eligible Ground Zero sweep wi
     assert.equal(plans[0].map,'Ground Zero');assert.ok(plans[0].rows.every(r=>['available','active'].includes(r.status)));
     assert.ok(plans[0].rows.some(r=>r.q.name==='Shooting Cans'));assert.ok(plans[0].rows.every(r=>!r.o.type.startsWith('give')));
   }
+});
+
+test('active Sanitar failure rule protects A Difficult Choice in every mode and explains the excluded Sadist objective', async () => {
+  for (const suffix of ['', '-pve', '-seasonal']) {
+    const bytes=await readFile(new URL(`../public/data/snapshot${suffix}.json.gz`,import.meta.url));
+    const data=JSON.parse(gunzipSync(bytes));
+    const choice=data.quests.find(q=>q.slug==='a-difficult-choice');
+    const sadist=data.quests.find(q=>q.slug==='the-huntsman-path-sadist');
+    const state={activeQuests:[choice.id,sadist.id],level:45};
+    const ctx={data,state,availability:questAvailability(data,state),icon};
+    const model=planSweep(ctx,false);
+    assert.ok(!model.plans.some(p=>p.rows.some(row=>row.q.id===sadist.id)));
+    const held=model.held.find(r=>r.q.id===sadist.id && r.conflict);
+    assert.equal(held.conflict.protectedQuest.id,choice.id);
+    assert.deepEqual(held.maps,['Shoreline']);assert.match(held.reason,/Eliminating Sanitar on Shoreline may fail A Difficult Choice/);
+    assert.match(renderSweep(ctx),/Eliminating Sanitar on Shoreline may fail/);
+    state.activeQuests=[sadist.id];ctx.availability=questAvailability(data,state);
+    assert.ok(planSweep(ctx,false).plans.some(p=>p.rows.some(row=>row.q.id===sadist.id)));
+  }
+});
+
+test('failure guards distinguish maps, typed target, consumable, placement area and successful extraction', () => {
+  const fail=(type,raid={},itemIds=[])=>({type,maps:['Woods'],raid,itemNeeds:[{itemIds}]});
+  const guard=quest('Protect',[],{hasRaidFailureConditions:true,raidFailureRules:[
+    fail('shoot',{targetIds:['bossSanitar'],targets:['Sanitar'],shotType:'kill'}),
+    fail('useItem',{},['med']),fail('plantItem',{zones:[{map:'Woods',id:'wrong'}]},['beacon']),
+    fail('extract',{exitStatusIds:['ExpBonusKilled'],exitStatuses:['Killed']}),
+  ]});
+  const source=quest('Work',[
+    objective('known target',{targetIds:['bossSanitar']},{type:'shoot',maps:['Woods','Customs']}),
+    objective('other target',{targetIds:['bossKilla']},{type:'shoot'}),objective('any target',{targetIds:['Any']},{type:'shoot'}),
+    objective('med',{}, {type:'useItem',itemNeeds:[{itemIds:['med']}]}), objective('food',{}, {type:'useItem',itemNeeds:[{itemIds:['food']}]}),
+    objective('good zone',{zones:[{map:'Woods',id:'good'}]},{type:'mark',itemNeeds:[{itemIds:['beacon']}]}),
+    objective('wrong zone',{zones:[{map:'Woods',id:'wrong'}]},{type:'mark',itemNeeds:[{itemIds:['beacon']}]}),
+    objective('extract',{exitStatusIds:['ExpBonusSurvived']},{type:'extract'}),
+  ]);
+  const result=planSweep(profile([guard,source]));
+  assert.deepEqual(ids(result.plans.find(p=>p.map==='Woods')),['extract','food','good zone','other target']);
+  assert.deepEqual(ids(result.plans.find(p=>p.map==='Customs')),['known target']);
+  guard.raidFailureRules=null;
+  const unpublished=planSweep(profile([guard,source]));assert.equal(unpublished.plans.length,0);
+  assert.match(unpublished.held[0].reason,/Unpublished raid failure conditions/);
+});
+
+test('an unrecorded Tour access milestone adds a journal link and preserves the map as a candidate', async () => {
+  const tour=JSON.parse(await readFile(new URL('../src/story-chapters.json',import.meta.url))).chapters.find(q=>q.slug==='tour');
+  const step=tour.objectives.find(o=>o.description==='Ensure access to Reserve');
+  const work=quest('Work',[objective('scout',{}, {maps:['Reserve']})]);
+  const ctx=profile([work,{...tour,kind:'story'}],{[tour.id]:'needs-confirmation'});
+  assert.equal(planSweep(ctx).plans[0].map,'Reserve');
+  const markup=renderSweep(ctx);assert.match(markup,/Map access is unconfirmed/);assert.match(markup,/Ensure access to Reserve/);
+  assert.ok(markup.includes(`data-sweep-quest="${tour.id}"`));
+  ctx.state.completedObjectives={[tour.id]:[step.id]};assert.doesNotMatch(renderSweep(ctx),/Map access is unconfirmed/);
 });

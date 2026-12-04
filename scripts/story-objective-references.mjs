@@ -31,6 +31,7 @@ const questItems = {
   '68d271fc17de6a40270d5657': "Moreman's phone",
   '68e7d35483bb1cc4ac02d8c7': "Hard drive from Rzhevsky's car",
   '67ee77389fcc485cf10615f3': 'Sliderkey flash drive marked with A.P.',
+  '68e7d1be6656898e78015bd9': 'Decrypted Sliderkey flash drive marked with A.P.',
   '68e638cf85c63c556c0272db': 'Unknown device fragment',
   '68c721ef980898142c0b3c5a': 'Station 14-4 KORD Arshavin K. pass (Damaged)',
   '68c725b516027530a50f0d4b': 'Flash drive for ARRS station',
@@ -98,8 +99,8 @@ const chapters = {
     need('68e7d35483bb1cc4ac02d8c7', 1, null, { find: '68ec65ef83e462b8d58bd965' }),
     need('689b5187665c386d9c007a43', 1, null, { find: '68ec664b7c14902b2619508d' }),
     need('67ee77389fcc485cf10615f3', 1, null, { find: '68ec69814fb1c1a2389383ce' }),
-    need('67ee77389fcc485cf10615f3', 1, null, { handover: '68ec6a093473fe8fe28b8543' }, { batchId: '68ec69814fb1c1a2389383ce', condition: 'If you ask Mechanic to decrypt the drive' }),
-    need(roubles, 5000000, false, { find: '68feac1954fb4abc26e3cc22', handover: '68ec69e3234c86444b09d2f2' }, { condition: 'If you ask Mechanic to decrypt the drive' }),
+    need('68e7d1be6656898e78015bd9', 1, null, { handover: '68ec6a093473fe8fe28b8543' }),
+    need(roubles, 5000000, false, { find: '68feac1954fb4abc26e3cc22', handover: '68ec69e3234c86444b09d2f2' }),
     need('67ee7680562d5057e60ccc3a', 1, null, { use: '67e562960f167ed6145e0c93' }, { consumed: false }),
   ],
   'blue-fire': [

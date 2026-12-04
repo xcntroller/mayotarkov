@@ -4016,8 +4016,7 @@
               "count": 5000000,
               "role": "find",
               "foundInRaid": false,
-              "batchId": "the-unheard/68feac1954fb4abc26e3cc22/5449016a4bdc2d6f028b456f",
-              "condition": "If you ask Mechanic to decrypt the drive"
+              "batchId": "the-unheard/68feac1954fb4abc26e3cc22/5449016a4bdc2d6f028b456f"
             }
           ]
         },
@@ -4035,8 +4034,7 @@
               "count": 5000000,
               "role": "handover",
               "foundInRaid": false,
-              "batchId": "the-unheard/68feac1954fb4abc26e3cc22/5449016a4bdc2d6f028b456f",
-              "condition": "If you ask Mechanic to decrypt the drive"
+              "batchId": "the-unheard/68feac1954fb4abc26e3cc22/5449016a4bdc2d6f028b456f"
             }
           ]
         },
@@ -4049,14 +4047,13 @@
           "itemNeeds": [
             {
               "itemIds": [
-                "67ee77389fcc485cf10615f3"
+                "68e7d1be6656898e78015bd9"
               ],
               "count": 1,
               "role": "quest-handover",
               "foundInRaid": null,
-              "batchId": "the-unheard/68ec69814fb1c1a2389383ce/67ee77389fcc485cf10615f3",
-              "questItemName": "Sliderkey flash drive marked with A.P.",
-              "condition": "If you ask Mechanic to decrypt the drive"
+              "batchId": "the-unheard/68ec6a093473fe8fe28b8543/68e7d1be6656898e78015bd9",
+              "questItemName": "Decrypted Sliderkey flash drive marked with A.P."
             }
           ]
         },
@@ -4165,8 +4162,6 @@
           "maps": [
             "Streets of Tarkov"
           ],
-          "inRaid": true,
-          "raidAction": "visit",
           "itemNeeds": [
             {
               "itemIds": [
@@ -4179,6 +4174,8 @@
               "consumed": false
             }
           ],
+          "inRaid": true,
+          "raidAction": "visit",
           "raidPrerequisiteIds": [
             "68ef9d464d1064a1491ca10f",
             "67e562960f167ed6145e0c93"
@@ -7608,8 +7605,6 @@
               ]
             }
           ],
-          "inRaid": true,
-          "raidAction": "use",
           "itemNeeds": [
             {
               "itemIds": [
@@ -7622,6 +7617,8 @@
               "consumed": true
             }
           ],
+          "inRaid": true,
+          "raidAction": "use",
           "raidPrerequisiteIds": [
             "69e7706fa8d4414fc6625f92"
           ]

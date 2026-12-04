@@ -68,6 +68,12 @@ test('one batch covers acquisition and delivery, preserving objective-specific F
   assert.equal(tagsFound.batchId, tagsGiven.batchId);
   assert.deepEqual([tagsFound.count, tagsFound.foundInRaid, tagsGiven.foundInRaid], [5, true, false]);
   assert.ok(tagsFound.itemIds.includes('59f32bb586f774757e1e8442') && tagsFound.itemIds.includes('59f32c3b86f77472a31742f0'));
+  const [encrypted] = needs('68ec69814fb1c1a2389383ce');
+  const [decrypted] = needs('68ec6a093473fe8fe28b8543');
+  assert.equal(encrypted.questItemName, 'Sliderkey flash drive marked with A.P.');
+  assert.equal(decrypted.questItemName, 'Decrypted Sliderkey flash drive marked with A.P.');
+  assert.notEqual(encrypted.batchId, decrypted.batchId);
+  assert.equal(needs('68ec69e3234c86444b09d2f2')[0].condition, undefined);
   const [flightRecorder] = needs('678fa00a09dd512f7d493bd0');
   assert.equal(flightRecorder.role, 'quest-find');
   assert.equal(flightRecorder.foundInRaid, null);

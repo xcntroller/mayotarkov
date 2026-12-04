@@ -150,14 +150,31 @@ function timeline(markers) {
   return result;
 }
 
-function atTime(points, time) {
+function lastPointAt(points, time) {
   let low = 0, high = points.length;
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
     if (points[mid].time <= time) low = mid + 1;
     else high = mid;
   }
-  return points[low - 1];
+  return low - 1;
+}
+
+function deliveryBinding(points, entry, observed) {
+  const receipt = points[lastPointAt(points,observed)];
+  if (!receipt?.mode || !receipt.profile) return null;
+  if (entry.timeSource !== 'message') return receipt;
+  // dt is the original server second. A later receipt can be a redelivery after
+  // switching characters. Check every known context in that second up to receipt.
+  const end = entry.time > observed ? entry.time + 999 : Math.min(entry.time + 999,observed);
+  const first = Math.max(0,lastPointAt(points,entry.time));
+  let confirmed = false;
+  for (let i = first; i < points.length && points[i].time <= end; i++) {
+    const point = points[i];
+    if (point.mode && point.mode !== receipt.mode || point.profile && point.profile !== receipt.profile) return null;
+    if (point.mode === receipt.mode && point.profile === receipt.profile) confirmed = true;
+  }
+  return confirmed ? receipt : null;
 }
 
 function resolveSessions(sessions) {
@@ -172,8 +189,8 @@ function resolveSessions(sessions) {
     for (const point of points) remember(point,point.time);
     for (const entry of records.flatMap(r => r.events)) {
       const observed = entry.observedAt ?? entry.time;
-      const binding = atTime(points,observed);
-      const scoped = Boolean(binding?.mode && binding.profile);
+      const binding = deliveryBinding(points,entry,observed);
+      const scoped = Boolean(binding);
       const key = entry.eventId || [entry.questId,entry.status,entry.time,binding?.mode,binding?.profile].join('/');
       const candidate = { entry, observed, binding, scoped };
       const previous = identities.get(key);

@@ -29,7 +29,7 @@ const directory = (name, entries) => ({name,kind:'directory',async *values() { y
 test('scopes real timestamped retail filenames to their session, ignores unrelated files and returns profiles without events', async () => {
   const called = [];
   const allowed = [row(prefix + 'application_000.log',entries(mode(1,'Pve'),select(2,a))),
-    row(prefix + 'push-notifications_000.log',message(3,notification,1))];
+    row(prefix + 'push-notifications_000.log',message(3,notification,2))];
   const ignored = ['inventory_000.log','errors.log','output_000.log','notes-notifications.log','application.json','readme.txt']
     .map(name => ({kind:'file',name,getFile() { called.push(name); }}));
   const later = 'log_2026.09.12_08-45-21';
@@ -40,7 +40,7 @@ test('scopes real timestamped retail filenames to their session, ignores unrelat
   assert.equal(result.files,3); assert.equal(result.sessions,2); assert.equal(result.unassigned,0);
   assert.deepEqual(result.profiles.map(p => [p.mode,p.profile]),[['seasonal',b],['pve',a]]);
   assert.deepEqual(result.events.map(e => [e.mode,e.profile,e.time,e.observedAt,e.timeSource,e.status]),
-    [['pve',a,epoch(1),epoch(3),'message','completed']]);
+    [['pve',a,epoch(2),epoch(3),'message','completed']]);
   assert.equal((await scanEftLogs(allowed)).events.length,1);
   assert.equal((await scanEftLogs(directory(session,allowed.map(f => handle(() => f))))).events.length,1);
 });
@@ -82,6 +82,44 @@ test('replays keep their earliest receipt scope and conflicting characters at th
   const conflict = await scanEftLogs([file(other+'application.log',entries(mode(0,'Pve'),select(1,b))),
     file(other+'notifications.log',message(3)),app,notifications]);
   assert.equal(conflict.events.length,0); assert.equal(conflict.unassigned,1);
+});
+
+test('a late-only redelivery cannot borrow a new mode or profile when its original time belongs to another character', async () => {
+  for (const [nextMode,nextProfile] of [['Pve',b],['Regular',b],['Pve',a]]) {
+    const app = row('application.log',entries(mode(1,'Regular'),select(1,a),mode(6,nextMode),select(6,nextProfile)));
+    const replay = row('push-notifications.log',message(7,notification,3));
+    const delayed = await scanEftLogs([app,replay]);
+    assert.deepEqual(delayed.events,[]); assert.equal(delayed.unassigned,1);
+    const original = row('notifications_001.log',message(3));
+    const corroborated = await scanEftLogs([replay,original,app]);
+    assert.deepEqual(corroborated.events.map(e => [e.mode,e.profile,e.time]),[['regular',a,epoch(3)]]);
+    assert.equal(corroborated.unassigned,0);
+  }
+});
+
+test('a replay predating this session needs a verified original delivery, while a subsecond profile selection can confirm that second', async () => {
+  const app = row('application.log',entries(mode(1,'Pve'),select(3,b).replace('.000Z','.200Z')));
+  const replay = row('notifications.log',message(7,notification,0));
+  const result = await scanEftLogs([app,replay]);
+  assert.equal(result.events.length,0); assert.equal(result.unassigned,1);
+  const old = 'Logs/log_2026.09.11_17-50-00/';
+  const verified = await scanEftLogs([app,replay,file(old+'application.log',entries(mode(0,'Regular'),select(0,a))),
+    file(old+'notifications.log',message(0))]);
+  assert.deepEqual(verified.events.map(e => [e.mode,e.profile,e.time]),[['regular',a,epoch(0)]]);
+  const after = await scanEftLogs([app,row('notifications.log',message(7,notification,3))]);
+  assert.deepEqual(after.events.map(e => [e.mode,e.profile]),[['pve',b]]);
+});
+
+test('one-second message times cannot decide an ambiguous switch, but an original receipt before it can', async () => {
+  const atMs = (entry,ms) => entry.replace('.000Z','.' + ms + 'Z');
+  const app = row('application.log',entries(mode(0,'Regular'),select(1,a),
+    atMs(mode(4,'Pve'),'400'),atMs(select(4,b),'500'),atMs(mode(4,'Regular'),'700'),atMs(select(4,a),'750')));
+  const replay = row('notifications.log',message(6,notification,4));
+  const ambiguous = await scanEftLogs([app,replay]);
+  assert.equal(ambiguous.events.length,0); assert.equal(ambiguous.unassigned,1);
+  const early = row('notifications_001.log',atMs(message(4),'100'));
+  const trusted = await scanEftLogs([app,replay,early]);
+  assert.deepEqual(trusted.events.map(e => [e.profile,e.mode,e.observedAt]),[[a,'regular',epoch(4)+100]]);
 });
 
 test('merges dedicated and backend receipts, including partial coverage, and uses typed output as a fallback', async () => {

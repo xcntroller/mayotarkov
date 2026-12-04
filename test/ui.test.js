@@ -1221,9 +1221,16 @@ test('a failed background refresh labels the open Stonks view as offline',async 
     return fetchFixture(url);
   })('stonks');
   assert.match(page.get('.st-source').textContent,/Bundled snapshot/);
+  const quote = page.get('[data-st-expand]');
+  quote.click();
+  const detailId = quote.getAttribute('aria-controls');
+  const sourceId = page.get('#' + detailId + ' a').id;
+  page.get('#' + sourceId).focus();
   releaseRefresh();
   await waitForState(() => page.get('.st-source').textContent.includes('Offline snapshot'),'Failed automatic refresh updates the visible quote source');
   assert.equal(page.window.document.querySelector('.st-scan.st-recent'),null);
+  assert.equal(page.get('#' + detailId).hidden,false);
+  assert.equal(page.window.document.activeElement.id,sourceId);
 });
 
 test('Hideout and Needed items have distinct top-level links, search results and reloadable station bookmarks',async t => {

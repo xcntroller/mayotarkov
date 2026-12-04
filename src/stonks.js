@@ -148,6 +148,30 @@ export function renderStonks(ctx) {
     <p class="st-links"><a href="https://tarkov.dev/api/" target="_blank" rel="noopener noreferrer">tarkov.dev API ${icon('external-link',12)}</a> · <a href="https://github.com/the-hideout/tarkov-api/blob/92f40c6ecc32dcfab67cb2ff9a00c864c54b79a3/resolvers/itemResolver.mjs#L177-L209" target="_blank" rel="noopener noreferrer">Fee formula ${icon('external-link',12)}</a></p></details></section>`;
 }
 
+// Keep the inspected quote in place during both a history update and a full market refresh.
+export function preserveStonksResults(container, render, preserveFocus = true) {
+  const before = container.querySelector('[data-st-results]');
+  if (!before) { render(); return; }
+  const doc = container.ownerDocument;
+  const active = doc.activeElement;
+  const restoreFocus = preserveFocus && before.contains(active);
+  const expanded = [...before.querySelectorAll('[data-st-expand][aria-expanded=true]')].map(button => button.id);
+  render();
+  const after = container.querySelector('[data-st-results]');
+  if (!after) return;
+  for (const id of expanded) {
+    const button = doc.getElementById(id);
+    if (!button || !after.contains(button)) continue;
+    button.setAttribute('aria-expanded','true');
+    button.closest('.st-signal').querySelector('.st-details').hidden = false;
+  }
+  if (restoreFocus) {
+    const replacement = doc.getElementById(active.id);
+    const focus = replacement && after.contains(replacement) && !replacement.disabled ? replacement : after.querySelector('h2');
+    focus.focus({preventScroll:true});
+  }
+}
+
 export function bindStonks(ctx, container) {
   const root = container.querySelector('.st-workspace');
   if (!root) return;
@@ -156,23 +180,9 @@ export function bindStonks(ctx, container) {
   for (const select of root.querySelectorAll('[data-st-select]')) select.value = filters[select.dataset.stSelect];
   const modifier = root.querySelector('[data-st-modifier]');
   if (modifier) modifier.value = ctx.state.seasonalNoFlea === true ? 'on' : ctx.state.seasonalNoFlea === false ? 'off' : 'unknown';
-  const paint = (preserveFocus = false) => {
-    const target = root.querySelector('[data-st-results]');
-    const active = target.ownerDocument.activeElement;
-    const restore = preserveFocus && target.contains(active);
-    const open = new Set([...target.querySelectorAll('[data-st-expand][aria-expanded=true]')].map(button => button.getAttribute('aria-controls')));
-    target.innerHTML = results(ctx,analysis,filters);
-    for (const button of target.querySelectorAll('[data-st-expand]')) {
-      if (!open.has(button.getAttribute('aria-controls'))) continue;
-      button.setAttribute('aria-expanded','true');
-      button.closest('.st-signal').querySelector('.st-details').hidden = false;
-    }
-    if (restore) {
-      const replacement = target.ownerDocument.getElementById(active.id);
-      const focus = replacement && target.contains(replacement) && !replacement.disabled ? replacement : target.querySelector('h2');
-      focus.focus({preventScroll:true});
-    }
-  };
+  const paint = (preserveFocus = false) => preserveStonksResults(root,() => {
+    root.querySelector('[data-st-results]').innerHTML = results(ctx,analysis,filters);
+  },preserveFocus);
   root.addEventListener('input',event => {
     if (event.target.matches('[data-st-budget]')) {
       filters.budget = event.target.value;

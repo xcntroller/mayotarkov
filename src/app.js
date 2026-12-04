@@ -8,7 +8,7 @@ import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MO
 import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
-import { renderStonks, bindStonks } from './stonks.js';
+import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
 import { renderBuilds, bindBuilds } from './builds.js';
 import { renderMaps, bindMaps, loadMaps, hasQuestMap } from './maps.js';
 import { questHeader, questLink, questLocation, questTabs } from './quest-workspace.js';
@@ -696,11 +696,11 @@ function preserveInteraction(container, render) {
     const attrs = [...el.attributes].filter(a => a.name.startsWith('data-') || a.name === 'aria-label');
     return attrs.length ? el.tagName + attrs.map(a => '[' + a.name + '="' + CSS.escape(a.value) + '"]').join('') : null;
   };
-  const selector = selectorFor(active);
+  const selector = active?.closest('[data-st-results]') ? null : selectorFor(active);
   const draft = active?.tagName === 'INPUT' ? active.value : null;
   const caret = draft !== null ? [active.selectionStart,active.selectionEnd] : null;
   const openDetails = [...container.querySelectorAll('details[open]')].map(el => el.querySelector('summary')?.textContent);
-  render();
+  preserveStonksResults(container,render);
   for (const el of container.querySelectorAll('details')) {
     if (openDetails.includes(el.querySelector('summary')?.textContent)) el.open = true;
   }

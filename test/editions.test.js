@@ -18,20 +18,20 @@ for (const mode of Object.keys(MODES)) {
   catalogs[mode] = JSON.parse(gunzipSync(blob));
 }
 
-test('Fence defaults to zero in every mode and edition while other traders retain their edition bonuses', () => {
+test('edition determines Fence and other trader standing across all character modes', () => {
   assert.deepEqual(EDITIONS.map(e => e.id), ['standard','left-behind','prepare-for-escape',dark,'unheard']);
   for (const [mode,data] of Object.entries(catalogs)) {
-    for (const [edition, ordinary] of [
-      ['standard',0],['left-behind',0],['prepare-for-escape',0.2],[dark,0.2],['unheard',0.2],
+    for (const [edition, ordinary, karma] of [
+      ['standard',0,0],['left-behind',0,0],['prepare-for-escape',0.2,0.2],[dark,0.2,0.2],['unheard',0.2,0.5],
     ]) {
       assert.equal(isEdition(edition),true);
       const ragmanDefault = traderStanding({edition},ragman,mode);
       assert.equal(ragmanDefault.value,ordinary);
       assert.match(ragmanDefault.source,/tarkovtracker\.org\/api\/tarkov\/editions/);
       const fenceDefault = traderStanding({edition},fence,mode);
-      assert.equal(fenceDefault.value,0);
-      assert.equal(fenceDefault.source,undefined);
-      assert.equal(traderStanding({edition,eodEntitlement:true},fence,mode).value,0);
+      assert.deepEqual([fenceDefault.value,fenceDefault.baseline,fenceDefault.manual],[karma,karma,null]);
+      assert.equal(traderStanding({edition,eodEntitlement:true},fence,mode).value,karma);
+      assert.equal(traderStanding({edition,eodEntitlement:false},fence,mode).value,karma);
       assert.equal(traderStanding({edition,traderStanding:{[fence]:0.45}},fence,mode).value,0.45);
       assert.equal(traderStanding({edition},ref,mode).value,null);
       assert.equal(traderProgress(data,{edition}).get(jaeger).level,0);
@@ -50,15 +50,14 @@ test('zero, negative and positive manual current standing override rather than a
   for (const [value,state] of [[-1,'met'],[0,'unmet'],[2.2,'unmet']]) {
     const entered = { ...profile,traderStanding:{[fence]:value} };
     const standing = traderStanding(entered,fence,'regular');
-    assert.deepEqual([standing.value,standing.manual,standing.baseline],[value,value,0]);
+    assert.deepEqual([standing.value,standing.manual,standing.baseline],[value,value,0.5]);
     assert.equal(criterion(entered).state,state);
     assert.match(criterion(entered).evidenceLabel,/Recorded/);
   }
   const reset = { ...profile,traderStanding:{} };
   assert.equal(criterion(reset).state,'unmet');
-  assert.equal(criterion(reset).evidenceLabel,'Default standing · 0.00');
-  assert.equal(criterion({}).evidenceLabel,criterion(reset).evidenceLabel);
-  assert.equal(traderStanding(reset,fence,'regular').value,0);
+  assert.match(criterion(reset).evidenceLabel,/\b0\.50?\b/);
+  assert.equal(traderStanding(reset,fence,'regular').value,0.5);
   const unknown = { ...profile,traderStanding:{ [ref]:-0.1 } };
   assert.equal(traderStanding(unknown,ref,'regular').value,-0.1);
 });

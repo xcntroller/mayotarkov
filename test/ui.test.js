@@ -184,6 +184,44 @@ test('first visit requires faction and edition to save, and the saved choices sh
   assert.equal(missingFaction.profile().traderStanding[fenceId],-1);
 });
 
+test('Fence standing follows the saved edition after reload and remains automatic when entered with equivalent decimals',async t => {
+  const load = browser(t,fetchFixture,{deferSetup:false});
+  const cases = [
+    {edition:'standard', standing:0, next:'unheard', after:0.5},
+    {edition:'prepare-for-escape', standing:0.2, next:'unheard', after:0.5},
+    {edition:'edge-of-darkness', standing:0.2, next:'standard', after:0},
+    {edition:'unheard', standing:0.5, next:'prepare-for-escape', after:0.2},
+  ];
+  for (const {edition,standing,next,after} of cases) {
+    const first = await load('dashboard');
+    completeSetup(first,'USEC',edition,edition === 'unheard' ? 'yes' : undefined);
+    assert.equal(first.profile().edition,edition);
+    assert.equal(first.profile().traderStanding[fenceId],undefined);
+
+    const reloaded = await load('dashboard',undefined,first.window.localStorage);
+    reloaded.get('[data-overlay="profile"]').click();
+    const editor = reloaded.get('#profile-form');
+    const fence = () => reloaded.get(`[data-trader-standing="${fenceId}"]`);
+    assert.equal(editor.elements.edition.value,edition);
+    assert.equal(fence().valueAsNumber,standing);
+    assert.doesNotMatch(editor.textContent,/starting (?:trader )?(?:standing|value)/i);
+
+    fence().value = standing.toFixed(2);
+    assert.equal(fence().value,standing.toFixed(2));
+    editor.querySelector('[type="submit"]').click();
+    assert.equal(reloaded.profile().traderStanding[fenceId],undefined);
+    reloaded.get('[data-overlay="profile"]').click();
+    fence().value = standing.toFixed(2);
+    selectField(reloaded,'#profile-form [name="edition"]',next);
+    assert.equal(fence().valueAsNumber,after);
+    reloaded.get('#profile-form [type="submit"]').click();
+    assert.equal(reloaded.profile().edition,next);
+    assert.equal(reloaded.profile().traderStanding[fenceId],undefined);
+    reloaded.get('[data-overlay="profile"]').click();
+    assert.equal(fence().valueAsNumber,after);
+  }
+});
+
 test('legacy setup preserves progress, defers only for the session, and keeps PvP and PvE choices separate',async t => {
   const load = browser(t,fetchFixture,{deferSetup:false});
   const legacy = {name:'Ilya',faction:'USEC',level:19,completedQuests:['earlier-quest'],eodEntitlement:true};
@@ -893,7 +931,7 @@ test('setting a trader record from a quest updates other quests and survives a r
   const restored = reloaded.get(`[data-trader-standing="${fenceId}"]`);
   assert.equal(restored.value,'0');
   selectField(reloaded,'#profile-form [name="edition"]','unheard');
-  assert.equal(restored.value,'0');
+  assert.equal(restored.valueAsNumber,0.5);
   assert.doesNotMatch(reloaded.get('#profile-form').textContent,/starting (?:trader )?(?:standing|value)/i);
   restored.value = '0.75';
   reloaded.get('#profile-form [type="submit"]').click();
@@ -906,11 +944,15 @@ test('setting a trader record from a quest updates other quests and survives a r
   reloaded.get('#profile-form [type="submit"]').click();
   assert.equal(reloaded.profile().traderStanding[fenceId],0);
   reloaded.get('[data-trader-metric="reputation"]').click();
-  reloaded.get(`[data-trader-standing="${fenceId}"]`).value = '';
+  const manualZero = reloaded.get(`[data-trader-standing="${fenceId}"]`);
+  assert.equal(manualZero.valueAsNumber,0);
+  selectField(reloaded,'#profile-form [name="edition"]','unheard');
+  assert.equal(manualZero.valueAsNumber,0);
+  manualZero.value = '';
   reloaded.get('#profile-form [type="submit"]').click();
   assert.equal(reloaded.profile().traderStanding[fenceId],undefined);
   reloaded.get('[data-trader-metric="reputation"]').click();
-  assert.equal(reloaded.get(`[data-trader-standing="${fenceId}"]`).value,'0');
+  assert.equal(reloaded.get(`[data-trader-standing="${fenceId}"]`).valueAsNumber,0.5);
 });
 
 test('the journal and global search open the correct task category across navigation and reload', async t => {

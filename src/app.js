@@ -433,6 +433,9 @@ function promptForProfile() {
   try { if (sessionStorage.getItem(storageKey + '.setup-deferred')) return; } catch { /* Storage is optional. */ }
   showOverlay('setup');
 }
+function usesDefaultStanding(input) {
+  return input.value === '' || (input.dataset.baseline !== '' && input.valueAsNumber === Number(input.dataset.baseline));
+}
 function showOverlay(kind, traderId, traderMetric) {
   overlay = kind;
   let traderFocus;
@@ -518,7 +521,7 @@ function showOverlay(kind, traderId, traderMetric) {
       const identity = readCharacterFields(profileForm);
       for (const input of profileForm.querySelectorAll('[data-trader-standing]')) {
         const id = input.dataset.traderStanding;
-        const automatic = original.traderStanding[id] == null && input.value === input.dataset.baseline;
+        const automatic = original.traderStanding[id] == null && usesDefaultStanding(input);
         const baseline = traderStanding(identity,id,mode).baseline;
         input.dataset.baseline = String(baseline ?? '');
         if (automatic) input.value = input.dataset.baseline;
@@ -556,7 +559,7 @@ function showOverlay(kind, traderId, traderMetric) {
         const id = input.dataset.traderLevel ?? input.dataset.traderStanding;
         const value = input.value === '' ? undefined : Number(input.value);
         if (value === original[key]?.[id]) continue;
-        if (key === 'traderStanding' && original[key]?.[id] == null && input.value === input.dataset.baseline) continue;
+        if (key === 'traderStanding' && original[key]?.[id] == null && usesDefaultStanding(input)) continue;
         patch[key] ??= {...state[key]};
         if (value === undefined) delete patch[key][id];
         else patch[key][id] = value;

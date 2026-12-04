@@ -443,12 +443,12 @@ function showOverlay(kind, traderId, traderMetric) {
     const characterKey = storageKey;
     const original = state;
     dialog.innerHTML = `<div class="dialog-pad setup-sheet"><div class="setup-mode">${icon('user-round',16)} ${esc(data.source.season?.name || MODES[mode])}</div>
-      <h2>Set up your character</h2><p>Your faction determines which assignments you see. Your edition sets starting trader standing and unlocks edition-specific tasks.</p>
-      <form id="profile-setup">${characterFields({required:true})}<p class="starting-standing" data-starting-standing aria-live="polite"></p>
+      <h2>Set up your character</h2>
+      <form id="profile-setup">${characterFields({required:true})}
         <div class="setup-actions"><button class="btn primary" type="submit">Save character</button><button class="btn" type="button" data-defer-setup>Set up later</button></div>
       </form></div>`;
     const form = dialog.querySelector('form');
-    bindCharacterFields(form,original,mode);
+    bindCharacterFields(form,original);
     traderFocus = form.elements[original.faction ? 'edition' : 'faction'];
     form.querySelector('[data-defer-setup]').addEventListener('click',() => { deferSetup(); dialog.close(); });
     form.addEventListener('submit',event => {
@@ -498,7 +498,7 @@ function showOverlay(kind, traderId, traderMetric) {
         ${record.metrics.has('level') ? `<label>Loyalty level<select data-trader-level="${id}" aria-label="${name} loyalty level"${evidence ? ` aria-describedby="trader-evidence-${id}"` : ''} ${locked}>
           <option value="">LL${automatic} · Auto</option><option value="0">${progress?.accessAtZero ? 'LL0' : 'LL0 · Locked'}</option>${[...levels].sort((a,b) => a-b).map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
         ${record.metrics.has('reputation') || standing.manual != null || hasEditionStanding(record.id) ? `<label>Standing<input data-trader-standing="${id}" aria-label="${name} standing" type="number" step="any"
-          placeholder="Unknown" value="${esc(standing.value ?? '')}" data-baseline="${esc(standing.baseline ?? '')}" ${locked}><small data-standing-origin></small></label>` : ''}</div></div>`;
+          placeholder="Unknown" value="${esc(standing.value ?? '')}" data-baseline="${esc(standing.baseline ?? '')}" ${locked}></label>` : ''}</div></div>`;
     }).join('');
     dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>${MODES[mode]} character</h2>
       <p>Saved in this browser for ${esc(data.source.season?.name || MODES[mode])}.</p>
@@ -508,13 +508,13 @@ function showOverlay(kind, traderId, traderMetric) {
         ${characterFields({locked:Boolean(locked)})}
         <details class="profile-traders"><summary>Prestige</summary>
           <label>Prestige rank<input name="prestige" type="number" min="0" step="1" placeholder="Unknown" value="${esc(original.prestige ?? '')}" ${locked}></label></details>
-        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary><p class="profile-trader-help">Auto follows your quest journal. Select a loyalty level to record your in-game level. Clear a standing override to use your edition’s starting value.</p>
+        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary><p class="profile-trader-help">Auto follows your quest journal. Select a loyalty level to record your in-game level. Clear standing to reset it.</p>
           ${kordSale ? '<p class="profile-trader-help">The Kord Breach finale temporarily opens LL4 shops through December 7 at 12:00 UTC. Your journal tracks permanent quest unlocks. <a href="https://t.me/escapefromtarkovEN/7033" target="_blank" rel="noopener noreferrer">Event details</a></p>' : ''}${traderRows}</details>` : ''}
         <button class="btn primary" type="submit" ${locked}>Save profile</button>
       </form></div>`;
     const traderFields = dialog.querySelectorAll('[data-trader-level], [data-trader-standing]');
     const profileForm = dialog.querySelector('#profile-form');
-    bindCharacterFields(profileForm,original,mode,() => {
+    bindCharacterFields(profileForm,original,() => {
       const identity = readCharacterFields(profileForm);
       for (const input of profileForm.querySelectorAll('[data-trader-standing]')) {
         const id = input.dataset.traderStanding;
@@ -522,7 +522,6 @@ function showOverlay(kind, traderId, traderMetric) {
         const baseline = traderStanding(identity,id,mode).baseline;
         input.dataset.baseline = String(baseline ?? '');
         if (automatic) input.value = input.dataset.baseline;
-        input.parentElement.querySelector('[data-standing-origin]').textContent = baseline == null ? 'Starting value unlisted' : 'Starting value ' + baseline.toFixed(2);
       }
     });
     if (['prestige','eodEntitlement','edition'].includes(traderId)) {

@@ -142,6 +142,7 @@ test('first visit requires faction and edition to save, and the saved choices sh
   const load = browser(t,fetchFixture,{deferSetup:false});
   const page = await load('quests');
   const setup = page.get(setupSelector);
+  assert.doesNotMatch(setup.closest('dialog').textContent,/starting (?:trader )?(?:standing|value)/i);
   const faction = setup.elements.namedItem('faction'), edition = setup.elements.namedItem('edition');
   assert.equal(faction.value,'');
   assert.equal(edition.value,'');
@@ -201,7 +202,7 @@ test('legacy setup preserves progress, defers only for the session, and keeps Pv
   selectField(nextSession,setupSelector + ' [name="edition"]','unheard');
   assert.equal(nextSession.get(setupSelector + ' [name="eodEntitlement"]').value,'yes');
   assert.equal(nextSession.get(setupSelector + ' [name="eodEntitlement"]').closest('label').hidden,false);
-  assert.match(nextSession.get(setupSelector + ' [data-starting-standing]').textContent,/Fence.*0\.50/);
+  assert.doesNotMatch(nextSession.get(setupSelector).closest('dialog').textContent,/starting (?:trader )?(?:standing|value)/i);
   completeSetup(nextSession,'USEC','unheard','yes');
   assert.equal(nextSession.profile().name,legacy.name);
   assert.equal(nextSession.profile().level,legacy.level);
@@ -892,18 +893,24 @@ test('setting a trader record from a quest updates other quests and survives a r
   const restored = reloaded.get(`[data-trader-standing="${fenceId}"]`);
   assert.equal(restored.value,'0');
   selectField(reloaded,'#profile-form [name="edition"]','unheard');
-  assert.equal(Number(restored.value),0.5);
-  restored.value = '0';
+  assert.equal(restored.value,'0');
+  assert.doesNotMatch(reloaded.get('#profile-form').textContent,/starting (?:trader )?(?:standing|value)/i);
+  restored.value = '0.75';
+  reloaded.get('#profile-form [type="submit"]').click();
+  assert.equal(reloaded.profile().traderStanding[fenceId],0.75);
+  reloaded.get('[data-trader-metric="reputation"]').click();
+  const override = reloaded.get(`[data-trader-standing="${fenceId}"]`);
+  selectField(reloaded,'#profile-form [name="edition"]','edge-of-darkness');
+  assert.equal(override.value,'0.75');
+  override.value = '0';
   reloaded.get('#profile-form [type="submit"]').click();
   assert.equal(reloaded.profile().traderStanding[fenceId],0);
   reloaded.get('[data-trader-metric="reputation"]').click();
-  const override = reloaded.get(`[data-trader-standing="${fenceId}"]`);
-  assert.equal(override.value,'0');
-  override.value = '';
+  reloaded.get(`[data-trader-standing="${fenceId}"]`).value = '';
   reloaded.get('#profile-form [type="submit"]').click();
   assert.equal(reloaded.profile().traderStanding[fenceId],undefined);
   reloaded.get('[data-trader-metric="reputation"]').click();
-  assert.equal(Number(reloaded.get(`[data-trader-standing="${fenceId}"]`).value),0.5);
+  assert.equal(reloaded.get(`[data-trader-standing="${fenceId}"]`).value,'0');
 });
 
 test('the journal and global search open the correct task category across navigation and reload', async t => {

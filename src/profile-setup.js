@@ -1,4 +1,4 @@
-import { EDITIONS, FENCE_ID, eodEntitlement, traderStanding } from './editions.js';
+import { EDITIONS, eodEntitlement } from './editions.js';
 import { esc } from './ui.js';
 
 export function characterFields({ required = false, locked = false } = {}) {
@@ -17,7 +17,7 @@ export function readCharacterFields(form) {
   return {faction:faction.value, edition:edition.value, eodEntitlement:eodEntitlement({edition:edition.value,eodEntitlement:previous})};
 }
 
-export function bindCharacterFields(form, profile, mode, onChange = () => {}) {
+export function bindCharacterFields(form, profile, onChange = () => {}) {
   const {faction, edition, eodEntitlement: ownership} = form.elements;
   faction.value = profile.faction;
   edition.value = profile.edition;
@@ -25,11 +25,6 @@ export function bindCharacterFields(form, profile, mode, onChange = () => {}) {
   ownership.value = entitlement == null ? '' : entitlement ? 'yes' : 'no';
   const refresh = () => {
     ownership.closest('label').hidden = !(edition.value === 'unheard' || (!edition.value && form.id === 'profile-form'));
-    const summary = form.querySelector('[data-starting-standing]');
-    if (summary) {
-      const rep = traderStanding(readCharacterFields(form),FENCE_ID,mode).baseline;
-      summary.textContent = edition.value && Number.isFinite(rep) ? 'Fence starting standing ' + rep.toFixed(2) : '';
-    }
     onChange();
   };
   edition.addEventListener('change',refresh);

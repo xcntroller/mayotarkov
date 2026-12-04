@@ -18,22 +18,25 @@ for (const mode of Object.keys(MODES)) {
   catalogs[mode] = JSON.parse(gunzipSync(blob));
 }
 
-test('published starting standing is edition-specific, respects the Fence exception and never opens a trader', () => {
+test('Fence defaults to zero in every mode and edition while other traders retain their edition bonuses', () => {
   assert.deepEqual(EDITIONS.map(e => e.id), ['standard','left-behind','prepare-for-escape',dark,'unheard']);
   for (const [mode,data] of Object.entries(catalogs)) {
-    for (const [edition, ordinary, karma] of [
-      ['standard',0,0],['left-behind',0,0],['prepare-for-escape',0.2,0.2],[dark,0.2,0.2],['unheard',0.2,0.5],
+    for (const [edition, ordinary] of [
+      ['standard',0],['left-behind',0],['prepare-for-escape',0.2],[dark,0.2],['unheard',0.2],
     ]) {
       assert.equal(isEdition(edition),true);
-      assert.equal(traderStanding({edition},ragman,mode).value,ordinary);
-      assert.equal(traderStanding({edition},fence,mode).value,karma);
-      assert.equal(traderStanding({edition,eodEntitlement:true},fence,mode).value,karma);
+      const ragmanDefault = traderStanding({edition},ragman,mode);
+      assert.equal(ragmanDefault.value,ordinary);
+      assert.match(ragmanDefault.source,/tarkovtracker\.org\/api\/tarkov\/editions/);
+      const fenceDefault = traderStanding({edition},fence,mode);
+      assert.equal(fenceDefault.value,0);
+      assert.equal(fenceDefault.source,undefined);
+      assert.equal(traderStanding({edition,eodEntitlement:true},fence,mode).value,0);
+      assert.equal(traderStanding({edition,traderStanding:{[fence]:0.45}},fence,mode).value,0.45);
       assert.equal(traderStanding({edition},ref,mode).value,null);
       assert.equal(traderProgress(data,{edition}).get(jaeger).level,0);
     }
-    assert.equal(traderStanding({edition:'unheard'},fence,mode).source,'https://www.escapefromtarkov.com/support/knowledge/537');
     assert.equal(traderStanding({},fence,mode).value,0);
-    assert.match(traderStanding({},fence,mode).evidenceLabel,/edition not set/);
     assert.equal(traderStanding({edition:'other'},ragman,mode).value,null);
   }
   assert.equal(isEdition('__proto__'),false);
@@ -46,14 +49,16 @@ test('zero, negative and positive manual current standing override rather than a
   const criterion = state => questAvailability(data,state).get(quest.id).reasons.find(r => r.traderMetric === 'reputation');
   for (const [value,state] of [[-1,'met'],[0,'unmet'],[2.2,'unmet']]) {
     const entered = { ...profile,traderStanding:{[fence]:value} };
-    assert.deepEqual([traderStanding(entered,fence,'regular').value,traderStanding(entered,fence,'regular').baseline],[value,0.5]);
+    const standing = traderStanding(entered,fence,'regular');
+    assert.deepEqual([standing.value,standing.manual,standing.baseline],[value,value,0]);
     assert.equal(criterion(entered).state,state);
     assert.match(criterion(entered).evidenceLabel,/Recorded/);
   }
   const reset = { ...profile,traderStanding:{} };
   assert.equal(criterion(reset).state,'unmet');
-  assert.match(criterion(reset).evidenceLabel,/0\.50/);
-  assert.equal(criterion(reset).source,'https://www.escapefromtarkov.com/support/knowledge/537');
+  assert.equal(criterion(reset).evidenceLabel,'Default standing · 0.00');
+  assert.equal(criterion({}).evidenceLabel,criterion(reset).evidenceLabel);
+  assert.equal(traderStanding(reset,fence,'regular').value,0);
   const unknown = { ...profile,traderStanding:{ [ref]:-0.1 } };
   assert.equal(traderStanding(unknown,ref,'regular').value,-0.1);
 });

@@ -41,15 +41,13 @@ export function eodEntitlement(profile) {
 export function traderStanding(profile, traderId, mode) {
   const edition = byId.get(profile.edition);
   const supported = Object.hasOwn(MODES, mode);
-  const tracker = supported ? 'https://tarkovtracker.org/api/tarkov/editions?gameMode=' + providerMode(mode) : undefined;
-  let source = tracker;
-  let baseline = supported && !edition && traderId === FENCE_ID ? 0 : null;
-  if (supported && edition && hasEditionStanding(traderId)) {
+  let source;
+  let baseline = null;
+  if (supported && traderId === FENCE_ID) {
+    baseline = 0;
+  } else if (supported && edition && hasEditionStanding(traderId)) {
     baseline = premium.has(edition.id) ? 0.2 : 0;
-    if (edition.id === 'unheard' && traderId === FENCE_ID) {
-      baseline = 0.5;
-      source = 'https://www.escapefromtarkov.com/support/knowledge/537';
-    }
+    source = 'https://tarkovtracker.org/api/tarkov/editions?gameMode=' + providerMode(mode);
   }
   const saved = profile.traderStanding?.[traderId];
   const manual = Number.isFinite(saved) ? saved : null;
@@ -57,7 +55,7 @@ export function traderStanding(profile, traderId, mode) {
   let evidenceLabel = 'Starting standing is unlisted';
   if (manual !== null) evidenceLabel = 'Recorded standing · ' + manual;
   else if (baseline !== null) {
-    evidenceLabel = edition ? edition.name + ' starting standing · ' + baseline.toFixed(2) : 'Default standing · edition not set';
+    evidenceLabel = traderId === FENCE_ID ? 'Default standing · 0.00' : edition.name + ' starting standing · ' + baseline.toFixed(2);
   }
   return { value, baseline, manual, evidenceLabel, source:manual === null && baseline !== null ? source : undefined };
 }

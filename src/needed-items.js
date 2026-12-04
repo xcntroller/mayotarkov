@@ -1,0 +1,359 @@
+import { thumb } from './ui.js';
+
+const pageSize = 24;
+const choicePage = 20;
+const number = new Intl.NumberFormat('en-US');
+const firLabels = {required:'FiR required', unrestricted:'No FiR requirement', unknown:'FiR unconfirmed'};
+const roleLabels = {
+  find:'Find', handover:'Hand over', plant:'Place', marker:'Mark', use:'Use', sell:'Sell', build:'Base for a modified build',
+  'quest-find':'Find quest item', 'quest-handover':'Hand over quest item', 'quest-plant':'Place quest item', 'quest-use':'Use quest item'
+};
+const isFind = role => role === 'find' || role === 'quest-find';
+const isDelivery = role => ['handover','quest-handover','plant','quest-plant','marker'].includes(role);
+const normalize = text => String(text ?? '').toLowerCase().trim();
+const firOf = value => value === true ? 'required' : value === false ? 'unrestricted' : 'unknown';
+const kindOf = quest => quest.kind === 'story' ? 'story' : 'side';
+const screens = new Map();
+const renders = new WeakMap();
+
+function currentView(ctx) {
+  const key = (ctx.mode || 'regular') + '/' + (ctx.data.source?.season?.id || '');
+  if (!screens.has(key)) screens.set(key, {search:'', scope:'all', kind:'all', fir:'all', page:0, expanded:'', optionsSearch:'', optionsLimit:choicePage});
+  return screens.get(key);
+}
+
+function questScope(quest, state, statuses) {
+  if (['complete','failed'].includes(statuses.get(quest.id))) return null;
+  const faction = ['USEC','BEAR'].includes(quest.faction) ? quest.faction : '';
+  if (faction && state.faction && faction !== state.faction) return null;
+  const excludes = (quest.gates?.excludes || []).filter(g => g.id !== quest.id);
+  if (excludes.some(g => g.statuses?.includes(statuses.get(g.id)))) return null;
+  const unreachable = (quest.requirements || []).some(g => {
+    const status = statuses.get(g.id);
+    return ['complete','failed'].includes(status) && g.statuses?.length && !g.statuses.includes(status);
+  });
+  if (unreachable) return null;
+  if (faction && !state.faction && statuses.get(quest.id) !== 'active') return faction + ' only';
+  if (statuses.get(quest.id) !== 'active' && excludes.some(g => !['complete','failed'].includes(statuses.get(g.id)))) return 'Alternative quest route';
+  return '';
+}
+
+// A later task can depend on one exclusive handover several quests back in the chain.
+function questScopes(quests, state, statuses) {
+  const byId = new Map(quests.map(q => [q.id,q]));
+  const resolved = new Map(), visiting = new Set();
+  function scope(quest) {
+    if (resolved.has(quest.id)) return resolved.get(quest.id);
+    if (visiting.has(quest.id)) return '';
+    visiting.add(quest.id);
+    let label = questScope(quest,state,statuses);
+    if (label !== null && statuses.get(quest.id) !== 'active') {
+      for (const gate of quest.requirements || []) {
+        const prerequisite = byId.get(gate.id);
+        if (gate.statuses?.includes(statuses.get(gate.id))) continue;
+        if (gate.statuses?.includes('failed')) {
+          label ||= 'Quest outcome dependent';
+          continue;
+        }
+        if (!prerequisite || !gate.statuses?.some(s => s === 'active' || s === 'complete')) continue;
+        const inherited = scope(prerequisite);
+        if (inherited === null) { label = null; break; }
+        label ||= inherited;
+      }
+    }
+    visiting.delete(quest.id);
+    resolved.set(quest.id,label);
+    return label;
+  }
+  for (const quest of quests) scope(quest);
+  return resolved;
+}
+
+function condition(quest, objective, need, scope) {
+  if (objective.endingId) return objective.section || 'Ending-specific';
+  if (need.condition) return need.condition;
+  if (objective.optional) return 'Optional objective';
+  if (scope) return scope;
+  return '';
+}
+
+function conditionText(need) {
+  const notes = [];
+  if (need.minDurability > 0) notes.push('At least ' + need.minDurability + '% durability');
+  if (Number.isFinite(need.maxDurability) && need.maxDurability < 100) notes.push('At most ' + need.maxDurability + '% durability');
+  if (need.dogTagLevel > 0) notes.push('Dogtag level ' + need.dogTagLevel + '+');
+  return notes;
+}
+
+// The provider lists finding and handing over the same supplies as separate journal steps.
+// Only pair an acquisition with one matching delivery in the same quest. Repeated deliveries are additive.
+function questDemands(quest, state, scope) {
+  const checked = new Set(state.completedObjectives?.[quest.id] || []);
+  const rows = [];
+  for (const objective of quest.objectives || []) {
+    for (const [index, need] of (objective.itemNeeds || []).entries()) {
+      const ids = [...new Set(need.itemIds || [])].filter(Boolean).sort();
+      if (!ids.length && !need.questItemName) continue;
+      const itemKey = ids.length ? ids.join('|') : quest.id + '/' + need.questItemName;
+      const count = Number.isFinite(need.count) && need.count > 0 ? need.count : null;
+      const restrictions = conditionText(need);
+      const row = {id:quest.id + '/' + objective.id + '/' + index, quest, objective, need, ids, itemKey, count,
+        restrictions, conditional:condition(quest,objective,need,scope), checked:checked.has(objective.id)};
+      const stepScope = [quest.kind === 'story' ? objective.sourceQuestId : '', objective.endingId];
+      row.pairKey = need.batchId ? 'batch:' + need.batchId
+        : JSON.stringify([itemKey,count,restrictions,stepScope,typeof need.foundInRaid === 'boolean' ? need.foundInRaid : null]);
+      rows.push(row);
+    }
+  }
+
+  const findByKey = new Map();
+  for (const row of rows.filter(r => isFind(r.need.role))) {
+    if (!findByKey.has(row.pairKey)) findByKey.set(row.pairKey, []);
+    findByKey.get(row.pairKey).push(row);
+  }
+  const paired = new Set(), batches = [];
+  for (const delivery of rows.filter(r => isDelivery(r.need.role) || r.need.batchId && ['use','quest-use'].includes(r.need.role))) {
+    const find = findByKey.get(delivery.pairKey)?.shift();
+    if (!find) continue;
+    paired.add(find); paired.add(delivery);
+    // A delivery with weaker FiR rules cannot establish that the collection step was met.
+    if (!delivery.checked) batches.push([delivery,find]);
+    else if (!find.checked && find.need.foundInRaid === true && delivery.need.foundInRaid !== true) batches.push([find]);
+  }
+  for (const row of rows) if (!paired.has(row) && !row.checked) batches.push([row]);
+  return batches.map(steps => {
+    const open = steps.filter(step => !step.checked);
+    const primary = open.find(step => !step.conditional) || open[0];
+    // An optional FiR collection step can precede a handover that accepts ordinary items.
+    const mandatory = open.filter(s => !s.objective.optional && !s.need.condition);
+    const applicable = mandatory.length ? mandatory : open;
+    const fir = applicable.some(s => s.need.foundInRaid === true) ? 'required'
+      : applicable.some(s => s.need.foundInRaid !== false) ? 'unknown' : 'unrestricted';
+    return {...primary, steps, fir, conditional:open.some(s => !s.conditional) ? '' : primary.conditional};
+  });
+}
+
+export function collectNeededItems(data, state) {
+  const statuses = new Map();
+  for (const [list, label] of [[state.activeQuests,'active'],[state.failedQuests,'failed'],[state.completedQuests,'complete']]) {
+    for (const id of list || []) statuses.set(id, label);
+  }
+  const items = new Map((data.items || []).map(item => [item.id,item]));
+  const optionsByKey = new Map();
+  const demands = [];
+  const settledShared = new Set();
+  for (const quest of data.quests || []) {
+    for (const objective of quest.objectives || []) {
+      if (!state.completedObjectives?.[quest.id]?.includes(objective.id)) continue;
+      for (const need of objective.itemNeeds || []) {
+        if (need.batchId?.startsWith('story-shared/') && !isFind(need.role)) settledShared.add(need.batchId);
+      }
+    }
+  }
+  const scopes = questScopes(data.quests || [],state,statuses);
+  for (const quest of data.quests || []) {
+    const scope = scopes.get(quest.id);
+    if (scope === null) continue;
+    for (const row of questDemands(quest,state,scope)) {
+      if (settledShared.has(row.need.batchId)) continue;
+      if (!optionsByKey.has(row.itemKey)) {
+        const options = row.ids.map(id => items.get(id) || {id,name:row.need.questItemName || 'Unlisted item',unlisted:true});
+        if (!options.length) options.push({name:row.need.questItemName,unlisted:true});
+        options.sort((a,b) => a.name.localeCompare(b.name));
+        optionsByKey.set(row.itemKey, options);
+      }
+      const options = optionsByKey.get(row.itemKey);
+      demands.push({...row,options,active:statuses.get(quest.id) === 'active',tracked:(state.trackedQuests || []).includes(quest.id)});
+    }
+  }
+  return demands;
+}
+
+function itemLabel(row) {
+  if (row.need.groupLabel) return row.need.groupLabel;
+  if (row.options.length <= 2) return row.options.map(o => o.name).join(' or ');
+  const description = row.objective.description || '';
+  if (description && !/^(?:hand over|find) (?:the |these )?items?\.?$/i.test(description)) return description;
+  const categories = [...new Set(row.options.map(o => o.category).filter(Boolean))];
+  return categories.length && categories.length <= 2 ? categories.join(' or ') : row.options[0].name + ' or alternatives';
+}
+
+export function groupNeededItems(demands, filters = {}) {
+  const search = normalize(filters.search);
+  const groups = new Map();
+  for (const row of demands) {
+    if (filters.kind && filters.kind !== 'all' && filters.kind !== kindOf(row.quest)) continue;
+    if (filters.scope === 'active' && !row.active || filters.scope === 'tracked' && !row.tracked) continue;
+    if (filters.fir && filters.fir !== 'all' && filters.fir !== row.fir) continue;
+    const questMatch = !search || [row.quest.name,row.quest.trader,row.need.groupLabel].some(s => normalize(s).includes(search));
+    if (!questMatch && !row.options.some(item => normalize(item.name).includes(search) || normalize(item.shortName).includes(search))) continue;
+    if (!groups.has(row.itemKey)) {
+      const name = itemLabel(row);
+      const exact = Boolean(search) && row.options.some(i => normalize(i.name) === search || normalize(i.shortName) === search);
+      groups.set(row.itemKey, {id:row.id,name,options:row.options,exact,rows:[],quests:new Set(),fir:new Set(),shared:new Set(),required:0,reusable:0,conditional:0,conditionalCount:null,unspecified:0});
+    }
+    const group = groups.get(row.itemKey);
+    group.rows.push(row);
+    group.quests.add(row.quest.id);
+    group.fir.add(row.fir);
+    if (row.need.batchId?.startsWith('story-shared/')) {
+      if (group.shared.has(row.need.batchId)) continue;
+      group.shared.add(row.need.batchId);
+    }
+    if (row.conditional) { group.conditional++; group.conditionalCount = row.count; }
+    else if (row.count === null) group.unspecified++;
+    else if (row.need.consumed === false) group.reusable = Math.max(group.reusable,row.count);
+    else group.required += row.count;
+  }
+  return [...groups.values()].sort((a,b) => Number(b.exact) - Number(a.exact)
+    || (search ? a.options.length - b.options.length : 0)
+    || b.quests.size - a.quests.size || a.name.localeCompare(b.name));
+}
+
+function selector(ctx, field, title, values, active) {
+  return `<label class="ni-filter"><span>${title}</span><select data-ni-filter="${field}">${Object.entries(values).map(([v,name]) =>
+    `<option value="${v}"${active === v ? ' selected' : ''}>${ctx.esc(name)}</option>`).join('')}</select></label>`;
+}
+function filters(ctx, view) {
+  return `<div class="ni-controls"><label class="ni-search">${ctx.icon('search',17)}<input type="search" data-ni-filter="search" aria-label="Search items or quests" placeholder="Search items or quests" value="${ctx.esc(view.search)}"></label>
+    ${selector(ctx,'kind','Quest type',{all:'Story & side tasks',story:'Story chapters',side:'Side tasks'},view.kind)}
+    ${selector(ctx,'scope','Quest list',{all:'All unfinished',active:'Active quests',tracked:'Tracked quests'},view.scope)}
+    ${selector(ctx,'fir','Found in raid',{all:'All FiR rules',...firLabels},view.fir)}</div>`;
+}
+const quantity = count => count === null ? 'Unlisted' : number.format(count);
+const firBadge = (ctx, fir) => `<span class="ni-tag ni-${fir}">${ctx.icon(fir === 'required' ? 'check-check' : fir === 'unknown' ? 'circle-help' : 'circle-dot',12)}${firLabels[fir]}</span>`;
+
+function options(ctx, group, view) {
+  const query = normalize(view.optionsSearch);
+  const choices = group.options.filter(o => normalize(o.name).includes(query) || normalize(o.shortName).includes(query));
+  const buttons = choices.slice(0, view.optionsLimit).map(o => o.unlisted ?
+    `<span class="ni-quest-item">${ctx.esc(o.name)} <small>Quest inventory</small></span>` :
+    `<button type="button" class="ni-item-link" data-ni-item="${ctx.esc(o.id)}">${ctx.esc(o.name)}${ctx.icon('arrow-up-right',13)}</button>`).join('');
+  return `<div class="ni-choices">${buttons || '<p>No eligible items match.</p>'}</div>${choices.length > view.optionsLimit ?
+    `<button type="button" class="ni-more" data-ni-more>Show more eligible items (${number.format(choices.length - view.optionsLimit)} more)</button>` : ''}`;
+}
+
+function breakdown(ctx, group, view) {
+  const byQuest = new Map();
+  for (const row of group.rows) {
+    if (!byQuest.has(row.quest.id)) byQuest.set(row.quest.id, []);
+    byQuest.get(row.quest.id).push(row);
+  }
+  const quests = [...byQuest.values()].map(rows => {
+    const {quest,active,tracked} = rows[0], story = kindOf(quest) === 'story';
+    return `<section class="ni-quest"><div class="ni-byline">${ctx.icon(story ? 'book-open' : 'clipboard-list',15)}
+      <span>${story ? 'Story chapter' : ctx.esc(quest.trader || 'Side task')}${active ? ' · Active' : ''}${tracked ? ' · Tracked' : ''}</span></div>
+      <button type="button" class="ni-quest-link" data-ni-quest="${ctx.esc(quest.id)}">${ctx.esc(quest.name)}${ctx.icon('arrow-up-right',14)}</button>
+      <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)}${row.count ? ' ×' : ''}</b><span>${ctx.esc(roleLabels[row.need.role] || 'Obtain')}${row.conditional ? ' · ' + ctx.esc(row.conditional) : ''}</span>${firBadge(ctx,row.fir)}</div>
+        ${row.steps.slice().reverse().map(step => stepText(ctx,step,row)).join('')}
+        ${row.need.consumed === false ? '<small>Reusable equipment. The same item can serve multiple objectives.</small>' : ''}
+        ${row.restrictions.length ? `<small>${ctx.esc(row.restrictions.join(' · '))}</small>` : ''}</li>`).join('')}</ul></section>`;
+  }).join('');
+  return `<div class="ni-breakdown"><div class="ni-quest-breakdown">${quests}</div><div class="ni-option-panel"><h4>${group.options.length > 1 ? 'Eligible items' : 'Item details'}</h4>
+    ${group.options.length > 1 ? '<p>Any combination of these items counts toward the listed quantity.</p>' : ''}
+    ${group.options.length > choicePage ? `<label class="ni-local-search">${ctx.icon('search',14)}<input aria-label="Find an eligible item" data-ni-option-search placeholder="Find an eligible item" value="${ctx.esc(view.optionsSearch)}"></label>` : ''}
+    <div data-ni-options>${options(ctx,group,view)}</div></div></div>`;
+}
+
+function stepText(ctx, step, row) {
+  const notes = [];
+  if (step.objective.optional) notes.push('optional');
+  if (step.need.condition && step.need.condition !== row.conditional) notes.push(step.need.condition);
+  const fir = firOf(step.need.foundInRaid);
+  if (fir !== row.fir) notes.push(firLabels[fir]);
+  return `<p>${step.checked ? ctx.icon('check',13) + ' ' : ''}${ctx.esc(step.objective.description)}${notes.length ? ' <small>(' + ctx.esc(notes.join(' · ')) + ')</small>' : ''}</p>`;
+}
+
+function summary(ctx, group, view, index) {
+  const single = group.options.length === 1;
+  const item = group.options[0];
+  const expanded = group.id === view.expanded;
+  const category = !single ? number.format(group.options.length) + ' eligible items'
+    : group.rows.some(r => r.need.role.startsWith('quest-')) ? 'Quest inventory' : item.category || 'Quest item';
+  const fixed = group.required || group.reusable;
+  const oneCondition = !fixed && !group.unspecified && group.conditional === 1 && group.conditionalCount;
+  const outstanding = fixed ? quantity(fixed) : oneCondition ? quantity(oneCondition) : group.conditional ? 'Conditional' : 'Unlisted';
+  return `<li class="ni-record${expanded ? ' is-open' : ''}"><button type="button" class="ni-summary" data-ni-expand="${ctx.esc(group.id)}" aria-expanded="${expanded}" aria-controls="ni-details-${index}">
+    <span class="ni-identity">${single ? thumb(item.image,'','ni-thumb') : `<span class="ni-multi">${ctx.icon('layers',23)}</span>`}<span><strong>${ctx.esc(group.name)}</strong><small>${ctx.esc(category)}</small></span></span>
+    <span class="ni-rules">${Object.keys(firLabels).filter(k => group.fir.has(k)).map(k => firBadge(ctx,k)).join('')}</span>
+    <span class="ni-count">${group.quests.size}<small> ${group.quests.size === 1 ? 'quest' : 'quests'}</small></span>
+    <span class="ni-total${fixed || oneCondition ? '' : ' ni-conditional'}">${outstanding}${group.reusable ? `<small>${group.required ? number.format(group.reusable) + ' also used' : 'reusable'}</small>` : ''}${oneCondition ? '<small>conditional</small>' : ''}${fixed && group.conditional ? '<small>+ conditional</small>' : ''}${fixed && group.unspecified ? '<small>+ unlisted</small>' : ''}</span>
+    <span class="ni-arrow">${ctx.icon('chevron-down',16)}</span></button><div id="ni-details-${index}"${expanded ? '' : ' hidden'}>${expanded ? breakdown(ctx,group,view) : ''}</div></li>`;
+}
+
+function results(ctx, groups, view) {
+  const pages = Math.ceil(groups.length / pageSize);
+  view.page = Math.max(0, Math.min(view.page, pages - 1));
+  const start = view.page * pageSize, visible = groups.slice(start,start + pageSize);
+  const quests = new Set(groups.flatMap(g => [...g.quests])).size;
+  return `<p class="ni-match" role="status"><strong>${number.format(groups.length)}</strong> item ${groups.length === 1 ? 'entry' : 'entries'} across ${number.format(quests)} ${quests === 1 ? 'quest' : 'quests'}</p>
+    ${visible.length ? `<div class="ni-thead" aria-hidden="true"><span>Item or choice</span><span>Found in raid</span><span>Quests</span><span>Outstanding</span><span></span></div>
+    <ul class="ni-ledger">${visible.map((g,i) => summary(ctx,g,view,start+i)).join('')}</ul>` :
+    `<div class="ni-empty">${ctx.icon('backpack',28)}<h3>No matching item requirements</h3><p>Try a different search or quest filter.</p><button type="button" class="btn" data-ni-clear>Reset filters</button></div>`}
+    ${pages > 1 ? `<nav class="ni-pages" aria-label="Item requirement pages"><button type="button" class="btn" data-ni-page="-1" aria-label="Previous page"${view.page === 0 ? ' disabled' : ''}>${ctx.icon('chevron-left',16)}</button><span>Page ${view.page+1} of ${pages}</span><button type="button" class="btn" data-ni-page="1" aria-label="Next page"${view.page + 1 === pages ? ' disabled' : ''}>${ctx.icon('chevron-right',16)}</button></nav>` : ''}`;
+}
+
+export function renderNeededItems(ctx) {
+  const view = currentView(ctx), demands = collectNeededItems(ctx.data,ctx.state);
+  const groups = groupNeededItems(demands,view);
+  renders.set(ctx,{demands,groups});
+  const partial = ctx.data.quests.some(q => q.kind === 'story' && q.plannerReference?.itemCoverage === 'partial');
+  return `<section class="ni-page"><header class="ni-heading"><h2>Needed items</h2><p>Quantities come from your unfinished objectives. Check your stash before collecting more.${partial ? ' Story chapters have partial item coverage.' : ''}</p></header>
+    ${filters(ctx,view)}<div data-ni-results>${results(ctx,groups,view)}</div></section>`;
+}
+
+export function bindNeededItems(ctx, container) {
+  const root = container.querySelector('.ni-page');
+  if (!root) return;
+  const view = currentView(ctx), rendered = renders.get(ctx);
+  const demands = rendered?.demands || collectNeededItems(ctx.data,ctx.state);
+  let groups = rendered?.groups || groupNeededItems(demands,view);
+  renders.delete(ctx);
+  const output = root.querySelector('[data-ni-results]');
+  root.addEventListener('error', event => { if (event.target.matches?.('.ni-thumb img')) event.target.hidden = true; }, true);
+  function paint() {output.innerHTML = results(ctx,groups,view);}
+  function filter(field,value) {
+    Object.assign(view,{[field]:value,page:0,expanded:'',optionsSearch:'',optionsLimit:choicePage});
+    groups = groupNeededItems(demands,view); paint();
+  }
+  function paintOptions() {
+    const group = groups.find(g => g.id === view.expanded);
+    if (group) output.querySelector('[data-ni-options]').innerHTML = options(ctx,group,view);
+  }
+  root.addEventListener('input', event => {
+    if (event.target.dataset.niFilter === 'search') filter('search',event.target.value);
+    else if ('niOptionSearch' in event.target.dataset) { view.optionsSearch = event.target.value; view.optionsLimit = choicePage; paintOptions(); }
+  });
+  root.addEventListener('change', event => {
+    const key = event.target.dataset.niFilter;
+    if (key && key !== 'search') filter(key,event.target.value);
+  });
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const d = button.dataset;
+    if (d.niQuest) ctx.openQuest(d.niQuest);
+    else if (d.niItem) ctx.openItem(d.niItem);
+    else if ('niMore' in d) {
+      const previous = view.optionsLimit;
+      view.optionsLimit += choicePage; paintOptions();
+      output.querySelectorAll('.ni-choices [data-ni-item]')[previous]?.focus({preventScroll:true});
+    }
+    else if ('niClear' in d) {
+      Object.assign(view,{kind:'all',scope:'all',fir:'all'});
+      for (const select of root.querySelectorAll('select')) select.value = 'all';
+      root.querySelector('input[type="search"]').value = '';
+      filter('search',''); root.querySelector('input[type="search"]').focus();
+    } else if (d.niPage) {
+      view.page += Number(d.niPage); view.expanded = ''; paint();
+      output.querySelector('[data-ni-expand]')?.focus();
+    } else if (d.niExpand) {
+      view.expanded = view.expanded === d.niExpand ? '' : d.niExpand;
+      view.optionsSearch = ''; view.optionsLimit = choicePage;
+      const group = groups.find(g => g.id === view.expanded);
+      const query = normalize(view.search);
+      if (group?.options.length > choicePage && query && group.options.some(o => normalize(o.name).includes(query) || normalize(o.shortName).includes(query))) view.optionsSearch = view.search;
+      paint(); [...root.querySelectorAll('[data-ni-expand]')].find(b => b.dataset.niExpand === d.niExpand)?.focus({preventScroll:true});
+    }
+  });
+}

@@ -35,7 +35,7 @@ function characterRecord({data, state, mode, readOnly, availability}) {
       ${tally('Side subtasks done', done, subtasks)}
       <div><dt>Available side tasks</dt><dd>${available.toLocaleString('en-US')}</dd></div>
     </dl>
-    ${chapters.length ? `<a class="record-story" href="#quests?kind=story">${icon('book-open',17)}
+    ${chapters.length ? `<a class="record-story" href="#quests/storyline">${icon('book-open',17)}
       <span>Story chapters</span><strong>${chaptersDone} / ${chapters.length} complete</strong>${icon('chevron-right',16)}</a>` : ''}
   </section>`;
 }
@@ -53,7 +53,7 @@ export function renderOverview(ctx) {
   return `<header class="journal-cover" aria-labelledby="journal-title">
     <div class="journal-copy"><p class="journal-date">${esc(date)}</p>
     <h1 id="journal-title">Raid <em>journal</em></h1>
-    <a class="map-link" href="#maps">${icon('map',17)} Open quest map</a></div>
+    <a class="map-link" href="#quests/map">${icon('map',17)} Open quest map</a></div>
     <span class="photo-caption">${icon('map-pin',14)} Ground Zero</span>
   </header>
   ${characterRecord(ctx)}

@@ -43,7 +43,7 @@ export function loadMaps(mode = 'regular', seasonId) {
 
 const validPoint = p => [p.x, p.y].every(n => Number.isFinite(n) && n >= 0 && n <= 100);
 const hasPosition = (map, id) => map.locations.some(p => p.questId === id && validPoint(p));
-const hasStoryAssignment = (map, id) => map.unpositioned?.some(p => p.kind === 'story-map' && p.questId === id);
+const hasMapAssignment = (map, id) => map.unpositioned?.some(p => (p.kind === 'story-map' || p.kind === 'supplement-map') && p.questId === id);
 const mergedAtlases = new WeakMap();
 
 // The community survey uses native game X/Z. Its floor indices do not identify our calibrated layers.
@@ -60,20 +60,28 @@ function projectStoryShape(map, shape) {
   const xs = vertices.map(p => p.x), ys = vertices.map(p => p.y);
   return {x:(Math.min(...xs) + Math.max(...xs)) / 2, y:(Math.min(...ys) + Math.max(...ys)) / 2, kind:'story-area', vertices};
 }
-function mapsWithStory(atlas, quests) {
+function mapsWithCatalog(atlas, quests) {
   if (!atlas || !quests) return atlas?.maps;
   const cached = mergedAtlases.get(atlas);
   if (cached?.quests === quests) return cached.maps;
-  const chapters = quests.filter(q => q.kind === 'story');
-  const maps = atlas.maps.map(map => {
+  const supplemental = quests.filter(q => q.kind === 'story' || q.supplement === 'lightkeeper');
+  const aliases = new Map(quests.filter(q => q.providerId).map(q => [q.providerId, q]));
+  function identify(row) {
+    const quest = aliases.get(row.questId);
+    if (!quest) return row;
+    const objective = quest.objectives.find(o => o.providerId === row.objectiveId);
+    return {...row, questId:quest.id, objectiveId:objective?.id || row.objectiveId};
+  }
+  const maps = atlas.maps.map(plan => {
+    const map = aliases.size ? {...plan, locations:plan.locations.map(identify), unpositioned:plan.unpositioned?.map(identify)} : plan;
     const locations = [], unpositioned = [];
-    for (const chapter of chapters) {
+    for (const chapter of supplemental) {
       for (const objective of chapter.objectives) {
         if (objective.type === 'section' || !objective.maps?.includes(map.name)) continue;
         if (map.locations.some(p => p.questId === chapter.id && p.objectiveId === objective.id)) continue;
         const key = {questId:chapter.id, objectiveId:objective.id};
         const shapes = (objective.points || []).filter(p => p.map === map.name).map(p => projectStoryShape(map,p)).filter(Boolean);
-        if (!shapes.length) unpositioned.push({...key, kind:'story-map'});
+        if (!shapes.length) unpositioned.push({...key, kind:chapter.kind === 'story' ? 'story-map' : 'supplement-map'});
         for (const shape of shapes) locations.push({...key, ...shape, floorIds:[], elevation:null});
       }
     }
@@ -84,8 +92,8 @@ function mapsWithStory(atlas, quests) {
   return maps;
 }
 export const hasQuestMap = (id, mode = 'regular', seasonId, quests) => Boolean(
-  mapsWithStory(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id) || hasStoryAssignment(map,id)));
-const mapsFor = ctx => mapsWithStory(cachedAtlas(ctx.mode || 'regular', ctx.data.source?.season?.id), ctx.data.quests);
+  mapsWithCatalog(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id) || hasMapAssignment(map,id)));
+const mapsFor = ctx => mapsWithCatalog(cachedAtlas(ctx.mode || 'regular', ctx.data.source?.season?.id), ctx.data.quests);
 const categoryName = q => q.kind === 'story' ? 'Story chapter' : 'Side task';
 function floors(map) {
   return map.floors?.length ? map.floors : [{id: 'base', name: 'Area overview', image: map.image}];
@@ -131,9 +139,9 @@ function chooseMap(ctx) {
     const slug = params?.get('map');
     const quest = params?.get('quest');
     const starterMap = maps.find(m => m.slug === 'ground-zero') || maps[0];
-    const requested = maps.find(m => m.slug === slug || m.id === slug);
+    const requested = maps.find(m => m.slug === slug || m.id === slug || m.name === slug);
     const ordered = [starterMap, ...maps.filter(m => m !== starterMap)];
-    const questMap = quest && (ordered.find(m => hasPosition(m, quest)) || ordered.find(m => hasStoryAssignment(m, quest)));
+    const questMap = quest && (ordered.find(m => hasPosition(m, quest)) || ordered.find(m => hasMapAssignment(m, quest)));
     const previous = switching && maps.find(m => m.id === view.mapId);
     const map = requested || questMap || previous || starterMap;
     setMap(map);
@@ -329,7 +337,7 @@ function viewer(ctx) {
   </aside></div><div class="qm-footer"><span>${ctx.icon('layers',14)} ${ctx.esc(map.name)} · ${ctx.esc(floor)}</span><a href="https://tarkov.dev/map/${encodeURIComponent(map.slug)}" target="_blank" rel="noopener noreferrer">Source map ${ctx.icon('external-link',12)}</a></div>`;
 }
 export function renderMaps(ctx) {
-  return `<div class="qm-page"><header class="page-heading"><h1>Quest map</h1></header><section class="panel qm-atlas" data-qm-atlas>${mapsFor(ctx) ? viewer(ctx) : '<div class="qm-loading" role="status">Loading quest maps…</div>'}</section></div>`;
+  return `<div class="qm-page"><h2 class="quest-tool-heading">Quest map</h2><section class="panel qm-atlas" data-qm-atlas>${mapsFor(ctx) ? viewer(ctx) : '<div class="qm-loading" role="status">Loading quest maps…</div>'}</section></div>`;
 }
 
 function adjustCamera(surface, map, action = '', point = null, wheel = null) {
@@ -441,7 +449,11 @@ export function bindMaps(ctx, container) {
     const d = button.dataset;
     if ('qmRetry' in d) { requestData(); return; }
     if ('qmInfo' in d) { surface.querySelector('.qm-picked')?.focus(); return; }
-    if (d.qmOpen) { focusQuest(d.qmOpen); ctx.go('quests'); return; }
+    if (d.qmOpen) {
+      if (ctx.openQuest) ctx.openQuest(d.qmOpen);
+      else { focusQuest(d.qmOpen); ctx.go('quests'); }
+      return;
+    }
     if (d.qmCamera) { adjustCamera(surface, activeMap(), d.qmCamera); return; }
     if (d.qmScope) {
       view.scope = d.qmScope;

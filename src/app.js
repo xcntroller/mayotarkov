@@ -1,10 +1,14 @@
 import { questAvailability } from './availability.js';
-import { MODES } from './modes.js';
+import { MODES, providerMode } from './modes.js';
 import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderBuilds, bindBuilds } from './builds.js';
 import { renderMaps, bindMaps, loadMaps, hasQuestMap } from './maps.js';
+import { questHeader, questLink, questLocation, questTabs } from './quest-workspace.js';
+import { renderTaskOverview, bindTaskOverview } from './task-overview.js';
+import { renderSweep, bindSweep } from './sweep.js';
+import { renderNeededItems, bindNeededItems } from './needed-items.js';
 import { renderOverview } from './overview.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
 
@@ -16,7 +20,7 @@ const unsavedProfiles = new Map();
 const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
 const selections = ['trackedQuests', 'confirmedGates', 'watchlist'];
 const navigation = [
-  ['dashboard','Journal'], ['quests','Quests'], ['maps','Quest map'], ['skills','Skills'],
+  ['dashboard','Journal'], ['quests','Quests'], ['skills','Skills'],
   ['market','Flea market'], ['items','Items'], ['crafts','Crafts'], ['cultist','Cultist circle'], ['builds','Weapon builds']
 ];
 const readyIndices = new Set();
@@ -24,8 +28,8 @@ const loadingIndices = new Set();
 let data, state, content, overlay = '', selectedItem = '', syncGeneration = null, storageFailed = false;
 let mode = 'regular', pendingMode = '', failedMode = '', generation = 0;
 let storageKey = profilePrefix;
-let currentRoute = routeFromUrl();
-let requestedTaskKind = taskKindFromUrl();
+let currentRoute, questTab, requestedQuestId;
+readRoute();
 let mapEntry = 0;
 let displayedReadOnly = false;
 let availabilityTimer;
@@ -33,7 +37,8 @@ function context() {
   let availability;
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem,
     openProfile: (traderId, metric) => showOverlay('profile',traderId,metric), hasQuestMap: id => hasQuestMap(id,mode,data.source.season?.id,data.quests),
-    requestedTaskKind, setTaskKind, showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
+    questTab, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
+    openMap: map => navigateHash(questLink('map', {map, mode})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
     get availability() {
       if (availability) return availability;
       availability = questAvailability(data,state);
@@ -49,30 +54,46 @@ function context() {
   };
 }
 
-function taskKindFromUrl() {
-  if (currentRoute !== 'quests') return '';
-  const kind = new URLSearchParams(location.hash.split('?')[1] || '').get('kind');
-  return kind === 'story' ? 'story' : 'side';
+function readRoute() {
+  const nested = questLocation(location.hash);
+  if (nested) {
+    currentRoute = 'quests';
+    questTab = nested.tab;
+    if (location.hash !== nested.href) window.history.replaceState(window.history.state,'',nested.href);
+  } else {
+    currentRoute = routeFromUrl();
+    questTab = '';
+  }
+  requestedQuestId = isDossier() ? new URLSearchParams(location.hash.split('?')[1]).get('quest') : '';
 }
-
+function isDossier() {
+  return questTab === 'side' || questTab === 'storyline';
+}
+function navigateHash(target) {
+  if (dialog.open) dialog.close();
+  if (location.hash === target) { readRoute(); renderPage(); }
+  else location.hash = target;
+}
 function setTaskKind(kind) {
-  if (currentRoute !== 'quests' || (kind !== 'story' && kind !== 'side')) return;
-  const target = '#quests?kind=' + kind;
+  const tab = kind === 'story' ? 'storyline' : 'side';
+  if (tab !== questTab) navigateHash(questLink(tab));
+}
+function setSelectedQuest(id) {
+  if (!isDossier()) return;
+  const target = questLink(questTab, id ? {quest:id} : {});
   if (target !== location.hash) window.history.replaceState(window.history.state,'',target);
 }
-
 function showQuestMap(id) {
-  if (dialog.open) dialog.close();
-  location.hash = 'maps?' + new URLSearchParams({quest:id,mode});
+  navigateHash(questLink('map', {quest:id,mode}));
 }
 function setMapParams({map,quest,scope,floor}) {
-  if (currentRoute !== 'maps') return;
+  if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
   if (scope === 'all' || scope === 'tracked') params.set('scope',scope);
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
-  const target = '#maps' + (params.size ? '?' + params : '');
+  const target = questLink('map',params);
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
 function prepareQuestIndex() {
@@ -81,13 +102,13 @@ function prepareQuestIndex() {
   loadingIndices.add(character);
   loadMaps(mode,data.source.season?.id).then(() => {
     readyIndices.add(character);
-    if (storageKey === character && !pendingMode && currentRoute === 'quests') preserveInteraction(content,renderPage);
+    if (storageKey === character && !pendingMode && isDossier()) preserveInteraction(content,renderPage);
   }).catch(() => {
     // The tracker still works without the cartographic index; retry on the next visit.
   }).finally(() => { loadingIndices.delete(character); });
 }
 function linkedMode() {
-  if (currentRoute !== 'maps') return '';
+  if (questTab !== 'map') return '';
   const value = new URLSearchParams(location.hash.split('?')[1] || '').get('mode');
   return Object.hasOwn(MODES,value) ? value : '';
 }
@@ -135,11 +156,11 @@ async function switchMode(target, remember = true) {
     if (job !== generation) return;
     if (next.source.mode !== target) throw new Error('Unexpected game mode in snapshot');
     useData(next);
-    if (currentRoute === 'quests') requestedTaskKind = taskKindFromUrl();
-    if (currentRoute === 'maps' && linkedMode() !== mode) {
+    if (isDossier()) requestedQuestId = new URLSearchParams(location.hash.split('?')[1]).get('quest');
+    if (questTab === 'map' && linkedMode() !== mode) {
       const params = new URLSearchParams(location.hash.split('?')[1] || '');
       params.set('mode',mode);
-      window.history.replaceState(window.history.state,'','#maps?' + params);
+      window.history.replaceState(window.history.state,'',questLink('map',params));
     }
     if (remember) {
       try { localStorage.setItem(preferenceKey,target); } catch { /* Keep this selection for the session. */ }
@@ -157,6 +178,8 @@ function routeFromUrl() {
   return Object.hasOwn(routes, name) ? name : 'dashboard';
 }
 function go(route) {
+  if (route === 'maps') { navigateHash(questLink('map')); return; }
+  if (route === 'quests' || route.startsWith('quests/')) { navigateHash('#' + route); return; }
   if (!Object.hasOwn(routes,route)) return;
   if (dialog.open) dialog.close();
   if (currentRoute === route) renderPage();
@@ -295,10 +318,10 @@ function renderPage() {
   const displayedMode = pendingMode || (data ? mode : failedMode);
   const selector = shell.querySelector('[data-mode-select]');
   selector.value = displayedMode || 'regular';
-  document.title = routes[currentRoute] + ' · ' + MODES[selector.value] + ' · Tarkov Buddy';
+  document.title = (currentRoute === 'quests' ? questTabs[questTab] + ' · Quests' : routes[currentRoute]) + ' · ' + MODES[selector.value] + ' · Tarkov Buddy';
   const unavailable = Boolean(pendingMode || !data);
   for (const button of shell.querySelectorAll('[data-overlay]')) button.disabled = unavailable;
-  shell.querySelector('[data-overlay="source"]').textContent = MODES[selector.value] + ' data · tarkov.dev';
+  shell.querySelector('[data-overlay="source"]').textContent = MODES[selector.value] + ' data sources';
   content.setAttribute('aria-busy',String(Boolean(pendingMode)));
   content.classList.toggle('is-journal',currentRoute === 'dashboard');
   document.querySelector('.profile-name').textContent = unavailable ? 'Operator' : state.name;
@@ -314,18 +337,26 @@ function renderPage() {
   if (!data) { content.innerHTML = notice; return; }
   const ctx = context();
   displayedReadOnly = ctx.readOnly;
-  const prog = ['skills','quests'].includes(currentRoute);
-  const economy = ['market','crafts','items','cultist'].includes(currentRoute);
-  content.innerHTML = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '') +
-    (currentRoute === 'dashboard' ? renderOverview(ctx) : prog ? renderProgress(ctx) : economy ? renderEconomy(ctx) : currentRoute === 'maps' ? renderMaps(ctx) : renderBuilds(ctx));
-  if (prog) bindProgress(ctx, content);
-  if (currentRoute === 'maps') bindMaps(ctx,content);
-  if (currentRoute === 'quests') {
-    requestedTaskKind = '';
-    prepareQuestIndex();
+  const views = {
+    dashboard: [renderOverview], skills: [renderProgress,bindProgress], builds: [renderBuilds,bindBuilds],
+    market: [renderEconomy,bindEconomy], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
+  };
+  const questViews = {
+    overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],
+    map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep], items: [renderNeededItems,bindNeededItems],
+  };
+  if (requestedQuestId && isDossier()) {
+    const quest = data.quests.find(q => q.id === requestedQuestId);
+    if (quest && (quest.kind === 'story') === (questTab === 'storyline')) focusQuest(quest.id);
+    else setSelectedQuest('');
+    requestedQuestId = '';
   }
-  if (economy) bindEconomy(ctx, content);
-  if (currentRoute === 'builds') bindBuilds(ctx, content);
+  const inQuests = currentRoute === 'quests';
+  const [render,bind] = inQuests ? questViews[questTab] : views[currentRoute];
+  content.innerHTML = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '') +
+    (inQuests ? questHeader(ctx) : '') + render(ctx);
+  bind?.(ctx,content);
+  if (isDossier()) prepareQuestIndex();
 }
 function setNav(open) {
   const sidebar = document.querySelector('#tool-nav');
@@ -337,7 +368,10 @@ function setNav(open) {
   if (open) sidebar?.querySelector('[aria-current]')?.focus();
   else if (wasOpen && toggle?.offsetWidth) toggle.focus();
 }
-function visitQuest(id) { focusQuest(id); go('quests'); }
+function visitQuest(id) {
+  const quest = data.quests.find(q => q.id === id);
+  if (quest) navigateHash(questLink(quest.kind === 'story' ? 'storyline' : 'side', {quest:id}));
+}
 function openItem(id) { selectedItem = id; showOverlay('item'); }
 
 const closeButton = () => `<button class="dialog-close icon-btn" data-dismiss aria-label="Close dialog">${icon('x',20)}</button>`;
@@ -347,7 +381,10 @@ function fillItem() {
 }
 function resultList(query) {
   const q = query.trim().toLowerCase();
-  const result = Object.entries(routes).map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
+  const result = Object.entries(routes).filter(([id]) => id !== 'maps').map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
+  for (const [tab,name] of Object.entries(questTabs)) {
+    result.push({id:questLink(tab).slice(1),name,kind:'Tool',glyph:tab === 'map' ? 'map' : 'quests'});
+  }
   if (q) {
     for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.items,'Item','items']]) {
       for (const row of source) {
@@ -447,9 +484,10 @@ function fillSource() {
   const story = data.storySource;
   const when = new Date(source.fetchedAt || source.updatedAt);
   const time = Number.isFinite(when.getTime()) ? when.toLocaleString() : 'Unavailable';
+  const questsUpdated = Date.parse(source.questUpdatedAt);
   const labels = {snapshot:'Bundled snapshot',cached:'Browser cache',offline:'Offline snapshot or cache',live:'Live feed'};
   dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2><p>Items, prices, side tasks and crafts come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev ${MODES[mode]} feed</a>. Prices are community observations and may change between scans.</p>
-    ${story ? `<p>Story chapters use the bundled <a href="${esc(story.modeUrls[mode])}" target="_blank" rel="noopener noreferrer">TarkovTracker catalogue v${esc(story.version)}</a> and <a href="${esc(story.mapSource)}" target="_blank" rel="noopener noreferrer">community map placements</a>.</p>` : ''}<dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}<div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div></dl><button class="btn" id="sync-data" ${syncGeneration === generation ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncGeneration === generation ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>. Cultist altar screenshot by <a href="https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&amp;name=orig" target="_blank" rel="noopener noreferrer">@k4ren_log</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
+    ${story ? `<p>Story chapters use the bundled <a href="${esc(story.modeUrls[mode])}" target="_blank" rel="noopener noreferrer">TarkovTracker catalogue v${esc(story.version)}</a> and <a href="${esc(story.mapSource)}" target="_blank" rel="noopener noreferrer">community map placements</a>. Story unlocks and the Lightkeeper access chain also use the <a href="https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=${providerMode(mode)}" target="_blank" rel="noopener noreferrer">TarkovTracker task catalogue</a>.</p>` : ''}<dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}<div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div>${Number.isFinite(questsUpdated) ? `<div><dt>Quest feed updated</dt><dd>${esc(new Date(questsUpdated).toLocaleString())}</dd></div>` : ''}</dl><button class="btn" id="sync-data" ${syncGeneration === generation ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncGeneration === generation ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>. Cultist altar screenshot by <a href="https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&amp;name=orig" target="_blank" rel="noopener noreferrer">@k4ren_log</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
   dialog.querySelector('#sync-data').addEventListener('click',() => sync(true));
 }
 // A price refresh keeps expanded recipes, the active control and its in-progress input.
@@ -547,8 +585,7 @@ window.addEventListener('storage', e => {
   if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
 });
 window.addEventListener('hashchange',() => {
-  currentRoute = routeFromUrl();
-  requestedTaskKind = taskKindFromUrl();
+  readRoute();
   mapEntry++;
   setNav(false); if (dialog.open) dialog.close();
   const target = linkedMode();

@@ -153,6 +153,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
   :root{--gutter:clamp(22px,3.8vw,40px)}
   .head-tools{gap:14px}.nav-inner{justify-content:space-between;gap:10px}
 }
+@media(min-width:741px) and (max-width:980px){
+  .nav-inner{flex-wrap:wrap;justify-content:flex-start;column-gap:clamp(10px,1.8vw,18px)}
+  .nav-inner a{min-height:40px}
+}
 @media(max-width:740px){
   :root{--gutter:20px}
   .masthead-inner{min-height:58px;gap:10px}

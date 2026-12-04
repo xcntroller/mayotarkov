@@ -1,0 +1,199 @@
+import { hideoutProgress } from './hideout-progress.js';
+import { formatMoney, thumb } from './ui.js';
+
+const statusText = { built:'Built', eligible:'Listed prerequisites met', locked:'Prerequisites missing', unverified:'Requirements unconfirmed' };
+const statusIcon = { built:'check', eligible:'circle-check', locked:'lock', unverified:'circle-help' };
+const percentages = new Set(['ExperienceRate','SkillGroupLevelingBoost','EnergyRegeneration','DebuffEndDelay','RepairArmorBonus',
+  'HealthRegeneration','HydrationRegeneration','RepairWeaponBonus','ScavCooldownTimer','QuestMoneyReward','InsuranceReturnTime','RagfairCommission','FuelConsumption']);
+const counts = new Intl.NumberFormat('en-US', {maximumFractionDigits:2});
+const percent = new Intl.NumberFormat('en-US', {style:'percent',maximumFractionDigits:2,signDisplay:'exceptZero'});
+const roubles = '5449016a4bdc2d6f028b456f';
+let lastFocusedEntry;
+
+function stationLink(id, level) {
+  const params = new URLSearchParams({ station:id });
+  if (level != null) params.set('level',String(level));
+  return '#hideout?' + params;
+}
+
+function view(ctx) {
+  const progress = ctx.hideoutProgress || hideoutProgress(ctx.data,ctx.state,ctx.traderProgress);
+  const rows = [...progress.values()].sort((a,b) => a.station.name.localeCompare(b.station.name));
+  const id = ctx.hideoutParams?.get('station');
+  const selected = id ? progress.get(id) : rows.find(r => r.station.slug === 'workbench') || rows[0];
+  const wanted = Number(ctx.hideoutParams?.get('level'));
+  const tier = selected && (selected.levels.find(l => l.level === wanted) || selected.next || selected.levels.at(-1));
+  return { rows, selected, tier, requested:id };
+}
+
+function stationImage(ctx, station) {
+  return `<span class="ho-insignia" aria-hidden="true">${ctx.icon('wrench',22)}${station.image ? `<img alt="" src="${ctx.esc(station.image)}">` : ''}</span>`;
+}
+
+function hero(ctx, rows) {
+  const built = rows.filter(r => r.level > 0).length;
+  return `<header class="ho-hero"><div><h1>Hideout</h1>
+    ${rows.length ? `<div class="ho-total"><span><strong>${built}</strong> / ${rows.length} stations built</span><progress max="${rows.length}" value="${built}" aria-label="Stations built"></progress></div>` : ''}
+    <a class="ho-ledger-link" href="#needed-items?source=hideout">${ctx.icon('list-checks',17)} Needed items ${ctx.icon('arrow-right',15)}</a></div></header>`;
+}
+
+function stationIndex(ctx, rows, selected) {
+  const { esc } = ctx;
+  return `<div class="ho-mobile-picker"><label>Station<select data-ho-choose>${!selected ? '<option value="">Select a station</option>' : ''}${rows.map(r => `<option value="${esc(r.station.id)}"${r === selected ? ' selected' : ''}>${esc(r.station.name)} · Lv. ${r.level}</option>`).join('')}</select></label></div>
+    <nav class="ho-nav" aria-label="Hideout stations"><h2>Stations <span>${rows.length}</span></h2>
+      <label class="ho-search">${ctx.icon('search',15)}<input type="search" aria-label="Search stations" placeholder="Find station…" data-ho-search></label>
+      <div class="ho-stations">${rows.map(r => `<a href="${esc(stationLink(r.station.id))}" data-ho-station="${esc(r.station.id)}"${r === selected ? ' aria-current="true"' : ''}>
+        ${stationImage(ctx,r.station)}<strong>${esc(r.station.name)}</strong><small>${r.level ? 'Lv. ' + r.level : 'Unbuilt'}</small></a>`).join('')}</div>
+      <p class="ho-muted" data-ho-no-results role="status" hidden>No matching stations.</p></nav>`;
+}
+
+function duration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return 'Unlisted';
+  if (!seconds) return 'Instant';
+  const units = [[86400,'d'],[3600,'h'],[60,'m'],[1,'s']];
+  let remaining = seconds;
+  const parts = [];
+  for (const [size, label] of units) {
+    const n = Math.floor(remaining / size);
+    if (n) parts.push(n + label);
+    remaining %= size;
+  }
+  return parts.join(' ');
+}
+
+function offerFor(item, material) {
+  if (material.foundInRaid !== false || !item) return null;
+  if (item.id === roubles) return { price:1, vendor:'Cash' };
+  const offers = (item.buyOffers || []).filter(o => Number.isFinite(o.price) && o.price > 0);
+  return offers.reduce((lowest,o) => !lowest || o.price < lowest.price ? o : lowest,null)
+    || (Number.isFinite(item.price) && item.price > 0 ? {price:item.price,vendor:'Flea market'} : null);
+}
+
+function materials(ctx, tier, items) {
+  const { esc } = ctx;
+  const money = ctx.formatMoney || formatMoney;
+  const rows = tier.materials.map(m => {
+    const item = items.get(m.itemId);
+    const offer = offerFor(item,m);
+    const total = offer && Number.isFinite(m.count) && m.count > 0 ? offer.price * m.count : null;
+    return { m, item, offer, total };
+  });
+  const quoted = rows.filter(r => Number.isFinite(r.total));
+  const cost = quoted.reduce((sum,r) => sum + r.total,0);
+  const estimate = quoted.length ? `<span>${quoted.length < rows.length ? 'Priced subtotal' : 'Estimated cost'} <b>${money(cost)}</b></span>` : '';
+  return `<section class="ho-materials"><div class="ho-section-head"><h4>Materials</h4>${estimate}</div>
+    ${rows.length ? `<table><thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Listed cost</th></tr></thead><tbody>${rows.map(({ m, item, offer, total }) => {
+      const qualification = m.foundInRaid === true ? 'Found in raid' : m.foundInRaid !== false ? 'FiR unconfirmed' : '';
+      const name = esc(item?.name || 'Unlisted item');
+      const vendor = offer?.vendor || 'Offer';
+      const source = offer?.level ? vendor + (vendor === 'Flea market' ? ' · PMC ' : ' · LL') + offer.level : vendor;
+      return `<tr><td>${item ? `<button type="button" class="ho-item" data-ho-item="${esc(item.id)}">${thumb(item.image,'','ho-thumb')}<span>${name}${qualification ? '<small>' + qualification + '</small>' : ''}</span></button>` : `<span>${name}${qualification ? ' · ' + qualification : ''}</span>`}</td>
+        <td>${Number.isFinite(m.count) ? counts.format(m.count) : 'Unlisted'}</td>
+        <td>${total != null ? `<b>${money(total)}</b><small>${esc(source)}${item.id !== roubles ? ' · ' + money(offer.price) + ' each' : ''}</small>` : m.foundInRaid === true ? 'Raid find' : 'Unpriced'}</td></tr>`;
+    }).join('')}</tbody></table>` : '<p class="ho-muted">No materials listed.</p>'}
+    </section>`;
+}
+
+function requirements(ctx, row, tier, stations) {
+  const { esc } = ctx;
+  const labels = {met:'Met',unmet:'Unmet',unknown:'Unconfirmed'};
+  return `<section class="ho-conditions"><h4>Prerequisites</h4>${tier.requirements.length ? `<ul>${tier.requirements.map(req => {
+    const station = req.kind === 'station' && stations.find(r => r.station.id === req.targetId);
+    const label = station && station.station.id !== row.station.id
+      ? `<a href="${esc(stationLink(req.targetId,req.required))}">${esc(req.label)} ${ctx.icon('arrow-up-right',12)}</a>` : esc(req.label);
+    return `<li><span>${label}${Number.isFinite(req.current) ? `<small>Current ${esc(req.current)}</small>` : ''}${req.source ? sourceLink(ctx,req.source,'Reference') : ''}</span><span class="ho-condition ho-${req.state}">${ctx.icon(req.state === 'met' ? 'check' : req.state === 'unmet' ? 'lock' : 'circle-help',13)}${labels[req.state] || 'Unconfirmed'}</span></li>`;
+  }).join('')}</ul>` : '<p class="ho-muted">No prerequisites listed.</p>'}</section>`;
+}
+
+function effects(ctx, upgrade, items) {
+  if (!upgrade.bonuses?.length) return '';
+  return `<section class="ho-effects"><h4>Level effects</h4><ul>${upgrade.bonuses.map(b => {
+    let value = '';
+    if (Number.isFinite(b.value) && !b.type?.startsWith('Unlock')) {
+      value = percentages.has(b.type) ? percent.format(b.value) : counts.format(b.value) + (b.type === 'StashSize' ? ' cells' : '');
+    }
+    const names = (b.slotItems || []).map(id => items.get(id)?.name).filter(Boolean);
+    return `<li><span>${ctx.esc(b.name || b.type)}${b.skill ? ' · ' + ctx.esc(b.skill) : ''}${names.length ? '<small>' + ctx.esc(names.join(', ')) + '</small>' : ''}</span>${value ? '<b>' + ctx.esc(value) + '</b>' : ''}</li>`;
+  }).join('')}</ul></section>`;
+}
+
+function sourceLink(ctx, href, label) {
+  try {
+    const url = new URL(href);
+    if (url.protocol === 'https:') return `<a class="ho-source" href="${ctx.esc(url.href)}" target="_blank" rel="noopener noreferrer">${ctx.esc(label)} ${ctx.icon('external-link',13)}</a>`;
+  } catch { /* Older catalogues may have no source. */ }
+  return '';
+}
+
+function dossier(ctx, row, tier, stations) {
+  const { esc } = ctx;
+  const { station } = row;
+  const manual = row.manualLevel != null;
+  const options = [...new Set([0,...row.levels.map(l => l.level)])];
+  const items = new Map((ctx.data.items || []).map(item => [item.id,item]));
+  const params = new URLSearchParams({source:'hideout',station:station.id});
+  if (tier && tier === row.next) params.set('scope','next');
+  return `<article class="ho-dossier"><header class="ho-station-head"><div class="ho-title">${stationImage(ctx,station)}
+    <div><h2 tabindex="-1">${esc(station.name)}</h2><p>${row.level ? 'Built level ' + row.level + ' of ' + row.maxLevel : 'Unbuilt'}${row.level === row.maxLevel && row.maxLevel ? ' · Maximum level' : ''}</p></div></div>
+    <label class="ho-record">Recorded level<select data-ho-level="${esc(station.id)}" aria-label="Recorded level for ${esc(station.name)}"${ctx.readOnly ? ' disabled' : ''}>
+      <option value=""${!manual ? ' selected' : ''}>Auto · Lv. ${row.automaticLevel}</option>${options.map(n => `<option value="${n}"${manual && n === row.manualLevel ? ' selected' : ''}>${n ? 'Level ' + n : 'Unbuilt'}</option>`).join('')}</select></label>
+    </header>${row.evidenceLabel ? `<p class="ho-evidence">${esc(row.evidenceLabel)} ${!manual && row.source ? sourceLink(ctx,row.source,'Edition source') : ''}</p>` : ''}
+    ${tier ? `<nav class="ho-tiers" aria-label="Upgrade levels">${row.levels.map(l => `<a href="${esc(stationLink(station.id,l.level))}"${l.level === tier.level ? ' aria-current="true"' : ''}>${l.status === 'built' ? ctx.icon('check',13) : ''}Level ${l.level}</a>`).join('')}</nav>
+      <div class="ho-upgrade-head"><div><h3>Level ${tier.level}</h3><span class="ho-state ho-${tier.status}">${ctx.icon(statusIcon[tier.status] || 'circle-help',14)} ${statusText[tier.status] || 'Unconfirmed'}</span></div>
+      <span class="ho-time">${ctx.icon('timer',17)} Build time <b>${duration(tier.upgrade.constructionTime)}</b></span></div>
+      ${tier.upgrade.description ? '<p class="ho-description">' + esc(tier.upgrade.description) + '</p>' : ''}
+      ${row.next?.level === tier.level && tier.status === 'eligible' ? `<button type="button" class="btn primary ho-mark" data-ho-build="${esc(station.id)}" data-ho-tier="${tier.level}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('check',15)} Mark level ${tier.level} built</button>` : ''}
+      <div class="ho-upgrade-grid">${materials(ctx,tier,items)}<div>${requirements(ctx,row,tier,stations)}${effects(ctx,tier.upgrade,items)}</div></div>`
+      : '<p class="ho-muted">No upgrade levels are listed for this station.</p>'}
+    <footer><a class="ho-source" data-ho-needed href="#needed-items?${esc(params.toString())}">${ctx.icon('list-checks',15)} Open station materials in Needed items ${ctx.icon('arrow-right',13)}</a>${sourceLink(ctx,ctx.data.hideoutSource?.url,'Station data')}</footer></article>`;
+}
+
+export function renderHideout(ctx) {
+  const { rows, selected, tier, requested } = view(ctx);
+  return `<section class="hideout-page">${hero(ctx,rows)}${rows.length ? `<div class="ho-workspace">${stationIndex(ctx,rows,selected)}
+    ${selected ? dossier(ctx,selected,tier,rows) : `<p class="ho-missing" role="status">This station is unavailable for the selected mode. <a href="#hideout">Browse stations</a></p>`}</div>`
+    : `<p class="ho-missing" role="status">${requested ? 'This station is unavailable. ' : ''}Hideout data is unavailable for this mode.</p>`}</section>`;
+}
+
+export function bindHideout(ctx, container) {
+  const root = container.querySelector('.hideout-page');
+  if (!root) return;
+  const { selected, requested } = view(ctx);
+  const entry = ctx.hideoutEntry ?? ctx.hideoutParams?.toString();
+  if (requested && lastFocusedEntry !== entry) {
+    const heading = root.querySelector('.ho-station-head h2');
+    root.ownerDocument.defaultView.requestAnimationFrame(() => { if (heading?.isConnected) heading.focus(); });
+  }
+  lastFocusedEntry = entry;
+  root.querySelector('[data-ho-search]')?.addEventListener('input',event => {
+    const query = event.target.value.trim().toLowerCase();
+    const links = [...root.querySelectorAll('[data-ho-station]')];
+    for (const link of links) link.hidden = !link.querySelector('strong').textContent.toLowerCase().includes(query);
+    root.querySelector('[data-ho-no-results]').hidden = links.some(link => !link.hidden);
+  });
+  const chooser = root.querySelector('[data-ho-choose]');
+  if (chooser) chooser.value = selected?.station.id || '';
+  chooser?.addEventListener('change',event => {
+    if (event.target.value) root.ownerDocument.defaultView.location.hash = stationLink(event.target.value);
+  });
+  if (!selected) return;
+  const { station } = selected;
+  function record(value) {
+    if (ctx.readOnly) return;
+    if (value !== '' && ![0,...selected.levels.map(l => l.level)].includes(Number(value))) return;
+    const hideoutLevels = { ...ctx.state.hideoutLevels };
+    if (value === '') delete hideoutLevels[station.id];
+    else hideoutLevels[station.id] = Number(value);
+    ctx.update({hideoutLevels});
+    container.querySelector('[data-ho-level]')?.focus({preventScroll:true});
+  }
+  const levelSelect = root.querySelector('[data-ho-level]');
+  levelSelect.value = selected.manualLevel == null ? '' : String(selected.manualLevel);
+  levelSelect.addEventListener('change',event => record(event.target.value));
+  root.addEventListener('click',event => {
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    if (button.dataset.hoItem) ctx.openItem?.(button.dataset.hoItem);
+    else if (button.dataset.hoBuild === station.id && selected.next?.status === 'eligible' && Number(button.dataset.hoTier) === selected.next.level) record(button.dataset.hoTier);
+  });
+}

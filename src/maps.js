@@ -470,7 +470,7 @@ function arrangeExtracts(canvas, width, height) {
     let best = candidate(base.dx,base.dy);
     const inward = Math.atan2(height / 2 - base.y,width / 2 - base.x);
     if (best.collision) {
-      for (const radius of [1.85 * rem,3.2 * rem]) {
+      for (const radius of [1.85 * rem,3.2 * rem,4.4 * rem]) {
         for (let i=0; i<12 && best.collision; i++) {
           const angle = inward + i * Math.PI / 6;
           const point = candidate(radius * Math.cos(angle),radius * Math.sin(angle));

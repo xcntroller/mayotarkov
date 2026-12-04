@@ -12,8 +12,13 @@ for (const mode of Object.keys(MODES)) {
     const quests = new Map(data.quests.map(q => [q.slug, q]));
     const items = new Set(data.items.map(item => item.id));
     assert.ok(Date.parse(data.source.questUpdatedAt));
-    assert.equal(data.source.questSchema, 3);
+    assert.equal(data.source.questSchema, 4);
     assert.equal(data.traderLevelFloors['54cb50c76803fa8b248b4571'][2], mode === 'seasonal' ? 0 : 6);
+    const grants = data.quests.flatMap(q => q.traderUnlockRewards.map(reward => [q.id, reward.traderId, reward.stage]));
+    const expected = [['5d2495a886f77425cd51e403', '5c0647fdd443bc2504c2d371', 'finish']];
+    if (mode !== 'seasonal') expected.push([mode === 'pve' ? '6834145ebc1f443d7603c8a7' : '66058cb22cee99303f1ba067',
+      '6617beeaa9cfa777ca915b7c', 'finish']);
+    assert.deepEqual(grants.sort(), expected.sort());
     assert.ok(quests.get('collector').kappaRequired);
     assert.equal(quests.get('shooting-cans').kappaRequired, false);
     assert.equal(quests.get('shooting-cans').hasRaidFailureConditions, false);

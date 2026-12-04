@@ -79,7 +79,9 @@ function rawFetcher(url, ended = false) {
       skills: [{ id: 'Endurance', name: 'Endurance' }], handbookCategories: {}, itemCategories: {},
       fleaMarket: { enabled: true, minPlayerLevel: 15, sellOfferFeeRate: .05, sellRequirementFeeRate: .05 } },
     items_en: { [itemId]: itemId },
-    tasks: { tasks: { q: { id: mode, trader: 't', name: 'quest', normalizedName: 'quest', kappaRequired: true, failConditions: [{ type: 'shoot' }],
+    tasks: { tasks: { q: { id: mode, trader: 't', name: 'quest', normalizedName: 'quest', kappaRequired: true,
+      startRewards: { traderUnlock: ['start-trader', 'start-trader'] }, finishRewards: { traderUnlock: ['finish-trader'], offerUnlock: [{ trader: 'offer-only' }] },
+      failureOutcome: { traderUnlock: ['start-trader'], traderStanding: [{ trader: 'standing-only' }] }, failConditions: [{ type: 'shoot' }],
       objectives: [{ id: 'bring', type: 'giveItem', items: [itemId], count: 2, foundInRaid: true }] } } },
     tasks_en: { quest: 'Quest' }, traders: { t: { id: 't', name: 't' } }, traders_en: { t: 'Trader' },
     crafts: [{ id: mode, productItem: { item: itemId, count: 1 }, requiredItems: [], station: 's', duration: 60 }],
@@ -91,8 +93,8 @@ function rawFetcher(url, ended = false) {
   return Response.json({ data: data[endpoint] }, { headers: { 'Last-Modified': new Date().toUTCString() } });
 }
 
-test('a same-mode cache from before objective normalization loads the current bundled schema', async t => {
-  const prior = { ...snapshots.pve, source: { ...snapshots.pve.source, questSchema: 1 } };
+test('a same-mode cache from before trader rewards loads the current bundled schema', async t => {
+  const prior = { ...snapshots.pve, source: { ...snapshots.pve.source, questSchema: 3 } };
   stubCache(t, new Map([['pve-en-v1', prior]]));
   t.mock.method(globalThis, 'fetch', async url => {
     assert.equal(url, '/data/snapshot-pve.json.gz');
@@ -100,6 +102,7 @@ test('a same-mode cache from before objective normalization loads the current bu
   });
   const result = await loadData('pve');
   assert.equal(result.source.status, 'snapshot');
+  assert.deepEqual(result.quests.find(q => q.slug === 'introduction').traderUnlockRewards, [{ traderId: '5c0647fdd443bc2504c2d371', stage: 'finish' }]);
   assert.ok(result.quests.filter(q => q.kind === 'side').every(quest => quest.gates));
 });
 
@@ -116,6 +119,10 @@ test('overlapping refreshes coalesce by mode and write isolated live caches', as
     const mode = data.source.mode;
     const task = data.quests.find(q => q.id === mode);
     assert.ok(task.kappaRequired);
+    assert.deepEqual(task.traderUnlockRewards, [
+      { traderId: 'start-trader', stage: 'start' }, { traderId: 'finish-trader', stage: 'finish' },
+      { traderId: 'start-trader', stage: 'failure' },
+    ]);
     assert.equal(task.hasRaidFailureConditions, true);
     assert.equal(task.lightkeeperRequired, null);
     assert.deepEqual(task.objectives[0].itemNeeds, [{ role: 'handover', itemIds: ['item-' + mode], count: 2, foundInRaid: true }]);

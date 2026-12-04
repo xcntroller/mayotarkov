@@ -8,6 +8,7 @@ import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MO
 import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
+import { renderStonks, bindStonks } from './stonks.js';
 import { renderBuilds, bindBuilds } from './builds.js';
 import { renderMaps, bindMaps, loadMaps, hasQuestMap } from './maps.js';
 import { questHeader, questLink, questLocation, questTabs } from './quest-workspace.js';
@@ -32,7 +33,7 @@ const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
 const selections = ['trackedQuests', 'confirmedGates', 'watchlist'];
 const navigation = [
   ['dashboard','Journal'], ['quests','Quests'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
-  ['market','Flea market'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle'], ['builds','Weapon builds']
+  ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle'], ['builds','Weapon builds']
 ];
 const readyIndices = new Set();
 const loadingIndices = new Set();
@@ -65,7 +66,7 @@ function context() {
   let traders;
   let hideout;
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem,
+  return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
@@ -377,7 +378,7 @@ function renderShell() {
       <div class="raid-clock" title="Current in-game raid times"><span>Raid time</span><div class="clock-times" aria-label="Tarkov raid times"></div></div>
       <div class="head-tools"><button class="global-search" data-overlay="search" aria-label="Search Tarkov Buddy">${icon('search',17)}<span>Search</span><kbd>Ctrl K</kbd></button>
       <button class="profile-btn" data-overlay="profile" aria-label="Open local profile">${icon('user-round',16)}<span class="profile-name"></span>${icon('chevron-down',13)}</button>
-      <button class="nav-toggle icon-btn" data-nav-toggle aria-controls="tool-nav" aria-expanded="false" aria-label="Toggle navigation">${icon('menu',22)}</button></div>
+      <button class="nav-toggle icon-btn" data-nav-toggle aria-controls="tool-nav" aria-expanded="false" aria-label="Toggle tools menu">${icon('menu',22)}<span class="nav-toggle-label">Tools</span></button></div>
     </div>
     <nav id="tool-nav" aria-label="Companion tools"><div class="nav-inner">${navigation.map(([id,label]) => `<a data-nav="${id}" href="#${id}">${label}</a>`).join('')}</div></nav>
   </header>
@@ -424,7 +425,7 @@ function renderPage() {
   const views = {
     hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
     dashboard: [renderOverview], skills: [renderProgress,bindProgress], builds: [renderBuilds,bindBuilds],
-    market: [renderEconomy,bindEconomy], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
+    market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
   };
   const questViews = {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],
@@ -468,23 +469,25 @@ function fillItem() {
 }
 function resultList(query) {
   const q = query.trim().toLowerCase();
-  const result = Object.entries(routes).filter(([id]) => id !== 'maps').map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
-  for (const [tab,name] of Object.entries(questTabs)) {
-    result.push({id:questLink(tab).slice(1),name,kind:'Tool',glyph:tab === 'map' ? 'map' : 'quests'});
+  const toolPages = Object.entries(routes).filter(([id]) => id !== 'maps').map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
+  const questPages = Object.entries(questTabs).map(([tab,name]) => ({id:questLink(tab).slice(1),name,kind:'Tool',glyph:tab === 'map' ? 'map' : 'quests'}));
+  const button = (r,label) => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span>${label ? '<small>' + esc(label) + '</small>' : ''}</button>`;
+  if (!q) {
+    const groups = [['Tools',toolPages],['Quest views',questPages.filter(row => row.id !== 'quests')]];
+    return groups.map(([name,rows]) => `<section class="search-group"><h3>${name}</h3><div>${rows.map(row => button(row)).join('')}</div></section>`).join('');
   }
-  if (q) {
-    for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.hideoutStations || [],'Station','hideout'],[data.items,'Item','items']]) {
-      for (const row of source) {
-        if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) {
-          const label = kind === 'Quest' ? (row.kind === 'story' ? 'Story chapter' : row.kind === 'event' ? 'Event task' : 'Side task') : kind;
-          result.push({id:row.id,name:row.name,shortName:row.shortName,kind,glyph,label});
-        }
+  const result = [...toolPages,...questPages].filter(row => row.name.toLowerCase().includes(q));
+  for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.hideoutStations || [],'Station','hideout'],[data.items,'Item','items']]) {
+    for (const row of source) {
+      if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) {
+        const label = kind === 'Quest' ? (row.kind === 'story' ? 'Story chapter' : row.kind === 'event' ? 'Event task' : 'Side task') : kind;
+        result.push({id:row.id,name:row.name,shortName:row.shortName,kind,glyph,label});
       }
     }
   }
   const rank = r => r.name.toLowerCase() === q || r.shortName?.toLowerCase() === q ? 0 : r.name.toLowerCase().startsWith(q) ? 1 : 2;
-  const list = result.filter(r => r.kind !== 'Tool' || r.name.toLowerCase().includes(q)).sort((a,b) => rank(a)-rank(b)).slice(0,18);
-  return list.map(r => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span><small>${r.label || r.kind}</small></button>`).join('') || '<p class="no-results">No results found.</p>';
+  const list = result.sort((a,b) => rank(a)-rank(b)).slice(0,18);
+  return list.map(r => button(r,r.label || r.kind)).join('') || '<p class="no-results">No results found.</p>';
 }
 function deferSetup() {
   deferredProfiles.add(storageKey);
@@ -664,8 +667,24 @@ function fillSource() {
   const time = Number.isFinite(when.getTime()) ? when.toLocaleString() : 'Unavailable';
   const questsUpdated = Date.parse(source.questUpdatedAt);
   const labels = {snapshot:'Bundled snapshot',cached:'Browser cache',offline:'Offline snapshot or cache',live:'Live feed'};
-  dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2><p>Items, prices, side tasks, crafts and hideout upgrades come from the <a href="https://json.tarkov.dev/endpoints" target="_blank" rel="noopener noreferrer">tarkov.dev ${MODES[mode]} feed</a>. Prices are community observations and may change between scans.</p>
-    ${story ? `<p>Story chapters use the bundled <a href="${esc(story.modeUrls[mode])}" target="_blank" rel="noopener noreferrer">TarkovTracker catalogue v${esc(story.version)}</a> and <a href="${esc(story.mapSource)}" target="_blank" rel="noopener noreferrer">community map placements</a>. Trader quest groups, story unlocks, and the Lightkeeper access chain also use the <a href="https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=${providerMode(mode)}" target="_blank" rel="noopener noreferrer">TarkovTracker task catalogue</a>.</p>` : ''}<dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}<div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div><div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div>${Number.isFinite(questsUpdated) ? `<div><dt>Quest feed updated</dt><dd>${esc(new Date(questsUpdated).toLocaleString())}</dd></div>` : ''}</dl><button class="btn" id="sync-data" ${syncGeneration === generation ? 'disabled' : ''}>${icon('refresh-cw',15)}${syncGeneration === generation ? 'Refreshing…' : 'Refresh data'}</button><p class="credit">Ground Zero photograph by Battlestate Games. <a href="https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png" target="_blank" rel="noopener noreferrer">Ground Zero Showcase 20</a>. <a href="/data/maps/CREDITS.txt" target="_blank" rel="noopener noreferrer">Map artwork credits</a>. Hideout screenshot by Battlestate Games, via <a href="https://www.dsogaming.com/news/escape-from-tarkov-open-beta-will-feature-the-hideout-new-screenshots-released/" target="_blank" rel="noopener noreferrer">DSOGaming</a>. Cultist altar screenshot by <a href="https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&amp;name=orig" target="_blank" rel="noopener noreferrer">@k4ren_log</a>.</p><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></div>`;
+  const sourceLink = (href,label) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+  const refreshing = syncGeneration === generation;
+  dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2>
+    <dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>
+      ${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}
+      <div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div>
+      <div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div>
+      ${Number.isFinite(questsUpdated) ? `<div><dt>Quest feed updated</dt><dd>${esc(new Date(questsUpdated).toLocaleString())}</dd></div>` : ''}</dl>
+    <button class="btn" id="sync-data" ${refreshing ? 'disabled' : ''}>${icon('refresh-cw',15)}${refreshing ? 'Refreshing…' : 'Refresh data'}</button>
+    <details class="source-fold"><summary id="source-feeds">Data sources</summary><ul>
+      <li>${sourceLink('https://json.tarkov.dev/endpoints','tarkov.dev')} supplies items, trader tasks, crafts, hideout upgrades and market observations. Flea prices are sampled asking prices.</li>
+      ${story ? `<li>Story chapters use the ${sourceLink(story.modeUrls[mode],'TarkovTracker catalogue v' + story.version)} and ${sourceLink(story.mapSource,'community map placements')}.</li>
+      <li>Trader groups, story unlocks and Lightkeeper prerequisites use the ${sourceLink('https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=' + providerMode(mode),'TarkovTracker task catalogue')}.</li>` : ''}
+    </ul></details>
+    <details class="source-fold"><summary id="source-credits">Artwork &amp; credits</summary><ul>
+      <li>${sourceLink('https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png','Ground Zero Showcase 20')} and the Hideout screenshot (via ${sourceLink('https://www.dsogaming.com/news/escape-from-tarkov-open-beta-will-feature-the-hideout-new-screenshots-released/','DSOGaming')}) by Battlestate Games.</li>
+      <li>Cultist altar screenshot by ${sourceLink('https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&name=orig','@k4ren_log')}. ${sourceLink('/data/maps/CREDITS.txt','Map artwork credits')}</li>
+    </ul><p class="credit">Unofficial companion. Escape from Tarkov and game assets belong to Battlestate Games.</p></details></div>`;
   dialog.querySelector('#sync-data').addEventListener('click',() => sync(true));
 }
 // A price refresh keeps expanded recipes, the active control and its in-progress input.
@@ -697,7 +716,7 @@ async function sync(force = false) {
   if (!data || pendingMode || syncGeneration === generation) return;
   const job = generation;
   syncGeneration = job;
-  if (dialog.open && overlay === 'source') fillSource();
+  if (dialog.open && overlay === 'source') preserveInteraction(dialog,fillSource);
   try {
     const next = await refreshData(data,{force});
     if (job !== generation || next?.source.mode !== mode) return;
@@ -716,7 +735,7 @@ async function sync(force = false) {
   } finally {
     if (job === generation) {
       syncGeneration = null;
-      if (dialog.open && overlay === 'source') fillSource();
+      if (dialog.open && overlay === 'source') preserveInteraction(dialog,fillSource);
     }
   }
 }
@@ -758,7 +777,19 @@ matchMedia('(max-width:740px)').addEventListener('change',() => setNav(false));
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && data && !pendingMode) { e.preventDefault(); if (!dialog.open || overlay !== 'setup') showOverlay('search'); }
   if (e.key === 'Escape') setNav(false);
-  if (e.key === 'Enter' && overlay === 'search' && e.target.matches('input')) dialog.querySelector('[data-result]')?.click();
+  if (overlay !== 'search' || !dialog.open || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const field = dialog.querySelector('input');
+  if (e.key === 'Enter' && e.target === field) {
+    e.preventDefault();
+    dialog.querySelector('[data-result]')?.click();
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const controls = [field,...dialog.querySelectorAll('[data-result]')];
+    const index = controls.indexOf(e.target);
+    if (index < 0) return;
+    const next = index + (e.key === 'ArrowDown' ? 1 : -1);
+    if (controls[next]) { e.preventDefault(); controls[next].focus(); }
+  }
 });
 document.addEventListener('error', e => {
   if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';

@@ -1190,6 +1190,29 @@ test('global search opens an archived event dossier, restores its deep link and 
   assert.equal(restored.get('dialog [data-result="6aba40a15ef26da1360746b8"] small').textContent,'Event task');
 });
 
+test('the tool palette groups destinations and supports keyboard navigation to Stonks',async t => {
+  const page = await browser(t)('dashboard');
+  const {get,window} = page;
+  globalSearch(page,'');
+  const dialog = get('dialog[open]');
+  assert.equal(dialog.querySelectorAll('.search-group').length,2);
+  assert.equal(dialog.querySelectorAll('[data-result="quests"]').length,1);
+  const key = name => window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown',{key:name,bubbles:true}));
+  const search = get('dialog input');
+  key('ArrowDown');
+  assert.equal(window.document.activeElement,dialog.querySelector('[data-result]'));
+  key('ArrowUp');
+  assert.equal(window.document.activeElement,search);
+  globalSearch(page,'Stonks');
+  key('Enter');
+  await waitForState(() => get('[data-nav="stonks"]').getAttribute('aria-current') === 'page','Stonks opens from search');
+  assert.match(get('main h1').textContent,/Stonks/i);
+  selectMode(page,'pve');
+  await waitForState(() => window.document.title.includes('PvE') && window.document.querySelector('main h1')?.textContent === 'Stonks','PvE Stonks loads');
+  assert.equal(get('[data-nav="stonks"]').getAttribute('aria-current'),'page');
+  assert.match(get('main h1').textContent,/Stonks/i);
+});
+
 test('Hideout and Needed items have distinct top-level links, search results and reloadable station bookmarks',async t => {
   const load = browser(t);
   const legacyQuery = new URLSearchParams({source:'hideout',station:workbenchId,scope:'next'});

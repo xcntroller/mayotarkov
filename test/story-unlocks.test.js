@@ -148,10 +148,11 @@ test('Prapor LL2 blocks a first-level character in regular and PvE, while Season
   const traderId = '54cb50c76803fa8b248b4571';
   const req = { id:'ll2', type:'level', traderId, trader:'Prapor', compare:'>=', value:2 };
   const task = { id:'test-ll2', name:'Prapor assignment', trader:'Prapor', level:1, faction:'Any', gates:{minimumLevel:1,traders:[req]} };
-  for (const [mode, expected] of [['regular','unmet'],['pve','unmet'],['seasonal','unknown']]) {
+  for (const mode of Object.keys(MODES)) {
     const catalog = catalogs[mode];
     const reason = questAvailability({ ...catalog, quests:[task] }, { level:1 }).get(task.id).reasons.find(r => r.traderMetric === 'level');
-    assert.equal(reason.state, expected, mode);
+    assert.equal(reason.state, 'unmet', mode);
+    assert.equal(reason.evidenceLabel.includes('requires PMC level 6'), mode !== 'seasonal');
     assert.equal(catalog.traderLevelFloors[traderId][2], mode === 'seasonal' ? 0 : 6);
   }
 });
@@ -162,7 +163,7 @@ test('fresh and existing characters report trader access from this character’s
   const handover = '6895daa6f935f3dbe1de0a9d';
   for (const mode of Object.keys(MODES)) {
     const status = state => questAvailability(catalogs[mode],state).get(shooting).status;
-    const fresh = mode === 'pve' ? 'needs-confirmation' : 'blocked';
+    const fresh = 'blocked';
     assert.equal(status({ level:1 }), fresh, mode);
     assert.equal(status({ level:1, trackedQuests:[shooting] }), fresh);
     assert.equal(status({ level:1, confirmedGates:['pve-story-unlocked'] }), 'blocked');
@@ -196,12 +197,12 @@ test('an active Introduction blocks higher Jaeger loyalty until character eviden
     const task = data.quests.find(q => q.name === 'The Survivalist Path - Thrifty');
     const check = state => questAvailability(data,{ level:43, ...state }).get(task.id).reasons
       .find(r => r.traderId === jaeger && r.traderMetric === 'level');
-    assert.equal(check({}).state, 'unknown');
+    assert.equal(check({}).state, 'unmet');
     const notYet = check({activeQuests:[prior]});
     assert.equal(notYet.state, 'unmet');
     assert.match(notYet.evidenceLabel,/Introduction is still active/);
     assert.equal(check({activeQuests:[prior],traderLevels:{[jaeger]:2}}).state, 'met');
-    assert.equal(check({activeQuests:[prior], confirmedGates:['trader-access:'+jaeger]}).state, 'unknown',
+    assert.equal(check({activeQuests:[prior], confirmedGates:['trader-access:'+jaeger]}).state, 'unmet',
       'Knowing Jaeger is accessible does not establish loyalty level 2');
   }
 });

@@ -50,7 +50,7 @@ test('quest requirements use the recorded status and exclude a completed competi
   const loyalty = find('loyalty-buyout');
   const chemical = find('chemical-part-4');
   const customer = find('big-customer');
-  const base = { level: 79, trackedQuests: [chemical.id] };
+  const base = { level: 79, trackedQuests: [chemical.id], traderLevels:{'58330581ace78e27b8b10cee':1} };
   assert.equal(evaluate(out, base).status, 'blocked');
   assert.equal(evaluate(out, { ...base, activeQuests: [chemical.id] }).status, 'available');
   assert.equal(evaluate(out, { ...base, activeQuests: [chemical.id], completedQuests: [customer.id] }).status, 'blocked');
@@ -69,7 +69,7 @@ test('quest requirements use the recorded status and exclude a completed competi
 test('a documented dialogue locks its task while unresolved variables, prestige, time and missing fields can be confirmed', () => {
   assert.equal(evaluate(find('saving-the-mole'), { level:79 }).status, 'blocked');
   for (const slug of ['shortage', 'new-beginning-2', 'capturing-outposts']) {
-    const result = evaluate(find(slug), { level: 79, faction: 'USEC' });
+    const result = evaluate(find(slug), { level: 79, faction: 'USEC', traderLevels:{'54cb50c76803fa8b248b4571':1} });
     assert.equal(result.status, 'needs-confirmation', slug);
     assert.ok(result.reasons.some(r => r.state === 'unknown' && r.key), slug);
   }
@@ -167,7 +167,8 @@ test('one trader record evaluates all loyalty thresholds and signed reputation g
   }
   const stale = ['trader:trader-a:level:>=:4', 'trader:trader-a:reputation:>=:0.1'];
   const unknown = reasons({ confirmedGates: stale });
-  assert.ok(unknown.every(reason => reason.state === 'unknown' && reason.key === undefined));
+  assert.ok(unknown.every(reason => reason.key === undefined));
+  assert.deepEqual(unknown.map(reason => reason.state), ['unmet','unmet','unmet','unknown','unknown','unknown']);
   assert.deepEqual(unknown.map(reason => reason.traderMetric), ['level', 'level', 'level', 'reputation', 'reputation', 'reputation']);
 
   const entered = reasons({ confirmedGates: stale, traderLevels: { [traderId]: 3 }, traderStanding: { [traderId]: -0.5 } });

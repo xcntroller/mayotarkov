@@ -54,7 +54,10 @@ export function eodQuestEntitlement(profile, byId, recorded, mode) {
   return { value:null };
 }
 
-export function traderStanding(profile, traderId, mode) {
+export const roundStanding = value => Math.round(value * 1_000_000) / 1_000_000;
+export const signedStanding = value => (value > 0 ? '+' : '') + value.toFixed(2);
+
+export function traderStanding(profile, traderId, mode, questDelta = 0) {
   const edition = byId.get(profile.edition);
   const supported = Object.hasOwn(MODES, mode);
   let source;
@@ -70,11 +73,18 @@ export function traderStanding(profile, traderId, mode) {
   }
   const saved = profile.traderStanding?.[traderId];
   const manual = Number.isFinite(saved) ? saved : null;
-  const value = manual ?? baseline;
+  // A measured in-game value already includes all quest gains recorded when it
+  // was entered. Only subsequent differences should change that measurement.
+  const anchor = profile.traderStandingAtQuestDelta?.[traderId];
+  const sinceCalibration = roundStanding(questDelta - (Number.isFinite(anchor) ? anchor : questDelta));
+  const automatic = baseline === null ? null : roundStanding(baseline + questDelta);
+  const value = manual === null ? automatic : roundStanding(manual + sinceCalibration);
   let evidenceLabel = 'Starting standing is unlisted';
   if (manual !== null) evidenceLabel = 'Recorded standing · ' + manual;
   else if (baseline !== null) {
     evidenceLabel = edition ? edition.name + ' starting standing · ' + baseline.toFixed(2) : 'Default standing · 0.00';
   }
-  return { value, baseline, manual, evidenceLabel, source:manual === null && baseline !== null ? source : undefined };
+  const change = manual === null ? questDelta : sinceCalibration;
+  if (change) evidenceLabel += ' · ' + signedStanding(change) + ' from recorded quests';
+  return { value, automatic, baseline, manual, questDelta, sinceCalibration, evidenceLabel, source:manual === null && baseline !== null ? source : undefined };
 }

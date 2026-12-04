@@ -1520,3 +1520,41 @@ test('Game log sync supports a one-time folder import without the directory pick
   assert.ok(!reloaded.window.document.querySelector('[data-ls-stop]'));
   assert.deepEqual(JSON.parse(reloaded.window.localStorage.getItem(profileKey + '.pve')).completedQuests,[logQuests.first]);
 });
+
+test('a legacy Fence reading includes earlier quests and follows later quest changes after reload', async t => {
+  const load = browser(t);
+  const betweenTwoFires = '66058ccf06ef1d50a60c1f48'; // +0.20 Fence
+  const decisions = '66058cd19f59e625462acc90'; // −0.15 Fence
+  const route = 'quests/side?quest=' + decisions;
+  const openStanding = page => {
+    page.get('[data-overlay="profile"]').click();
+    return page.get(`#profile-form [data-trader-standing="${fenceId}"]`);
+  };
+  const save = page => page.get('#profile-form [type="submit"]').click();
+  const page = await load(route, {
+    name:'Ilya', level:31, faction:'USEC', edition:'standard',
+    traderStanding:{[fenceId]:0.8}, completedQuests:[betweenTwoFires], activeQuests:[decisions],
+  });
+
+  assert.equal(openStanding(page).valueAsNumber,0.8,'The earlier reward was already in the in-game reading');
+  save(page);
+  page.get(`[data-complete="${decisions}"]`).click();
+  assert.ok(page.profile().completedQuests.includes(decisions));
+  assert.equal(openStanding(page).valueAsNumber,0.65,'The new hand-in deducts Fence standing once');
+  page.get('#profile-form [name="name"]').value = 'Ilya II';
+  save(page);
+
+  const reloaded = await load(route,undefined,page.window.localStorage);
+  const reading = openStanding(reloaded);
+  assert.equal(reading.valueAsNumber,0.65);
+  assert.equal(reloaded.get('#profile-form [name="name"]').value,'Ilya II');
+  reading.value = '0.93';
+  save(reloaded);
+
+  const calibrated = await load(route,undefined,reloaded.window.localStorage);
+  assert.equal(openStanding(calibrated).valueAsNumber,0.93,'Settings saved the new absolute reading');
+  save(calibrated);
+  calibrated.get(`[data-complete="${decisions}"]`).click();
+  assert.ok(!calibrated.profile().completedQuests.includes(decisions));
+  assert.equal(openStanding(calibrated).valueAsNumber,1.08,'Undoing the hand-in restores its deduction against the new reading');
+});

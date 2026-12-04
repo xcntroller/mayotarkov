@@ -1,10 +1,10 @@
-import { hasEditionStanding, isEdition, traderStanding } from './editions.js';
+import { hasEditionStanding, isEdition, signedStanding, traderStanding } from './editions.js';
 import { bindCharacterFields, characterFields, readCharacterFields } from './profile-setup.js';
 import { nextEventBoundary } from './event-catalog.js';
 import { renderEvents, bindEvents } from './events.js';
 import { questAvailability } from './availability.js';
-import { traderProgress } from './quest-milestones.js';
-import { MODES, providerMode } from './modes.js';
+import { calibrateTraderMeasurements, initializeTraderCalibrations, questStandingTotals, traderProgress } from './quest-milestones.js';
+import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MODES, providerMode } from './modes.js';
 import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
@@ -234,8 +234,8 @@ function go(route) {
 function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
-    name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
-    trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
+    name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
+    seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
     completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
@@ -259,13 +259,16 @@ function readProfile(fallback) {
     if (Number.isSafeInteger(saved.prestige) && saved.prestige >= 0) initial.prestige = saved.prestige;
     if (isEdition(saved.edition)) initial.edition = saved.edition;
     if (typeof saved.eodEntitlement === 'boolean') initial.eodEntitlement = saved.eodEntitlement;
+    if (mode === 'seasonal' && typeof saved.seasonalNoFlea === 'boolean') initial.seasonalNoFlea = saved.seasonalNoFlea;
     if (['USEC', 'BEAR'].includes(saved.faction)) initial.faction = saved.faction;
     if (Array.isArray(saved.cultistSlots)) initial.cultistSlots = saved.cultistSlots.filter(id => typeof id === 'string').slice(0,5);
-    for (const key of ['completedObjectives','skillLevels','traderLevels','traderStanding','hideoutLevels']) {
+    for (const key of ['completedObjectives','skillLevels','traderLevels','traderStanding','traderLoyaltyAtCalibration','traderStandingAtQuestDelta','hideoutLevels']) {
       if (!saved[key] || typeof saved[key] !== 'object' || Array.isArray(saved[key])) continue;
       for (const [id,val] of Object.entries(saved[key])) {
         if (key === 'traderLevels' && Number.isInteger(val) && val >= 0 && val <= 4) initial[key][id] = val;
         if (key === 'traderStanding' && Number.isFinite(val)) initial[key][id] = val;
+        if (key === 'traderStandingAtQuestDelta' && Number.isFinite(initial.traderStanding[id]) && Number.isFinite(val)) initial[key][id] = val;
+        if (key === 'traderLoyaltyAtCalibration' && Number.isInteger(initial.traderLevels[id]) && Number.isInteger(val) && val >= 1 && val <= 4) initial[key][id] = val;
         if (key === 'hideoutLevels' && Number.isSafeInteger(val) && val >= 0) initial.hideoutLevels[id] = val;
         if (key === 'skillLevels' && Number.isInteger(val) && val >= 0 && val <= 51) initial.skillLevels[id] = val;
         if (key === 'completedObjectives' && Array.isArray(val)) initial.completedObjectives[id] = val.filter(x => typeof x === 'string');
@@ -273,7 +276,7 @@ function readProfile(fallback) {
     }
     if (typeof saved.name === 'string' && saved.name.trim()) initial.name = saved.name.trim().slice(0,30);
   } catch { return fallback || initial; }
-  return initial;
+  return initializeTraderCalibrations(data,initial);
 }
 function applyProfileChange(latest, previous, patch) {
   const merged = {...latest,...patch};
@@ -309,7 +312,7 @@ function applyProfileChange(latest, previous, patch) {
     delete merged.questCompletedAt[id];
     merged.confirmedGates = merged.confirmedGates.filter(key => !key.startsWith('delay:' + id + ':'));
   }
-  for (const key of ['skillLevels','completedObjectives','traderLevels','traderStanding','hideoutLevels','questLogReceipts']) {
+  for (const key of ['skillLevels','completedObjectives','traderLevels','traderStanding','traderLoyaltyAtCalibration','traderStandingAtQuestDelta','hideoutLevels','questLogReceipts']) {
     if (!patch[key]) continue;
     merged[key] = {...latest[key]};
     for (const id of Object.keys(previous[key])) {
@@ -322,13 +325,14 @@ function applyProfileChange(latest, previous, patch) {
   }
   return merged;
 }
-function update(patch) {
+function update(patch, traderMeasurements) {
   if (isSeasonReadOnly()) {
     renderPage();
     if (overlay === 'item' && dialog.open) fillItem();
     return;
   }
   state = applyProfileChange(storageFailed ? state : readProfile(state),state,protectManualQuestLogEdits(state,patch));
+  if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);
   try {
     localStorage.setItem(storageKey,JSON.stringify(state));
     unsavedProfiles.delete(storageKey);
@@ -533,12 +537,18 @@ function showOverlay(kind, traderId, traderMetric) {
     const original = state;
     const locked = isSeasonReadOnly() ? 'disabled' : '';
     const now = Date.now();
-    const kordSale = data.source.season?.id === '69e232a764dfe95549003f0f'
-      && now >= Date.parse('2026-12-04T12:04:48Z') && now < Date.parse('2026-12-07T12:00:00Z');
+    const kordSale = data.source.season?.id === KORD_SEASON_ID
+      && now >= KORD_FINALE_START && now < KORD_FINALE_END;
     const traders = traderProgress(data,original);
+    const totals = questStandingTotals(data,original);
     const records = new Map([...traders.values()].map(trader => [trader.id,
       {id:trader.id, name:trader.name, metrics:new Set(['level'])}]));
     for (const quest of data.quests) {
+      for (const reward of quest.traderStandingRewards || []) {
+        const id = reward.traderId;
+        if (!records.has(id)) records.set(id, {id, name:data.traderLoyalty?.[id]?.name || id, metrics:new Set()});
+        records.get(id).metrics.add('reputation');
+      }
       for (const gate of quest.gates?.traders || []) {
         if (!gate.traderId || !['level','reputation'].includes(gate.type)) continue;
         if (!records.has(gate.traderId)) records.set(gate.traderId, { id: gate.traderId, name: gate.trader || 'Trader', metrics: new Set() });
@@ -548,19 +558,26 @@ function showOverlay(kind, traderId, traderMetric) {
     const traderRows = [...records.values()].sort((a,b) => a.name.localeCompare(b.name)).map(record => {
       const id = esc(record.id);
       const name = esc(record.name);
-      const standing = traderStanding(original,record.id,mode);
       const progress = traders.get(record.id);
+      const standing = progress?.standing ?? traderStanding(original,record.id,mode,totals.get(record.id) || 0);
       const automatic = progress?.automaticLevel ?? 0;
-      const evidence = progress?.automaticEvidenceLabel || '';
+      const evidence = progress?.evidenceLabel || '';
+      const next = progress?.nextTier;
+      const requirements = next ? [
+        Number.isFinite(next.requiredPlayerLevel) ? `PMC ${original.level} / ${next.requiredPlayerLevel}` : 'PMC level unlisted',
+        Number.isFinite(next.requiredReputation) ? `standing ${standing.value?.toFixed(2) ?? 'unknown'} / ${next.requiredReputation.toFixed(2)}` : 'standing unlisted',
+      ].join(' · ') : '';
+      const change = standing.manual === null ? standing.questDelta : standing.sinceCalibration;
+      const basis = change ? signedStanding(change) + (standing.manual === null ? ' from quests' : ' since your reading') : '';
       const publishedLevels = Object.keys(data.traderLevelFloors?.[record.id] || {}).map(Number).filter(n => n > 0);
       const levels = new Set(publishedLevels.length ? publishedLevels : [1,2,3,4]);
       if (original.traderLevels[record.id] > 0) levels.add(original.traderLevels[record.id]);
       return `<div class="profile-trader-row" role="group" aria-label="${name}" tabindex="-1">
-        <div class="profile-trader-name"><strong>${name}</strong>${evidence ? `<small id="trader-evidence-${id}">${esc(evidence)}</small>` : ''}</div><div class="profile-trader-inputs">
+        <div class="profile-trader-name"><strong>${name}${progress ? ` · LL${progress.level}` : ''}</strong>${evidence ? `<small id="trader-evidence-${id}">${esc(evidence)}</small>` : ''}${basis ? `<small>${esc(basis)}</small>` : ''}${next ? `<small>Next LL${next.level} · ${esc(requirements)}</small>` : ''}</div><div class="profile-trader-inputs">
         ${record.metrics.has('level') ? `<label>Loyalty level<select data-trader-level="${id}" aria-label="${name} loyalty level"${evidence ? ` aria-describedby="trader-evidence-${id}"` : ''} ${locked}>
           <option value="">LL${automatic} · Auto</option><option value="0">${progress?.accessAtZero ? 'LL0' : 'LL0 · Locked'}</option>${[...levels].sort((a,b) => a-b).map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
         ${record.metrics.has('reputation') || standing.manual != null || hasEditionStanding(record.id) ? `<label>Standing<input data-trader-standing="${id}" aria-label="${name} standing" type="number" step="any"
-          placeholder="Unknown" value="${esc(standing.value ?? '')}" data-baseline="${esc(standing.baseline ?? '')}" ${locked}></label>` : ''}</div></div>`;
+          placeholder="Unknown" value="${esc(standing.value ?? '')}" data-baseline="${esc(standing.automatic ?? '')}" data-original="${esc(standing.value ?? '')}" ${locked}></label>` : ''}</div></div>`;
     }).join('');
     dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>${MODES[mode]} character</h2>
       <p>Saved in this browser for ${esc(data.source.season?.name || MODES[mode])}.</p>
@@ -570,8 +587,8 @@ function showOverlay(kind, traderId, traderMetric) {
         ${characterFields({locked:Boolean(locked)})}
         <details class="profile-traders"><summary>Prestige</summary>
           <label>Prestige rank<input name="prestige" type="number" min="0" step="1" placeholder="Unknown" value="${esc(original.prestige ?? '')}" ${locked}></label></details>
-        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary><p class="profile-trader-help">Auto follows your quest journal. Select a loyalty level to record your in-game level. Clear standing to reset it.</p>
-          ${kordSale ? '<p class="profile-trader-help">The Kord Breach finale temporarily opens LL4 shops through December 7 at 12:00 UTC. Your journal tracks permanent quest unlocks. <a href="https://t.me/escapefromtarkovEN/7033" target="_blank" rel="noopener noreferrer">Event details</a></p>' : ''}${traderRows}</details>` : ''}
+        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary><p class="profile-trader-help">Auto uses trader access, PMC level and standing. A recorded level can advance when you reach a new tier. Enter your in-game standing to include Scav karma and other gains. Later quest rewards adjust that reading. Clear it to use your edition and journal.</p>
+          ${kordSale ? '<p class="profile-trader-help">The Kord Breach finale temporarily opens LL4 shops through December 7 at 12:00 UTC. Your journal tracks permanent quest unlocks. <a href="' + KORD_FINALE_URL + '" target="_blank" rel="noopener noreferrer">Event details</a></p>' : ''}${traderRows}</details>` : ''}
         <button class="btn primary" type="submit" ${locked}>Save profile</button>
       </form></div>`;
     const traderFields = dialog.querySelectorAll('[data-trader-level], [data-trader-standing]');
@@ -581,7 +598,7 @@ function showOverlay(kind, traderId, traderMetric) {
       for (const input of profileForm.querySelectorAll('[data-trader-standing]')) {
         const id = input.dataset.traderStanding;
         const automatic = original.traderStanding[id] == null && usesDefaultStanding(input);
-        const baseline = traderStanding(identity,id,mode).baseline;
+        const baseline = traderStanding(identity,id,mode,totals.get(id) || 0).automatic;
         input.dataset.baseline = String(baseline ?? '');
         if (automatic) input.value = input.dataset.baseline;
       }
@@ -613,17 +630,25 @@ function showOverlay(kind, traderId, traderMetric) {
         prestige: fields.prestige.value === '' ? null : Number(fields.prestige.value)};
       if (edits.prestige !== null && !Number.isSafeInteger(edits.prestige)) return;
       const patch = Object.fromEntries(Object.entries(edits).filter(([key,value]) => value !== original[key]));
+      const traderMeasurements = {standingIds:[],rankIds:[]};
       for (const input of traderFields) {
         const key = input.hasAttribute('data-trader-level') ? 'traderLevels' : 'traderStanding';
         const id = input.dataset.traderLevel ?? input.dataset.traderStanding;
         const value = input.value === '' ? undefined : Number(input.value);
-        if (value === original[key]?.[id]) continue;
-        if (key === 'traderStanding' && original[key]?.[id] == null && usesDefaultStanding(input)) continue;
+        if (key === 'traderStanding') {
+          // The field displays the current standing, which can have moved since
+          // its last measurement. Saving another field must not recalibrate it.
+          if (original[key]?.[id] == null ? usesDefaultStanding(input) : value === Number(input.dataset.original)) continue;
+          traderMeasurements.standingIds.push(id);
+        } else {
+          if (value === original[key]?.[id]) continue;
+          traderMeasurements.rankIds.push(id);
+        }
         patch[key] ??= {...state[key]};
         if (value === undefined) delete patch[key][id];
         else patch[key][id] = value;
       }
-      if (Object.keys(patch).length) update(patch);
+      if (Object.keys(patch).length) update(patch,traderMeasurements);
       dialog.close();
     });
   }

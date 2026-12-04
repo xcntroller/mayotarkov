@@ -1,5 +1,5 @@
 import { questAvailability } from './availability.js';
-import { editionObjectiveWaiver } from './editions.js';
+import { editionObjectiveWaiver, signedStanding } from './editions.js';
 import { traderUnlockRewards } from './quest-milestones.js';
 import { questLink } from './quest-workspace.js';
 import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
@@ -285,6 +285,11 @@ function traderRewardLines(ctx, quest) {
   for (const reward of traderUnlockRewards(quest, ctx.data)) {
     const name = ctx.traderProgress?.get(reward.traderId)?.name;
     if (name) lines.set(`Unlocks ${name} ${stages[reward.stage]}`, reward.source);
+  }
+  for (const reward of quest.traderStandingRewards || []) {
+    if (!Number.isFinite(reward.value) || !reward.value || !stages[reward.stage]) continue;
+    const name = ctx.data.traderLoyalty?.[reward.traderId]?.name || ctx.traderProgress?.get(reward.traderId)?.name || reward.traderId;
+    lines.set(`${name} standing ${signedStanding(reward.value)} ${stages[reward.stage]}`, quest.url);
   }
   return [...lines].map(([line, source]) => `<p class="q-trader-reward">${ctx.icon('user-round', 16)}${ctx.esc(line)} ${sourceLink(ctx,source,'Source')}</p>`).join('');
 }

@@ -133,6 +133,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .profile-traders summary{padding:.75rem 0;cursor:pointer;font-weight:500}
 .profile-trader-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem 0;border-top:1px solid var(--line)}
 .profile-trader-row strong{font-size:.95rem;font-weight:500;overflow-wrap:anywhere}
+.profile-trader-name{display:grid;gap:.22rem;flex:1;min-width:0}
+.profile-trader-name small,.dialog-pad .profile-trader-help{font-size:.85rem;line-height:1.4;color:var(--muted)}
+.dialog-pad .profile-trader-help{margin:0 0 .75rem}
+@media(max-width:520px){.profile-trader-row{align-items:flex-start;flex-direction:column}.profile-trader-row .profile-trader-inputs{justify-content:flex-start}}
 .profile-trader-inputs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;min-width:0}
 .profile-trader-inputs label{width:7.5rem;max-width:100%;margin:0;gap:.25rem;color:var(--muted);font-size:.84rem}
 .profile-trader-inputs :is(select,input){padding:.45rem .6rem;color:var(--text);font-size:.95rem}

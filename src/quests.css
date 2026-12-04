@@ -13,6 +13,7 @@
 .q-chapter-icon { display: grid; flex: none; place-items: center; width: 36px; height: 44px; color: var(--accent); }
 .q-season-reference { margin: 12px 0 0; color: var(--muted); font-size: .9375rem; }
 .q-chapter-description { max-width: 72ch; margin: 15px 0 0; line-height: 1.5; color: var(--muted); }
+.q-trader-reward { display: flex; align-items: center; gap: .45rem; margin: .75rem 0 0; color: var(--accent); }
 .q-chapter-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .q-indented-step { padding-inline-start: calc(var(--step-depth) * .75rem); }
 .q-step-section { margin: 15px 0 7px; color: var(--accent); font: 700 1rem/1.35 var(--heading); }

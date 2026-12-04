@@ -104,6 +104,57 @@ function searchQuests(page, term) {
   field.dispatchEvent(new page.window.Event('input', { bubbles: true }));
 }
 
+test('Jaeger follows Introduction across the trader roster, character editor and saved profile', async t => {
+  const load = browser(t);
+  const {regular} = await gameDataByMode();
+  const intro = regular.quests.find(q => q.slug === 'introduction');
+  const jaeger = '5c0647fdd443bc2504c2d371';
+  const page = await load('quests',{level:20,trackedQuests:[]});
+  const {get,window} = page;
+  const openTrader = () => {
+    get('[data-overlay="profile"]').click();
+    return get(`[data-trader-level="${jaeger}"]`);
+  };
+  const save = () => get('#profile-form [type="submit"]').click();
+  const visit = async route => {
+    window.location.hash = route;
+    await window.happyDOM.waitUntilComplete();
+  };
+  const autoLabel = field => field.querySelector('option[value=""]').textContent;
+  assert.equal(get('[data-to-filter="scope"]').value,'roster');
+  assert.equal(window.document.querySelector('[data-to-trader="Jaeger"]'),null);
+  let level = openTrader();
+  assert.equal(level.value,'');
+  assert.match(autoLabel(level),/LL0/);
+  assert.match(level.closest('.profile-trader-row').textContent,/Introduction/);
+  save();
+  assert.equal(page.profile()?.traderLevels?.[jaeger],undefined);
+
+  await visit('#quests/side?quest=' + intro.id);
+  get(`[data-active="${intro.id}"]`).click();
+  assert.match(autoLabel(openTrader()),/LL0/);
+  save();
+  get(`[data-complete="${intro.id}"]`).click();
+  await visit('#quests');
+  assert.ok(get('[data-to-trader="Jaeger"]'));
+  level = openTrader();
+  assert.match(autoLabel(level),/LL1/);
+  assert.equal(level.value,'');
+  level.value = '2';
+  save();
+  assert.equal(page.profile().traderLevels[jaeger],2);
+  const saved = page.profile();
+  const reopened = await load('dashboard',saved);
+  reopened.get('[data-overlay="profile"]').click();
+  const stored = reopened.get(`[data-trader-level="${jaeger}"]`);
+  assert.equal(stored.value,'2');
+  stored.value = '';
+  reopened.get('#profile-form [type="submit"]').click();
+  assert.equal(reopened.profile().traderLevels[jaeger],undefined);
+  reopened.get('[data-overlay="profile"]').click();
+  assert.match(autoLabel(reopened.get(`[data-trader-level="${jaeger}"]`)),/LL1/);
+});
+
 test('complete a tracked quest, open it in Completed, and return it to Tracked', async t => {
   const page = await browser(t)('quests/side');
   const { get, profile } = page;

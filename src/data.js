@@ -5,7 +5,7 @@ import storyReference from './story-chapters.json' with { type: 'json' };
 
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
-const QUEST_SCHEMA = 3;
+const QUEST_SCHEMA = 4;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 
@@ -108,6 +108,15 @@ function normalizeItems(feeds, traderNames, bundled) {
   });
 }
 
+function traderUnlockRewards(task) {
+  const stages = [['start', task.startRewards], ['finish', task.finishRewards], ['failure', task.failureOutcome]];
+  return stages.flatMap(([stage, rewards]) => {
+    if (!Array.isArray(rewards?.traderUnlock)) return [];
+    return [...new Set(rewards.traderUnlock)].filter(id => typeof id === 'string' && id.length > 0)
+      .map(traderId => ({ traderId, stage }));
+  });
+}
+
 function normalizeQuests(feeds, traderNames, bundled) {
   const prestige = new Map((feeds.tasks.prestige || []).map(rank => [rank.id, rank.prestigeLevel]));
   const mapName = id => localize(feeds.maps_en, id + ' Name');
@@ -126,6 +135,7 @@ function normalizeQuests(feeds, traderNames, bundled) {
       id: task.id, slug: task.normalizedName, name: localize(feeds.tasks_en, task.name, title(task.normalizedName)),
       trader: traderNames[task.trader] || 'Unknown trader',
       traderImage: imageUrl(feeds.traders[task.trader]?.imageLink, bundled),
+      traderUnlockRewards: traderUnlockRewards(task),
       map: map || 'Various maps', maps: [...new Set([map, ...objectives.flatMap(objective => objective.maps)].filter(Boolean))],
       level: positive(task.minPlayerLevel) ? task.minPlayerLevel : null, xp: task.experience || 0, faction: task.factionName || '', objectives,
       prerequisites: (task.taskRequirements || []).map(req => req.task),

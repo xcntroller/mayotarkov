@@ -64,7 +64,7 @@ export function withKappaRoute(data) {
     }
     const seen = new Set();
     for (const trader of traders) {
-      const id = traderUnlockQuest(trader.ref, data.source.mode);
+      const id = traderUnlockQuest(trader.ref, data);
       if (!id || id === q.id || seen.has(id)) continue;
       seen.add(id);
       // A trader offering the quest, or a required positive loyalty level with them,

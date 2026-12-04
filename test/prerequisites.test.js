@@ -59,7 +59,7 @@ test('a verified trader PMC floor blocks low-level profiles but never grants unr
   const criterion = state => evaluate([quest], state, { traderLevelFloors: { t: { 2: 6 } } }).get('ll').reasons.at(-1);
   assert.equal(criterion({ level:5 }).state, 'unmet');
   assert.match(criterion({ level:5 }).evidenceLabel, /PMC level 6/);
-  assert.equal(criterion({ level:6 }).state, 'unknown');
+  assert.equal(criterion({ level:6 }).state, 'unmet');
   assert.equal(criterion({level:6, traderLevels:{ t:1 }}).state, 'unmet');
   assert.equal(criterion({level:1, traderLevels:{ t:2 }}).state, 'met', 'An actual recorded trader level takes precedence');
 });

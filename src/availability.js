@@ -1,6 +1,6 @@
-import { countedMilestone, traderAccessReasons } from './quest-milestones.js';
+import { countedMilestone, questGiverAccess, recordedQuestStates, traderProgress } from './quest-milestones.js';
 import { MODES, providerMode } from './modes.js';
-import { directStoryGrant, supplementalQuestGates, ticketCaseGate } from './quest-gates.js';
+import { supplementalQuestGates, ticketCaseGate } from './quest-gates.js';
 
 const taskStates = { complete: 'completed', active: 'active', failed: 'failed' };
 const operators = { '>=': '≥', '<=': '≤', '>': '>', '<': '<', '==': '=', '=': '=', '!=': '≠' };
@@ -199,14 +199,15 @@ function evaluate(quest, context) {
     add('Game mode ' + allowed.map(key => MODES[key] || key).join(' or '), mode ? met(allowed.includes(mode)) : 'unknown');
   }
   const extra = supplementalQuestGates(quest.id, mode, quest.slug);
-  const ownAccess = context.traderAccess.get(quest.trader);
-  const hasLoyaltyGate = gates?.traders?.some(r => r.trader === quest.trader && r.type === 'level' && r.compare === '>=' && r.value >= 1);
-  const alreadyRequiresAccess = hasLoyaltyGate || (ownAccess?.state !== 'unmet'
-    && (extra.some(g => g.chapterId && g.dialogueId) || prerequisites.some(r => r.id === ownAccess?.questId && r.statuses?.includes('complete'))));
-  // These optional quests are offered directly during Boreas. The nine To the Light
-  // tasks have their own trader-access rules and a specific start conversation.
-  if (ownAccess && !alreadyRequiresAccess && !directStoryGrant(quest) && quest.supplement !== 'lightkeeper') {
-    reasons.push({ ...ownAccess });
+  const giver = questGiverAccess(quest, context.data, context.progress);
+  const ownAccess = giver?.row;
+  const hasLoyaltyGate = gates?.traders?.some(r => r.traderId === ownAccess?.id && r.type === 'level'
+    && ((['>=','=','=='].includes(r.compare) && r.value >= 1) || (r.compare === '>' && r.value >= 0)));
+  if (ownAccess && !ownAccess.accessible && !giver.direct && !hasLoyaltyGate) {
+    add(ownAccess.name + ' trader access', 'unmet', {
+      traderId:ownAccess.id, traderMetric:'level', evidenceLabel:ownAccess.evidenceLabel,
+      source:ownAccess.source, questId:ownAccess.questId, objectiveId:ownAccess.objectiveId,
+    });
   }
   for (const req of gates?.traders || []) {
     const metric = req.type === 'level' ? 'loyalty level' : req.type === 'reputation' ? 'standing' : req.type;
@@ -217,32 +218,17 @@ function evaluate(quest, context) {
       manual(label, [quest.id, 'trader', req.id, req.type, req.compare, req.value].join(':'), req.source || quest.url, { unknownKind: 'source' });
       continue;
     }
-    const value = req.type === 'level' ? profile.traderLevels?.[req.traderId] : profile.traderStanding?.[req.traderId];
-    const valid = req.type === 'level' ? Number.isInteger(value) && value >= 0 && value <= 4 : Number.isFinite(value);
-    const details = { traderId: req.traderId, traderMetric: req.type, ...(req.source ? { source: req.source } : {}) };
-    let state = valid ? met(comparisons[req.compare](value, req.value)) : 'unknown';
-    const access = context.traderAccess.get(req.traderId);
-    if (!valid && req.type === 'level' && req.compare === '>=' && req.value > 0 && access?.state === 'unmet') {
-      state = 'unmet';
-      details.evidenceLabel = access.evidenceLabel;
-    } else if (!valid && req.type === 'level' && req.compare === '>=' && req.value === 1 && access) {
-      // Being able to trade establishes only LL1. A recorded turn-in or a high PMC
-      // level never proves a higher loyalty level or a specific standing value.
-      details.evidenceLabel = access.evidenceLabel;
-      if (access.state === 'met') {
-        state = 'met';
-        details.evidenceLabel = access.evidenceLabel || access.label;
-      } else if (req.trader === quest.trader) {
-        const dialogue = extra.find(gate => gate.dialogueId && confirmed.has(gate.id));
-        if (dialogue) { state = 'met'; details.evidenceLabel = dialogue.label; }
-      }
-    }
-    if (!valid && req.type === 'level' && req.compare === '>=' && level !== null) {
-      const floor = context.traderLevelFloors?.[req.traderId]?.[req.value];
-      if (Number.isInteger(floor) && level < floor) {
-        state = 'unmet';
-        if (!details.source && Object.hasOwn(MODES, mode)) details.source = 'https://json.tarkov.dev/' + providerMode(mode) + '/traders';
+    const loyalty = context.progress.get(req.traderId);
+    const value = req.type === 'level' ? loyalty?.level : profile.traderStanding?.[req.traderId];
+    const state = Number.isFinite(value) ? met(comparisons[req.compare](value, req.value)) : 'unknown';
+    const details = { traderId: req.traderId, traderMetric: req.type, source:req.source || quest.url };
+    if (req.type === 'level' && loyalty) {
+      Object.assign(details, { evidenceLabel:loyalty.evidenceLabel, questId:loyalty.questId, objectiveId:loyalty.objectiveId });
+      if (loyalty.source && !req.source) details.source = loyalty.source;
+      const floor = context.data.traderLevelFloors?.[req.traderId]?.[req.value];
+      if (state === 'unmet' && loyalty.manualLevel === null && req.compare === '>=' && level !== null && Number.isInteger(floor) && level < floor) {
         details.evidenceLabel = req.trader + ' loyalty level ' + req.value + ' requires PMC level ' + floor + '.';
+        if (!req.source && Object.hasOwn(MODES, mode)) details.source = 'https://json.tarkov.dev/' + providerMode(mode) + '/traders';
       }
     }
     add(label, state, details);
@@ -310,15 +296,17 @@ function evaluate(quest, context) {
       quest.id + ':verify-offer', quest.wikiUrl || quest.url, { unknownKind: 'source' });
   }
 
-  return availabilityResult(recorded.get(quest.id), reasons);
+  const current = recorded.get(quest.id);
+  const result = availabilityResult(current, reasons);
+  // A direct story offer can appear before its giver's shop is unlocked. It
+  // enters the personal roster once offered or recorded, independently of shop access.
+  result.traderLocked = Boolean(!current && ownAccess && !ownAccess.accessible && !(giver.direct && result.status === 'available'));
+  return result;
 }
 
-export function questAvailability(data, profile = {}, now = Date.now()) {
+export function questAvailability(data, profile = {}, now = Date.now(), progress = traderProgress(data, profile)) {
   const byId = new Map(data.quests.map(quest => [quest.id, quest]));
-  const recorded = new Map();
-  for (const [ids, value] of [[profile.activeQuests, 'active'], [profile.failedQuests, 'failed'], [profile.completedQuests, 'complete']]) {
-    for (const id of ids || []) recorded.set(id, value);
-  }
+  const recorded = recordedQuestStates(profile);
   const accepted = [...recorded].filter(([, state]) => state === 'active' || state === 'complete')
     .map(([id]) => byId.get(id)).filter(Boolean);
   const eodProof = accepted.find(q => supplementalQuestGates(q.id, data.source?.mode, q.slug).some(g => g.profileField === 'eodEntitlement'));
@@ -336,8 +324,7 @@ export function questAvailability(data, profile = {}, now = Date.now()) {
   const mode = data.source?.mode;
   const storyRulesVerified = mode === 'regular' || mode === 'pve' || (mode === 'seasonal' && storySeasonVerified);
   const context = { profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, checkedStory, eodProof,
-    traderLevelFloors: data.traderLevelFloors,
+    data, progress,
     mode, now, campaignStarted, storySeasonVerified, storyRulesVerified, seasonId };
-  context.traderAccess = traderAccessReasons(context, accepted.filter(q => !directStoryGrant(q)));
   return new Map(data.quests.map(quest => [quest.id, evaluate(quest, context)]));
 }

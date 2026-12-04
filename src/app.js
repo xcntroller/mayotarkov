@@ -1,4 +1,5 @@
 import { questAvailability } from './availability.js';
+import { traderProgress } from './quest-milestones.js';
 import { MODES, providerMode } from './modes.js';
 import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
@@ -35,14 +36,16 @@ let displayedReadOnly = false;
 let availabilityTimer;
 function context() {
   let availability;
+  let traders;
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem,
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
     questTab, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
     openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
+    get traderProgress() { return traders ??= traderProgress(data,state); },
     get availability() {
       if (availability) return availability;
-      availability = questAvailability(data,state);
+      availability = questAvailability(data,state,Date.now(),this.traderProgress);
       let nextCheck = Infinity;
       for (const result of availability.values()) {
         for (const reason of result.reasons) if (reason.nextCheckAt) nextCheck = Math.min(nextCheck,reason.nextCheckAt);
@@ -418,7 +421,12 @@ function showOverlay(kind, traderId, traderMetric) {
   if (kind === 'profile') {
     const original = state;
     const locked = isSeasonReadOnly() ? 'disabled' : '';
-    const records = new Map();
+    const now = Date.now();
+    const kordSale = data.source.season?.id === '69e232a764dfe95549003f0f'
+      && now >= Date.parse('2026-12-04T12:04:48Z') && now < Date.parse('2026-12-07T12:00:00Z');
+    const traders = traderProgress(data,original);
+    const records = new Map([...traders.values()].map(trader => [trader.id,
+      {id:trader.id, name:trader.name, metrics:new Set(['level'])}]));
     for (const quest of data.quests) {
       for (const gate of quest.gates?.traders || []) {
         if (!gate.traderId || !['level','reputation'].includes(gate.type)) continue;
@@ -430,10 +438,16 @@ function showOverlay(kind, traderId, traderMetric) {
       const id = esc(record.id);
       const name = esc(record.name);
       const standing = original.traderStanding?.[record.id];
+      const progress = traders.get(record.id);
+      const automatic = progress?.automaticLevel ?? 0;
+      const evidence = progress?.automaticEvidenceLabel || '';
+      const publishedLevels = Object.keys(data.traderLevelFloors?.[record.id] || {}).map(Number).filter(n => n > 0);
+      const levels = new Set(publishedLevels.length ? publishedLevels : [1,2,3,4]);
+      if (original.traderLevels[record.id] > 0) levels.add(original.traderLevels[record.id]);
       return `<div class="profile-trader-row" role="group" aria-label="${name}" tabindex="-1">
-        <strong>${name}</strong><div class="profile-trader-inputs">
-        ${record.metrics.has('level') ? `<label>Loyalty level<select data-trader-level="${id}" aria-label="${name} loyalty level" ${locked}>
-          <option value="">Unknown</option><option value="0">Locked</option>${[1,2,3,4].map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
+        <div class="profile-trader-name"><strong>${name}</strong>${evidence ? `<small id="trader-evidence-${id}">${esc(evidence)}</small>` : ''}</div><div class="profile-trader-inputs">
+        ${record.metrics.has('level') ? `<label>Loyalty level<select data-trader-level="${id}" aria-label="${name} loyalty level"${evidence ? ` aria-describedby="trader-evidence-${id}"` : ''} ${locked}>
+          <option value="">LL${automatic} · Auto</option><option value="0">${progress?.accessAtZero ? 'LL0' : 'LL0 · Locked'}</option>${[...levels].sort((a,b) => a-b).map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
         ${record.metrics.has('reputation') ? `<label>Standing<input data-trader-standing="${id}" aria-label="${name} standing" type="number" step="any"
           placeholder="Unknown" value="${esc(standing ?? '')}" ${locked}></label>` : ''}</div></div>`;
     }).join('');
@@ -448,7 +462,8 @@ function showOverlay(kind, traderId, traderMetric) {
           <label>Edge of Darkness entitlement<select name="eodEntitlement" ${locked}>
             <option value="">Unknown</option><option value="yes">Owned, including upgrades</option><option value="no">Never owned</option>
           </select></label></div></details>
-        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary>${traderRows}</details>` : ''}
+        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary><p class="profile-trader-help">Auto follows your quest journal. Select a loyalty level to record your in-game level.</p>
+          ${kordSale ? '<p class="profile-trader-help">The Kord Breach finale temporarily opens LL4 shops through December 7 at 12:00 UTC. Your journal tracks permanent quest unlocks. <a href="https://t.me/escapefromtarkovEN/7033" target="_blank" rel="noopener noreferrer">Event details</a></p>' : ''}${traderRows}</details>` : ''}
         <button class="btn primary" type="submit" ${locked}>Save profile</button>
       </form></div>`;
     const traderFields = dialog.querySelectorAll('[data-trader-level], [data-trader-standing]');

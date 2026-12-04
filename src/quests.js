@@ -1,4 +1,5 @@
 import { questAvailability } from './availability.js';
+import { traderUnlockRewards } from './quest-milestones.js';
 import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
 
 const pageSize = 25;
@@ -9,8 +10,35 @@ const taskKinds = { side: 'Side tasks', story: 'Story tasks' };
 const kindOf = quest => quest.kind === 'story' ? 'story' : 'side';
 
 function initialView(kind) {
-  return { query: '', scope: 'all', goal: 'all', trader: '', map: '', faction: '', sort: kind === 'story' ? 'chapter' : 'progression',
+  return { query: '', scope: kind === 'story' ? 'all' : 'roster', autoCatalogue: false, goal: 'all', trader: '', map: '', faction: '', sort: kind === 'story' ? 'chapter' : 'progression',
     selected: '', page: 0, scrollTop: 0, dossierOpen: false };
+}
+
+const catalogueScopes = [['all', 'All statuses'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
+export const sideTaskScopes = [['roster', 'My traders'], ...catalogueScopes];
+
+export function matchesTaskScope(scope, result, tracked) {
+  if (scope === 'roster') return result?.traderLocked !== true;
+  if (scope === 'tracked') return tracked;
+  return scope === 'all' || scope === result?.status;
+}
+
+function browsingCatalogue(view) {
+  return Boolean(view.query.trim() || view.trader || view.goal !== 'all');
+}
+
+export function setSideTaskFilter(view, key, value) {
+  const wasBrowsing = browsingCatalogue(view);
+  view[key] = value;
+  if (key === 'scope') {
+    view.autoCatalogue = false;
+  } else if (!wasBrowsing && browsingCatalogue(view) && view.scope === 'roster') {
+    view.scope = 'all';
+    view.autoCatalogue = true;
+  } else if (view.autoCatalogue && !browsingCatalogue(view)) {
+    view.scope = 'roster';
+    view.autoCatalogue = false;
+  }
 }
 
 export function focusQuest(id) { requestedQuest = id; }
@@ -26,7 +54,7 @@ function modeView(ctx) {
   return modes.get(key);
 }
 
-function applyNavigation(ctx, mode) {
+function applyNavigation(ctx, mode, results) {
   if (ctx.questTab === 'storyline') mode.kind = 'story';
   else if (ctx.questTab === 'side') mode.kind = 'side';
   if (Object.hasOwn(taskKinds, ctx.requestedTaskKind)) mode.kind = ctx.requestedTaskKind;
@@ -35,7 +63,9 @@ function applyNavigation(ctx, mode) {
   requestedQuest = '';
   if (quest) {
     mode.kind = kindOf(quest);
-    Object.assign(mode[mode.kind], initialView(mode.kind), { selected: quest.id, dossierOpen: true });
+    const view = mode[mode.kind];
+    Object.assign(view, initialView(mode.kind), { selected: quest.id, dossierOpen: true });
+    if (mode.kind === 'side' && results.get(quest.id)?.traderLocked === true) view.scope = 'all';
     ctx.setTaskKind?.(mode.kind);
   }
 }
@@ -60,8 +90,7 @@ function prepareRows(ctx, view, results, quests) {
   const query = view.query.toLowerCase().trim();
   const statusOf = quest => results.get(quest.id).status;
   const rows = quests.filter(quest => {
-    if (view.scope === 'tracked' && !tracked.has(quest.id)) return false;
-    if (view.scope !== 'all' && view.scope !== 'tracked' && view.scope !== statusOf(quest)) return false;
+    if (!matchesTaskScope(view.scope, results.get(quest.id), tracked.has(quest.id))) return false;
     if (!matchesGoal(quest, view.goal)) return false;
     if (view.trader && view.trader !== quest.trader) return false;
     if (view.map && !mapsFor(quest).includes(view.map)) return false;
@@ -103,7 +132,7 @@ function filters(ctx, view, quests, kind) {
   const story = kind === 'story';
   const label = taskKinds[kind].toLowerCase();
   const coverage = goalNote(ctx, quests, view.goal);
-  const statusOptions = [['all', 'All statuses'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
+  const statusOptions = story ? catalogueScopes : sideTaskScopes;
   const sorts = story ? [['chapter', 'Chapter order'], ['progression', 'Progression'], ['name', 'Chapter name']]
     : [['progression', 'Progression'], ['level', 'Lowest level'], ['xp', 'Highest XP'], ['name', 'Quest name'], ['trader', 'Trader name']];
   return `<div class="q-filters"><label class="q-search">${ctx.icon('search', 17)}<input type="search" data-search aria-label="Search ${label} or objectives" placeholder="Search ${label} or objectives…" value="${ctx.esc(view.query)}"></label>
@@ -268,6 +297,16 @@ function storyFacts(ctx, quest) {
     ${related.length ? `<div><dt>Related chapters</dt><dd class="q-chapter-links">${related.map(q => `<button class="q-related" type="button" data-req="${ctx.esc(q.id)}">${ctx.esc(q.name)}</button>`).join('')}</dd></div>` : ''}</dl>`;
 }
 
+function traderRewardLines(ctx, quest) {
+  const stages = { start: 'on acceptance', finish: 'on completion', failure: 'on failure' };
+  const lines = new Map();
+  for (const reward of traderUnlockRewards(quest, ctx.data)) {
+    const name = ctx.traderProgress?.get(reward.traderId)?.name;
+    if (name) lines.set(`Unlocks ${name} ${stages[reward.stage]}`, reward.source);
+  }
+  return [...lines].map(([line, source]) => `<p class="q-trader-reward">${ctx.icon('user-round', 16)}${ctx.esc(line)} ${sourceLink(ctx,source,'Source')}</p>`).join('');
+}
+
 function dossier(ctx, q, result) {
   if (!q) return '';
   const { esc, state } = ctx;
@@ -292,7 +331,7 @@ function dossier(ctx, q, result) {
   return `<article id="quest-detail-${esc(q.id)}" class="q-dossier">
     <button class="q-back" type="button" data-q-back>${ctx.icon('chevron-left', 15)}Quest index</button>
     <header class="q-dossier-head">${story ? '' : portrait(ctx, q, true)}<div>${story ? '' : `<div class="q-contact">${esc(q.trader || 'Trader')}</div>`}<h2 tabindex="-1">${esc(q.name)}</h2><div class="q-row-flags">${statusMark(ctx, status)}${goalTags(q)}</div></div></header>
-    ${kappaLinks(ctx,q)}
+    ${traderRewardLines(ctx,q)}${kappaLinks(ctx,q)}
     ${story && q.description ? `<p class="q-chapter-description">${esc(q.description)}</p>` : ''}
     ${story ? storyFacts(ctx, q) : `<dl class="q-facts"><div><dt>Location</dt><dd>${esc(maps.length ? maps.join(', ') : q.map || 'Unlisted')}</dd></div><div><dt>Minimum PMC level</dt><dd>${q.level ?? (q.gates?.minimumLevel === 0 ? 'No listed minimum' : 'Unknown')}</dd></div><div><dt>Faction</dt><dd>${esc(q.faction === 'Any' ? 'Both' : q.faction || 'Unlisted')}</dd></div><div><dt>Experience</dt><dd>${Number(q.xp || 0).toLocaleString('en-US')} XP</dd></div></dl>`}
     <div class="q-links"><button type="button" data-track="${esc(q.id)}" aria-pressed="${tracked}"${disabled}>${ctx.icon('bookmark', 16)}${tracked ? 'Tracked' : story ? 'Track chapter' : 'Track quest'}</button>
@@ -319,10 +358,10 @@ function seasonReferenceNote(ctx) {
 
 export function renderQuests(ctx) {
   const mode = modeView(ctx);
-  applyNavigation(ctx, mode);
+  const results = ctx.availability || questAvailability(ctx.data, ctx.state);
+  applyNavigation(ctx, mode, results);
   const view = mode[mode.kind];
   const quests = ctx.data.quests.filter(q => kindOf(q) === mode.kind);
-  const results = ctx.availability || questAvailability(ctx.data, ctx.state);
   return `<section class="quests-page"><h2 class="q-view-title">${mode.kind === 'story' ? 'Storyline' : 'Side tasks'}</h2>
     ${mode.kind === 'story' ? seasonReferenceNote(ctx) : ''}
     ${filters(ctx, view, quests, mode.kind)}<div data-q-panels>${panels(ctx, view, results, quests, mode.kind)}</div></section>`;
@@ -374,7 +413,10 @@ export function bindQuests(ctx, container) {
   };
   const selected = () => ctx.data.quests.find(q => q.id === view.selected);
   const updateFilter = (key, value) => {
-    view[key] = value;
+    if (mode.kind === 'side') {
+      setSideTaskFilter(view, key, value);
+      root.querySelector('[data-q-filter="scope"]').value = view.scope;
+    } else view[key] = value;
     Object.assign(view, { selected: '', page: 0, scrollTop: 0, dossierOpen: false });
     ctx.setSelectedQuest?.('');
     redraw();

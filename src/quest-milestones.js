@@ -1,5 +1,5 @@
-import { confirmedTourContact } from './quest-gates.js';
-import { MODES } from './modes.js';
+import { confirmedTourContact, directStoryGrant } from './quest-gates.js';
+import { MODES, providerMode } from './modes.js';
 
 // Some trader groups combine alternative quest lines. Count a published group once,
 // whether the character has finished one alternative or every alternative.
@@ -55,77 +55,195 @@ export function countedMilestone(quest, req, { byId, recorded }, compare, operat
 }
 
 const tour = '68cbd33676fe74b1e80bfd91';
-const traderAccess = {
-  Therapist: { id:'54cb57776803fa99248b456e', ordinary:true, objectives:['68c81d6e82b7593afaa638e0'] },
-  Ragman: { id:'5ac3b934156ae10c4430e83c', ordinary:true, objectives:['68c15e129c0090b717977bd4'] },
-  Fence: { id:'579dc571d53a0658a154fbec', ordinary:true },
-  Skier: { id:'58330581ace78e27b8b10cee', objectives:['68cc123af7f4373ce2365213','68c2c0907a45d1fc06b150a2'], action:'Report the Interchange reconnaissance to Ragman' },
-  Mechanic: { id:'5a7c2eca46aef81a7ca2145d', objectives:['6895c4a6b9a96237b73e15a1','68c41dde2ddd4581cfc7531c'], action:'Hand the found-in-raid building supplies to Skier' },
-  Prapor: { id:'54cb50c76803fa8b248b4571', objectives:['6895daa6f935f3dbe1de0a9d','6896020e3af3adc94b263d60'], action:'Hand two found-in-raid weapons to Mechanic' },
-  Peacekeeper: { id:'5935c25fb3acc3127c3d8cd9', objectives:['69bd84d0e08ef0a8d3a85950'], action:'Complete the Woods exploration stage' },
+const startSource = 'https://tarkov.aquapado.com/guide/en/start/';
+const lightkeeperSource = 'https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503';
+const traders = {
+  Therapist: { id:'54cb57776803fa99248b456e', starter:true },
+  Ragman: { id:'5ac3b934156ae10c4430e83c', starter:true },
+  Fence: { id:'579dc571d53a0658a154fbec', starter:true, accessAtZero:true },
+  Skier: {
+    id:'58330581ace78e27b8b10cee', action:'Report the Interchange reconnaissance to Ragman',
+    steps:[['68cc123af7f4373ce2365213']], contacts:['68c2c0907a45d1fc06b150a2','68c427c12529fc8fe8d2ded6','6895c4a6b9a96237b73e15a1'],
+  },
+  Mechanic: {
+    id:'5a7c2eca46aef81a7ca2145d', action:'Extract from Customs or visit it three times, and hand five found-in-raid building supplies to Skier',
+    steps:[['69bd7ff06c31a244742b1775','69bd80ade532cba53e0ae707'],['6895c4a6b9a96237b73e15a1']],
+    contacts:['68c41dde2ddd4581cfc7531c','6895d2d18f186d19d54d102c','6895daa6f935f3dbe1de0a9d'],
+  },
+  Prapor: {
+    id:'54cb50c76803fa8b248b4571', action:'Extract from Factory or visit it three times, and hand two found-in-raid weapons to Mechanic',
+    steps:[['69bd8255791d79ab057be056','69bd8290da9b3f505b1baac9'],['6895daa6f935f3dbe1de0a9d']],
+    contacts:['6896020e3af3adc94b263d60'],
+  },
+  Peacekeeper: { id:'5935c25fb3acc3127c3d8cd9', steps:[['68c42742aba9a345346af424'],['69bd84d0e08ef0a8d3a85950','69bd84e421fa07eadaa652b5']], action:'Eliminate three targets on Woods and either extract or visit Woods three times' },
   Jaeger: { id:'5c0647fdd443bc2504c2d371', task:'5d2495a886f77425cd51e403' },
-  Ref: { id:'6617beeaa9cfa777ca915b7c', tasks:{regular:'66058cb22cee99303f1ba067',pve:'6834145ebc1f443d7603c8a7'} },
+  Ref: { id:'6617beeaa9cfa777ca915b7c', tasks:{ regular:'66058cb22cee99303f1ba067', pve:'6834145ebc1f443d7603c8a7' } },
   Lightkeeper: { id:'638f541a29ffd1183d187f57', task:'625d700cc48e6c62a440fab5' },
 };
-const tradersById = Object.fromEntries(Object.entries(traderAccess).map(([name, entry]) => [entry.id, name]));
-// Introduction and each mode's Easy Money - Part 1 carry the published traderUnlock
-// finish reward. The current Lightkeeper access chain ends with Getting Acquainted.
-export function traderUnlockQuest(trader, mode) {
-  if (!Object.hasOwn(MODES, mode)) return null;
-  const entry = traderAccess[tradersById[trader] || trader];
-  return entry?.tasks?.[mode] || entry?.task || null;
+const byTraderId = new Map(Object.entries(traders).map(([name, entry]) => [entry.id, { ...entry, name }]));
+const compiledCatalogs = new WeakMap();
+const supportedStory = data => ['regular','pve'].includes(data.source?.mode) || data.storySeasonVerified === true;
+const grantStages = ['start','finish','failure'];
+
+export function traderUnlockRewards(quest, data) {
+  const mode = data.source?.mode;
+  const source = Object.hasOwn(MODES, mode) ? 'https://json.tarkov.dev/' + providerMode(mode) + '/tasks' : quest.url;
+  const native = quest.traderUnlockRewards;
+  const grants = (Array.isArray(native) ? native : []).filter(r => typeof r.traderId === 'string' && r.traderId && grantStages.includes(r.stage))
+    .map(r => ({ ...r, source: r.source || source }));
+  // Older caches predate traderUnlockRewards. An explicitly empty current reward
+  // list supersedes this fallback. Ref's unlock quest has different IDs per mode.
+  if (!Array.isArray(native) && supportedStory(data)) {
+    for (const entry of [traders.Jaeger,traders.Ref]) {
+      if ((entry.tasks?.[mode] || entry.task) === quest.id) grants.push({ traderId:entry.id, stage:'finish', source });
+    }
+  }
+  if (quest.id === traders.Lightkeeper.task && supportedStory(data)
+    && !grants.some(r => r.traderId === traders.Lightkeeper.id && r.stage === 'finish')) {
+    grants.push({ traderId:traders.Lightkeeper.id, stage:'finish', source:lightkeeperSource });
+  }
+  return grants;
 }
 
-export function traderAccessReasons(context, accepted) {
-  const { mode, storyRulesVerified, byId, checkedStory, confirmed, profile, recorded } = context;
-  const reasons = new Map();
-  const chapter = byId.get(tour);
-  const verified = chapter?.kind === 'story' && storyRulesVerified;
-  for (const [name, entry] of Object.entries(traderAccess)) {
-    const value = profile.traderLevels?.[entry.id];
-    if (value === 0) {
-      const locked = { label: name + ' trader access', state:'unmet', evidenceLabel:'Recorded as locked on this character',
-        traderId:entry.id, traderMetric:'level' };
-      reasons.set(entry.id, locked);
-      reasons.set(name, locked);
-      continue;
-    }
-    if (!verified) continue;
-    const prior = byId.get(traderUnlockQuest(name, mode));
-    if (!entry.ordinary && !entry.objectives && !prior) continue;
-    const source = prior?.wikiUrl || prior?.url || 'https://tarkov.aquapado.com/guide/en/start/';
-    const label = name + ' is accessible to this character';
-    const details = prior ? {questId:prior.id} : entry.objectives ? {questId:tour, objectiveId:entry.objectives[0]} : {};
-    const reason = { label, source, ...details };
-    const contact = accepted.find(q => q.trader === name);
-    const objective = checkedStory.get(tour)?.find(o => entry.objectives?.includes(o.id));
-    if (Number.isInteger(value) && value >= 1 && value <= 4) {
-      Object.assign(reason, { state:'met', evidenceLabel:'Recorded ' + name + ' loyalty level ' + value });
-    } else if (confirmedTourContact(name, confirmed)) {
-      Object.assign(reason, { state:'met', evidenceLabel:'Confirmed conversation with ' + name + ' during Tour' });
-    } else if (contact) {
-      Object.assign(reason, { state:'met', evidenceLabel:contact.name + ' · ' + (recorded.get(contact.id) === 'active' ? 'active' : 'completed') });
-    } else if (prior && recorded.get(prior.id) === 'complete') {
-      Object.assign(reason, { state:'met', evidenceLabel:prior.name + ' completed' });
-    } else if (objective || (entry.objectives && recorded.get(tour) === 'complete')) {
-      Object.assign(reason, { state:'met', evidenceLabel:objective ? 'Tour · ' + objective.description : 'Tour completed' });
-    } else if (entry.ordinary) continue;
-    else {
-      const key = 'trader-access:' + entry.id;
-      if (prior && recorded.get(prior.id) === 'active' && !confirmed.has(key)) {
-        Object.assign(reason, { state:'unmet', evidenceLabel:prior.name + ' is still active' });
-      } else {
-        // Pre-release PvE characters can already have trader access without ever
-        // starting Tour. Keep that status open until they record character evidence.
-        const usesTour = mode !== 'pve' || context.campaignStarted || confirmed.has('pve-story-unlocked');
-        const listed = chapter.objectives?.some(objective => entry.objectives?.includes(objective.id));
-        const unresolved = entry.action && usesTour && listed ? 'unmet' : 'unknown';
-        Object.assign(reason, { key, state:confirmed.has(key) ? 'met' : unresolved,
-          evidenceLabel:prior ? 'Access quest · ' + prior.name : 'Tour · ' + entry.action });
+function catalogFor(data) {
+  if (compiledCatalogs.has(data)) return compiledCatalogs.get(data);
+  const roster = new Map();
+  const byId = new Map();
+  const rewards = new Map();
+  const routes = new Map();
+  const names = new Map();
+  function include(id, name) {
+    if (!id) return;
+    const existing = roster.get(id);
+    if (existing && (!name || existing.name !== id)) return;
+    const trader = byTraderId.get(id) || { id, name:name || id };
+    roster.set(id, trader);
+    if (name || trader.name !== id) names.set(trader.name, id);
+  }
+  for (const id of Object.keys(data.traderLevelFloors || {})) {
+    if (byTraderId.has(id)) include(id);
+  }
+  for (const quest of data.quests) {
+    byId.set(quest.id, quest);
+    if (quest.kind !== 'story') {
+      if (Object.hasOwn(traders, quest.trader)) include(traders[quest.trader].id);
+      for (const gate of quest.gates?.traders || []) {
+        if (gate.type === 'level' || gate.type === 'reputation') include(gate.traderId, gate.trader);
       }
     }
-    reasons.set(entry.id, reason);
-    if (!entry.ordinary) reasons.set(name, reason);
+    const grants = traderUnlockRewards(quest, data);
+    if (!grants.length) continue;
+    rewards.set(quest.id, grants);
+    for (const grant of grants) {
+      include(grant.traderId, grant.trader);
+      if (!routes.has(grant.traderId)) routes.set(grant.traderId, []);
+      routes.get(grant.traderId).push({ quest, ...grant });
+    }
   }
-  return reasons;
+  const catalog = { byId, roster, routes, rewards, names };
+  compiledCatalogs.set(data, catalog);
+  return catalog;
+}
+
+// A unique finish grant can be a named Kappa prerequisite. Alternative or
+// failure-stage grants don't imply that a specific quest has to be completed.
+export function traderUnlockQuest(trader, data) {
+  const { names, routes } = catalogFor(data);
+  const paths = routes.get(names.get(trader) || trader);
+  return paths?.length === 1 && paths[0].stage === 'finish' ? paths[0].quest.id : null;
+}
+
+function questGiverId(quest, catalog) {
+  return quest.traderId || traders[quest.trader]?.id || catalog.names.get(quest.trader);
+}
+
+export function questGiverAccess(quest, data, progress) {
+  const catalog = catalogFor(data);
+  const id = questGiverId(quest, catalog);
+  const row = progress.get(id);
+  if (!row) return null;
+  const direct = directStoryGrant(quest) || catalog.rewards.get(quest.id)?.some(reward => reward.traderId === id);
+  return { row, direct:Boolean(direct) };
+}
+
+const rewardEarned = (stage, state) => stage === 'finish' ? state === 'complete'
+  : stage === 'failure' ? state === 'failed' : state === 'active' || state === 'complete';
+const stageAction = { finish:'Complete', start:'Accept', failure:'Fail' };
+
+function automaticProgress(trader, routes, contact, context) {
+  const { data, confirmed, recorded, chapter, checked } = context;
+  const { name, id } = trader;
+  if (trader.starter && supportedStory(data)) return { level:1, evidenceLabel:'Accessible at the start of the campaign', source:startSource };
+  const earned = routes.find(path => rewardEarned(path.stage, recorded.get(path.quest.id)));
+  if (earned) return { level:1, evidenceLabel:earned.quest.name + ' · ' + recordedLabel[recorded.get(earned.quest.id)], questId:earned.quest.id, source:earned.source };
+  if (trader.steps && chapter?.kind === 'story' && supportedStory(data)) {
+    const conversation = trader.contacts?.find(id => checked.has(id));
+    if (conversation) {
+      return { level:1, evidenceLabel:'Tour · ' + checked.get(conversation).description, questId:tour, objectiveId:conversation, source:startSource };
+    }
+    const matched = trader.steps.map(group => group.find(id => checked.has(id)));
+    if (matched.every(Boolean)) {
+      const first = matched[0];
+      return { level:1, evidenceLabel:'Tour · ' + (matched.length > 1 ? trader.action : checked.get(first).description), questId:tour, objectiveId:first, source:startSource };
+    }
+    if (recorded.get(tour) === 'complete') return { level:1, evidenceLabel:'Tour completed', questId:tour, source:startSource };
+  }
+  if (supportedStory(data) && confirmedTourContact(name, confirmed)) {
+    return { level:1, evidenceLabel:'Confirmed conversation with ' + name + ' during Tour', source:startSource, ...(chapter ? { questId:tour } : {}) };
+  }
+  if (contact) return { level:1, evidenceLabel:contact.name + ' · ' + recordedLabel[recorded.get(contact.id)], questId:contact.id, source:contact.wikiUrl || contact.url };
+  if (confirmed.has('trader-access:' + id)) return { level:1, evidenceLabel:'Trader access previously confirmed on this character' };
+  const route = routes[0];
+  if (route) {
+    const active = recorded.get(route.quest.id) === 'active' && route.stage === 'finish';
+    return { level:0, evidenceLabel:active ? route.quest.name + ' is still active' : stageAction[route.stage] + ' ' + route.quest.name + ' to unlock ' + name,
+      source:route.source, questId:route.quest.id };
+  }
+  if (trader.steps && chapter?.kind === 'story' && supportedStory(data)) {
+    const next = trader.steps.find(group => !group.some(id => checked.has(id)))?.[0];
+    return { level:0, evidenceLabel:'Tour · ' + trader.action, source:startSource, questId:tour, objectiveId:next };
+  }
+  return { level:0, evidenceLabel:'No permanent access recorded for this character' };
+}
+
+const recordedLabel = { active:'active', complete:'completed', failed:'failed' };
+
+export function recordedQuestStates(profile) {
+  const states = new Map();
+  for (const [ids, value] of [[profile.activeQuests,'active'],[profile.failedQuests,'failed'],[profile.completedQuests,'complete']]) {
+    for (const id of ids || []) states.set(id, value);
+  }
+  return states;
+}
+
+export function traderProgress(data, profile = {}) {
+  const catalog = catalogFor(data);
+  const recorded = recordedQuestStates(profile);
+  const contacts = new Map();
+  for (const [id, state] of recorded) {
+    const quest = catalog.byId.get(id);
+    if (!quest || quest.kind === 'story' || state === 'failed' || directStoryGrant(quest)) continue;
+    const giver = questGiverId(quest, catalog);
+    // Taking an exceptional quest that unlocks its own giver can't award its finish reward early.
+    if (!catalog.rewards.get(id)?.some(r => r.traderId === giver)) contacts.set(giver, quest);
+  }
+  const chapter = catalog.byId.get(tour);
+  const savedSteps = new Set(profile.completedObjectives?.[tour] || []);
+  const checked = new Map((chapter?.objectives || []).filter(step => savedSteps.has(step.id)).map(step => [step.id, step]));
+  const context = { data, recorded, chapter, checked, confirmed:new Set(profile.confirmedGates || []) };
+  const result = new Map();
+  for (const [id, trader] of catalog.roster) {
+    const automatic = automaticProgress(trader, catalog.routes.get(id) || [], contacts.get(id), context);
+    const value = profile.traderLevels?.[id];
+    const manualLevel = Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
+    const level = manualLevel ?? automatic.level;
+    const accessAtZero = trader.accessAtZero === true;
+    const accessible = level > 0 || (accessAtZero && (manualLevel !== null || automatic.level > 0));
+    const effective = manualLevel === null ? automatic : { evidenceLabel:level === 0 && !accessible
+      ? 'Recorded as locked on this character' : 'Recorded ' + trader.name + ' loyalty level ' + level };
+    result.set(id, { id, name:trader.name, manualLevel, ...effective, level, accessible, accessAtZero,
+      automaticLevel:automatic.level, automaticEvidenceLabel:automatic.evidenceLabel, automaticSource:automatic.source,
+      automaticQuestId:automatic.questId, automaticObjectiveId:automatic.objectiveId });
+  }
+  return result;
 }

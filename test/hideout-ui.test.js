@@ -34,7 +34,7 @@ function page(t, overrides = {}) {
 }
 
 test('station view prices sourced quantities, preserves raid requirements and links to the scoped ledger', t => {
-  const { ctx, container, find } = page(t);
+  const { ctx, container, find } = page(t,{hideoutParams:new URLSearchParams({station:'bench'})});
   assert.equal(find('.ho-title h2').textContent,'Workbench');
   assert.equal(find('[data-ho-station="bench"]').getAttribute('aria-current'),'true');
   assert.equal(find('[data-ho-choose]').value,'bench');
@@ -54,7 +54,7 @@ test('station view prices sourced quantities, preserves raid requirements and li
 });
 
 test('recorded construction updates the next tier, manual overrides reflect actual progress, and Auto restores the baseline', t => {
-  const { ctx,find,record } = page(t);
+  const { ctx,find,record } = page(t,{hideoutParams:new URLSearchParams({station:'bench'})});
   find('[data-ho-build="bench"]').click();
   assert.equal(ctx.state.hideoutLevels.bench,1);
   assert.equal(find('[data-ho-level]').value,'1');
@@ -132,4 +132,84 @@ test('Air Filtering Unit identifies its operating-only Physical skill bonus sepa
   render();
   assert.match(find('.ho-effects').textContent,/Practical.*\+30%/);
   assert.doesNotMatch(find('.ho-effects').textContent,/While operating/);
+});
+
+test('desktop and mobile station lists prioritize the next upgrade, then station name, and reorder without losing the selection',t => {
+  const prerequisite = {stationRequirements:[{stationId:'generator',level:1}]};
+  const station = (id,name,rule = {}) => ({id,slug:id,name,levels:[{level:1,...rule}]});
+  const data = {source:{mode:'regular'},items:[],hideoutStations:[
+    station('range','Shooting Range',{incomplete:true}), station('vents','Vents'),
+    station('heat','Heating',prerequisite), station('bench','Workbench'),
+    station('generator','Generator'), station('cultist','Cultist Circle'),
+    station('air','Air Filtering Unit',prerequisite), station('bitcoin','Bitcoin Farm',{incomplete:true}),
+  ]};
+  const state = {hideoutLevels:{vents:1,cultist:1}};
+  const {find,container,record} = page(t,{data,state,hideoutEntry:Symbol()});
+  const available = 'Available to build', locked = 'Locked', unknown = 'Needs confirmation', built = 'Fully built';
+  function assertBothLists(expected) {
+    for (const [selector,id] of [
+      ['[data-ho-station]',link => link.dataset.hoStation],
+      ['[data-ho-choose] option',option => option.value],
+    ]) {
+      const rows = [...container.querySelectorAll(selector)];
+      assert.deepEqual(rows.map(id),expected.map(([stationId]) => stationId));
+      for (const [i,[stationId,label]] of expected.entries()) {
+        assert.ok(rows[i].textContent.includes(label),stationId + ' should show ' + label + ' in ' + selector);
+      }
+    }
+  }
+  assertBothLists([
+    ['generator',available],['bench',available],['air',locked],['heat',locked],
+    ['bitcoin',unknown],['range',unknown],['cultist',built],['vents',built],
+  ]);
+  assert.equal(find('.ho-title h2').textContent,'Generator');
+  assert.equal(find('[data-ho-choose]').value,'generator');
+  record('1');
+  assertBothLists([
+    ['air',available],['heat',available],['bench',available],['bitcoin',unknown],
+    ['range',unknown],['cultist',built],['generator',built],['vents',built],
+  ]);
+  assert.equal(find('[data-ho-station][aria-current="true"]').dataset.hoStation,'generator');
+  assert.equal(find('[data-ho-choose]').value,'generator');
+  assert.equal(find('.ho-title h2').textContent,'Generator');
+});
+
+test('level tabs stay in numeric order and show each tier’s status while station search and deep-link selection survive edits',t => {
+  const levels = Array.from({length:10},(_,i) => ({level:10-i, incomplete:10-i === 3}));
+  const data = {source:{mode:'regular'},items:[],hideoutStations:[
+    {id:'bench',slug:'workbench',name:'Workbench',levels},
+    {id:'security',slug:'security',name:'Security',levels:[{level:1}]},
+  ]};
+  const {find,container,record,window} = page(t,{data,state:{hideoutLevels:{bench:1}},
+    hideoutEntry:Symbol(),hideoutParams:new URLSearchParams({station:'bench',level:'3'})});
+  const tabs = () => [...container.querySelectorAll('.ho-tiers a')];
+  const numbers = () => tabs().map(a => Number(new URLSearchParams(a.hash.split('?')[1]).get('level')));
+  const labels = () => tabs().map(a => a.textContent);
+  assert.deepEqual(numbers(),[1,2,3,4,5,6,7,8,9,10]);
+  assert.match(labels()[0],/Built/);
+  assert.match(labels()[1],/Available to build/);
+  assert.match(labels()[2],/Locked/);
+  assert.equal(tabs()[2].getAttribute('aria-current'),'true');
+  const search = find('[data-ho-search]');
+  search.value = 'sec';
+  search.dispatchEvent(new window.Event('input'));
+  try {
+    record('2');
+    assert.match(labels()[1],/Built/);
+    assert.match(labels()[2],/Needs confirmation/);
+    assert.match(labels()[3],/Locked/);
+    assert.equal(tabs()[2].getAttribute('aria-current'),'true');
+    assert.equal(find('[data-ho-choose]').value,'bench');
+    assert.equal(find('.ho-title h2').textContent,'Workbench');
+    assert.equal(find('[data-ho-search]').value,'sec');
+    assert.ok(find('[data-ho-station="bench"]').hidden);
+    assert.equal(find('[data-ho-station="security"]').hidden,false);
+    record('10');
+    assert.ok(labels().every(label => label.includes('Built')));
+    assert.match(find('[data-ho-station="bench"]').textContent,/Fully built/);
+  } finally {
+    const field = find('[data-ho-search]');
+    field.value = '';
+    field.dispatchEvent(new window.Event('input'));
+  }
 });

@@ -1,5 +1,5 @@
 import { questAvailability } from './availability.js';
-import { goalCoverage, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
+import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
 
 const rowLimit = 8;
 const views = new Map();
@@ -79,7 +79,7 @@ function traderSection(ctx, group, view, index) {
 
 function groupList(ctx, view, availability) {
   const { groups, roster, total, finished, matched } = traderGroups(ctx, view, availability);
-  const coverage = goalCoverage(roster, view.goal);
+  const coverage = goalNote(ctx, roster, view.goal);
   const summary = groups.length ? `${matched} ${matched === 1 ? 'task' : 'tasks'} across ${groups.length} ${groups.length === 1 ? 'trader' : 'traders'}`
     : 'No matching tasks';
   const reset = view.query || view.scope !== 'all' || view.goal !== 'all';
@@ -95,7 +95,7 @@ export function renderTaskOverview(ctx) {
   return `<section class="task-overview" aria-labelledby="to-title"><h2 class="q-view-title" id="to-title">Task overview</h2>
     <div class="to-toolbar"><label class="to-search">${ctx.icon('search', 17)}<input type="search" aria-label="Search tasks or traders" placeholder="Search tasks or traders…" data-to-search value="${ctx.esc(view.query)}"></label>
     <label class="q-filter"><span>Status</span><select data-to-filter="scope">${options(ctx, [['all','All statuses'],['tracked','Tracked'],...Object.entries(statusNames)], view.scope)}</select>${ctx.icon('chevron-down',14)}</label>
-    <label class="q-filter"><span>Required for</span><select data-to-filter="goal">${options(ctx, goalOptions, view.goal)}</select>${ctx.icon('chevron-down',14)}</label></div>
+    <label class="q-filter"><span>Progression goal</span><select data-to-filter="goal">${options(ctx, goalOptions, view.goal)}</select>${ctx.icon('chevron-down',14)}</label></div>
     <div data-to-results>${groupList(ctx, view, ctx.availability || questAvailability(ctx.data, ctx.state))}</div></section>`;
 }
 

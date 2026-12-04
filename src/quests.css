@@ -81,7 +81,7 @@
 .q-dossier input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer; }
 .q-objectives input:checked + span { color: var(--muted); text-decoration: line-through; }
 .q-objectives small { margin-left: 4px; color: var(--muted); font-size: .8rem; }
-.q-conditions li { display: grid; grid-template-columns: 102px 1fr; align-items: start; gap: 12px; font-size: .94rem; line-height: 1.45; }
+.q-conditions > li { display: grid; grid-template-columns: 102px 1fr; align-items: start; gap: 12px; font-size: .94rem; line-height: 1.45; }
 .q-evidence { display: block; color: var(--muted); }
 .q-condition-state { display: inline-flex; align-items: center; gap: 6px; padding-top: 2px; font-size: .81rem; }
 .q-conditions a { padding-inline-start: 4px; color: var(--muted); text-decoration: underline; text-underline-offset: .22em; font-size: .8rem; }
@@ -102,7 +102,7 @@
   .q-search { flex-basis: 100%; }
   .q-workspace { grid-template-columns: minmax(228px, .78fr) minmax(0, 1.5fr); }
   .q-row { gap: 9px; padding-inline: 8px; }
-  .q-conditions li { grid-template-columns: 1fr; gap: 2px; }
+  .q-conditions > li { grid-template-columns: 1fr; gap: 2px; }
 }
 @media (max-width: 700px) {
   .q-workspace { grid-template-columns: minmax(0,1fr); }
@@ -117,5 +117,20 @@
   .quests-page:has(.shows-dossier) .q-filters { display: none; }
   .q-dossier { padding: 10px 0 0; }
   .q-back { display: inline-flex; min-height: 35px; margin-bottom: 8px; }
-  .q-conditions li { grid-template-columns: minmax(85px, 100px) 1fr; gap: 8px; }
+  .q-conditions > li { grid-template-columns: minmax(85px, 100px) 1fr; gap: 8px; }
 }
+
+.q-qualifying { margin: .55rem 0; }
+.q-qualifying summary { cursor: pointer; color: var(--text); }
+.q-qualifying summary small { margin-left: .4rem; color: var(--muted); font: .85rem var(--mono); white-space: nowrap; }
+.q-qualifying ul { margin: .5rem 0; padding: 0; list-style: none; }
+.q-qualifying li { display: flex; align-items: baseline; gap: .6rem; padding: .3rem 0; border-top: 1px solid var(--line); }
+.q-qualifying li > :first-child { flex: 0 0 1rem; color: var(--muted); }
+.q-qualifying li small { display: block; color: var(--muted); }
+.q-kappa-links { margin: .5rem 0 1rem; color: var(--muted); }
+.q-goal-kappa-options { border-style: dashed; }
+
+.q-start-notes { margin-top: .8rem; color: var(--muted); font-size: .94rem; }
+.q-start-notes summary { cursor: pointer; }
+.q-start-notes ul { padding-inline-start: 1.25rem; }
+.q-start-notes a, .q-goal-coverage a, .to-coverage a { text-decoration: underline; text-underline-offset: .15em; }

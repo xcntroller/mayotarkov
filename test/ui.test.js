@@ -348,6 +348,8 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   trackerButton.click();
   await window.happyDOM.waitUntilComplete();
 
+  assert.ok(!window.document.querySelector(`[data-show-map="${quest}"]`), 'An unconfirmed Tour conversation hides this quest from the map');
+  get(`[data-active="${quest}"]`).click();
   get(`[data-show-map="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
   assert.ok(window.location.hash.startsWith('#quests/map?'));
@@ -679,7 +681,9 @@ test('the journal and global search open the correct task category across naviga
 });
 
 test('quest workspace connects trader goals, dossiers, the sweep map and item sources', async t => {
-  const page = await browser(t)('quests');
+  const {regular} = await gameDataByMode();
+  const shootingCans = regular.quests.find(q => q.slug === 'shooting-cans');
+  const page = await browser(t)('quests',{activeQuests:[shootingCans.id]});
   const {get,window} = page;
   const visit = async tab => {
     window.location.hash = get(`[data-quest-tab="${tab}"]`).getAttribute('href');
@@ -693,7 +697,7 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   };
   assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,6);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
-  for (const [goal,tasks] of [['kappa',11],['lightkeeper',9]]) {
+  for (const [goal,tasks] of [['kappa',12],['kappa-options',29],['lightkeeper',9]]) {
     filter('[data-to-filter="goal"]',goal);
     assert.match(get('.to-results-head [role="status"]').textContent,new RegExp('^'+tasks+' tasks'));
   }
@@ -721,4 +725,74 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   await window.happyDOM.waitUntilComplete();
   assert.equal(new URLSearchParams(window.location.hash.split('?')[1]).get('quest'),sourceId);
   assert.equal(get(`[data-quest-select="${sourceId}"]`).getAttribute('aria-current'),'true');
+});
+
+test('prestige and Edge of Darkness are optional and persist for the correct character', async t => {
+  const page = await browser(t)('quests/side');
+  const edit = () => page.get('[data-overlay="profile"]').click();
+  const set = (field,value) => { page.get('#profile-form [name="' + field + '"]').value = value; };
+  const submit = () => page.get('#profile-form [type="submit"]').click();
+  edit();
+  assert.equal(page.get('[name="prestige"]').value,'');
+  assert.equal(page.get('[name="eodEntitlement"]').value,'');
+  set('prestige','0'); set('eodEntitlement','no'); submit();
+  assert.equal(page.profile().prestige,0);
+  assert.equal(page.profile().eodEntitlement,false);
+  setQuestFilter(page,'scope','all');
+  searchQuests(page,'Quality Standard');
+  page.get('[data-quest-select]').click();
+  page.get('[data-character-field="eodEntitlement"]').click();
+  assert.ok(page.get('.profile-unlocks').open);
+  set('eodEntitlement','yes'); set('prestige','2'); submit();
+  assert.equal(page.profile().eodEntitlement,true);
+  selectMode(page,'pve');
+  await waitForState(() => page.window.document.title.includes('PvE') && page.window.document.querySelector('.q-filters'),'Expected PvE quest catalogue');
+  edit();
+  assert.equal(page.get('[name="prestige"]').value,'');
+  assert.equal(page.get('[name="eodEntitlement"]').value,'');
+  page.get('[data-dismiss]').click();
+  selectMode(page,'regular');
+  await waitForState(() => page.window.document.title.includes('PvP') && page.window.document.querySelector('.q-filters'),'Expected PvP quest catalogue');
+  edit();
+  assert.equal(page.get('[name="prestige"]').value,'2');
+  assert.equal(page.get('[name="eodEntitlement"]').value,'yes');
+  set('prestige',''); set('eodEntitlement',''); submit();
+  assert.equal(page.profile().prestige,null);
+  assert.equal(page.profile().eodEntitlement,null);
+});
+
+test('a Kappa progression option links to the qualifying group and follows recorded progress', async t => {
+  const {regular} = await gameDataByMode();
+  const option = regular.quests.find(q => q.slug === 'acquaintance');
+  const target = regular.quests.find(q => q.slug === 'the-tarkov-shooter-part-1');
+  const page = await browser(t)('quests/side?quest='+option.id,{completedQuests:[option.id]});
+  assert.ok(page.get('.q-dossier-head .q-goal-kappa-options'));
+  const parent = page.get(`.q-kappa-links [data-req="${target.id}"]`);
+  assert.match(parent.closest('.q-kappa-links').textContent,/3 of/);
+  parent.click();
+  await page.window.happyDOM.waitUntilComplete();
+  const details = page.get('.q-dossier .q-qualifying');
+  assert.match(details.querySelector('summary').textContent,/1 \/ 3 credits/);
+  details.querySelector('summary').click();
+  assert.ok(details.open);
+  assert.match(details.querySelector(`[data-req="${option.id}"]`).closest('li').textContent,/completed/);
+  details.querySelector(`[data-req="${option.id}"]`).click();
+  await page.window.happyDOM.waitUntilComplete();
+  assert.equal(page.window.location.hash,'#quests/side?quest='+option.id);
+});
+
+test('extraction layer and operator filter survive a shared map link', async t => {
+  const page = await browser(t)('quests/map?map=factory&layer=extracts&faction=pmc');
+  const selected = () => page.window.document.querySelector('[data-qm-layer="extracts"][aria-pressed="true"]');
+  await waitForState(selected,'The deep link should open the extraction layer');
+  assert.equal(page.get('[data-qm-select="faction"]').value,'pmc');
+  assert.match(page.get('.qm-page').textContent,/Cellars/i);
+  const filter = page.get('[data-qm-select="faction"]');
+  filter.value = 'scav';
+  filter.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  assert.equal(new URLSearchParams(page.window.location.hash.split('?')[1]).get('faction'),'scav');
+  page.get('[data-qm-layer="locks"]').click();
+  const params = new URLSearchParams(page.window.location.hash.split('?')[1]);
+  assert.equal(params.get('layer'),'locks');
+  assert.ok(!params.has('faction'));
 });

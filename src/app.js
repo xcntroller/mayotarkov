@@ -17,6 +17,9 @@ import { hideoutProgress } from './hideout-progress.js';
 import { renderHideout, bindHideout } from './hideout.js';
 import { renderNeededItems, bindNeededItems } from './needed-items.js';
 import { renderOverview } from './overview.js';
+import { createLogSync } from './log-sync.js';
+import { normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
+import { renderLogSync, bindLogSync } from './log-sync-view.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
 
 const shell = document.querySelector('#shell');
@@ -40,6 +43,15 @@ let currentRoute, questTab, requestedQuestId;
 readRoute();
 let routeEntry = Symbol('route entry');
 let displayedReadOnly = false;
+const logSync = createLogSync({
+  character:() => ({ key:storageKey, mode, state, data, readOnly:!data || Boolean(pendingMode) || isSeasonReadOnly() }),
+  commit:commitQuestLog,
+  changed:() => {
+    const indicator = shell.querySelector('[data-log-watching]');
+    if (indicator) indicator.hidden = !logSync.watching;
+    if (dialog.open && overlay === 'log-sync') preserveInteraction(dialog,fillLogSync);
+  },
+});
 let availabilityTimer, scheduledCheck;
 function scheduleCheck(at) {
   if (!Number.isFinite(at) || at >= scheduledCheck) return;
@@ -56,7 +68,7 @@ function context() {
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem,
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
-    hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams,
+    hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
     questTab, eventEntry: routeEntry, eventParams: params, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
     openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: params, mapEntry: routeEntry, setMapParams,
     get hideoutProgress() { return hideout ??= hideoutProgress(data,state,this.traderProgress); },
@@ -171,6 +183,7 @@ function useData(next) {
   else if (mode === 'seasonal') storageKey = profilePrefix + '.seasonal.' + data.source.season.id;
   else storageKey = profilePrefix + '.' + mode;
   if (priorKey !== storageKey) {
+    logSync.reset();
     storageFailed = unsavedProfiles.has(storageKey);
     state = unsavedProfiles.get(storageKey) || readProfile();
     routeEntry = Symbol('route entry');
@@ -178,6 +191,7 @@ function useData(next) {
 }
 async function switchMode(target, remember = true) {
   if (!Object.hasOwn(MODES,target)) return;
+  if (data && target !== mode) logSync.reset();
   const job = ++generation;
   pendingMode = target;
   failedMode = '';
@@ -223,12 +237,13 @@ function readProfile(fallback) {
   const initial = {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
-    completedQuests:[], questCompletedAt:{}, completedObjectives:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
+    completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (!saved || typeof saved !== 'object') return fallback || initial;
+    initial.questLogReceipts = normalizeQuestLogReceipts(saved.questLogReceipts);
     for (const key of [...selections, ...questStates]) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
     }
@@ -295,7 +310,7 @@ function applyProfileChange(latest, previous, patch) {
     delete merged.questCompletedAt[id];
     merged.confirmedGates = merged.confirmedGates.filter(key => !key.startsWith('delay:' + id + ':'));
   }
-  for (const key of ['skillLevels','completedObjectives','traderLevels','traderStanding','hideoutLevels']) {
+  for (const key of ['skillLevels','completedObjectives','traderLevels','traderStanding','hideoutLevels','questLogReceipts']) {
     if (!patch[key]) continue;
     merged[key] = {...latest[key]};
     for (const id of Object.keys(previous[key])) {
@@ -314,7 +329,7 @@ function update(patch) {
     if (overlay === 'item' && dialog.open) fillItem();
     return;
   }
-  state = applyProfileChange(storageFailed ? state : readProfile(state),state,patch);
+  state = applyProfileChange(storageFailed ? state : readProfile(state),state,protectManualQuestLogEdits(state,patch));
   try {
     localStorage.setItem(storageKey,JSON.stringify(state));
     unsavedProfiles.delete(storageKey);
@@ -325,6 +340,31 @@ function update(patch) {
   }
   renderPage();
   if (dialog.open && overlay === 'item') fillItem();
+}
+async function commitQuestLog(key, makePlan) {
+  function write() {
+    if (!data || pendingMode || storageKey !== key || isSeasonReadOnly()) return null;
+    const latest = storageFailed ? state : readProfile(state);
+    const plan = makePlan(latest);
+    if (!plan || !Object.keys(plan.patch).length) return plan;
+    const next = applyProfileChange(latest,latest,plan.patch);
+    // Keep progress and replay receipts together. Failed storage leaves the journal untouched.
+    localStorage.setItem(key,JSON.stringify(next));
+    state = next;
+    storageFailed = false;
+    unsavedProfiles.delete(key);
+    preserveInteraction(content,renderPage);
+    if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
+    return plan;
+  }
+  const locks = window.navigator.locks;
+  return locks ? locks.request(key + '.log-import',write) : write();
+}
+function fillLogSync() {
+  const ctx = { sync:logSync.snapshot(), actions:logSync.actions, modeLabel:data.source.season?.name || MODES[mode], readOnly:isSeasonReadOnly(),
+    canPickFolder:typeof window.showDirectoryPicker === 'function', esc, icon };
+  dialog.innerHTML = renderLogSync(ctx);
+  bindLogSync(ctx,dialog);
 }
 function renderShell() {
   shell.innerHTML = `<header class="masthead">
@@ -459,7 +499,7 @@ function showOverlay(kind, traderId, traderMetric) {
   overlay = kind;
   let traderFocus;
   dialog.className = 'modal modal-'+kind;
-  const titles = {setup:'Set up your character',search:'Search Tarkov Buddy',profile:'Local profile',item:'Item details',source:'Sources & data'};
+  const titles = {setup:'Set up your character',search:'Search Tarkov Buddy',profile:'Local profile',item:'Item details',source:'Sources & data','log-sync':'Game log sync'};
   dialog.setAttribute('aria-label',titles[kind]);
   if (kind === 'setup') {
     const characterKey = storageKey;
@@ -485,6 +525,7 @@ function showOverlay(kind, traderId, traderMetric) {
     });
   }
   if (kind === 'item') fillItem();
+  if (kind === 'log-sync') fillLogSync();
   if (kind === 'search') {
     dialog.innerHTML = `${closeButton()}<div class="search-input-wrap">${icon('search',21)}<input type="search" aria-label="Search Tarkov Buddy" placeholder="Search Tarkov Buddy…" autofocus></div><div class="search-results">${resultList('')}</div>`;
     dialog.querySelector('input').addEventListener('input',event => { dialog.querySelector('.search-results').innerHTML = resultList(event.target.value); });
@@ -704,6 +745,7 @@ window.addEventListener('storage', e => {
   if (dialog.open && overlay === 'setup' && state.faction && state.edition) dialog.close();
   preserveInteraction(content,renderPage);
   if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
+  if (dialog.open && overlay === 'log-sync') preserveInteraction(dialog,fillLogSync);
 });
 window.addEventListener('hashchange',() => {
   readRoute();
@@ -721,6 +763,10 @@ let lastAttempt = Date.now();
 function refreshIfDue() {
   if (document.hidden || !data || pendingMode) return;
   if (displayedReadOnly !== isSeasonReadOnly()) {
+    if (isSeasonReadOnly()) {
+      logSync.reset();
+      if (dialog.open && overlay === 'log-sync') dialog.close();
+    }
     renderPage();
     if (dialog.open && overlay === 'item') fillItem();
     if (dialog.open && overlay === 'profile') showOverlay('profile');

@@ -47,7 +47,7 @@ function selectMode(page, mode) {
 let loadNumber = 0;
 
 // A new window is a new session unless the caller restores both storage areas.
-function browser(t, fetcher = fetchFixture, {deferSetup = true} = {}) {
+function browser(t, fetcher = fetchFixture, {deferSetup = true, configureWindow} = {}) {
   const windows = [];
   const original = new Map();
   t.mock.method(globalThis, 'fetch', fetcher);
@@ -66,6 +66,7 @@ function browser(t, fetcher = fetchFixture, {deferSetup = true} = {}) {
       settings: { disableJavaScriptFileLoading: true, enableImageFileLoading: false },
     });
     windows.push(window);
+    configureWindow?.(window);
     for (const key of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'CSS', 'HTMLImageElement', 'matchMedia']) {
       if (!original.has(key)) original.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
       Object.defineProperty(globalThis, key, { configurable: true, value: key === 'matchMedia' ? window.matchMedia.bind(window) : window[key] });
@@ -876,7 +877,7 @@ test('level and faction can be set from the journal and are restored per charact
   const levelStat = p => p.get('.record-stats dd').textContent.trim();
   assert.equal(levelStat(page), '1');
   assert.match(page.get('.record-title').textContent, /All factions/);
-  page.get('.record-edit').click();
+  page.get('.record-edit[data-overlay="profile"]').click();
   page.get('#profile-form [name="level"]').value = '37';
   page.get('#profile-form [name="faction"]').value = 'BEAR';
   // Save an edit made elsewhere while this dialog was open.
@@ -1302,4 +1303,212 @@ test('hideout progress survives reload and stays separate for PvP, PvE and the c
   assert.equal(reloaded.profile().hideoutLevels[workbenchId],undefined);
   await changeMode(reloaded,'pve');
   assert.equal(reloaded.get(workbenchLevel).value,'2');
+});
+
+const logDay = '2026-09-11';
+const logBuild = '1.1.5.0.47242';
+const logQuests = {
+  first: '657315ddab5a49b71f098853',
+  cans: '657315df034d76585f032e01',
+  mole: '657315e4a6af4ab4b50f3459',
+};
+
+function logsFixture(t) {
+  t.mock.method(Date,'now',() => new Date('2026-09-12T12:00:00').getTime());
+  const sessions = new Map();
+  function directory(name, children) {
+    return {name,kind:'directory', async *values() { yield* children.values(); }};
+  }
+  function session({start = '17-53-50', mode = 'Regular', profile = 'a'.repeat(24)} = {}) {
+    const folder = `log_${logDay.replaceAll('-','.')}_${start}_${logBuild}`;
+    const files = new Map();
+    const prefix = (time,ms = '000') => `${logDay} ${time}.${ms}|${logBuild}|Info|`;
+    const application = [
+      prefix(start.replaceAll('-',':')) + 'application|Session mode: ' + mode,
+      prefix(start.replaceAll('-',':'),'021') + 'application|CompleteSelectedProfile ProfileId:' + profile + ' AccountId:12345678',
+    ];
+    const notifications = [];
+    let nextRead;
+    for (const [channel,lines] of [['application',application],['push-notifications',notifications]]) {
+      const name = `${logDay}_${start} ${logBuild} ${channel}_000.log`;
+      files.set(name,{name,kind:'file',async getFile() {
+        if (nextRead) {
+          const gate = nextRead;
+          nextRead = null;
+          gate.started = true;
+          await gate.wait;
+        }
+        const file = new File([lines.join('\n') + '\n'],name,{lastModified:lines.length * 1000});
+        Object.defineProperty(file,'webkitRelativePath',{value:`Logs/${folder}/${name}`});
+        return file;
+      }});
+    }
+    sessions.set(folder,directory(folder,files));
+    return {
+      async files() { return Promise.all([...files.values()].map(handle => handle.getFile())); },
+      pauseNextRead() {
+        const {promise,resolve} = Promise.withResolvers();
+        nextRead = {started:false,wait:promise,resume:resolve};
+        return nextRead;
+      },
+      complete(quest,time) {
+        const dt = new Date(`${logDay}T${time}`).getTime() / 1000;
+        notifications.push(prefix(time) + 'push-notifications|Got notification | ChatMessageReceived',
+          JSON.stringify({type:'new_message',message:{type:12,dt,templateId:quest + ' successMessageText',_id:dt.toString(16).padStart(24,'0')}}));
+        return dt * 1000;
+      },
+    };
+  }
+  return {folder:directory('Logs',sessions),session};
+}
+
+const syncOpener = '[data-overlay="log-sync"]';
+
+function openGameLogSync(page) {
+  page.get(syncOpener).click();
+  assert.ok(page.get('dialog[open] .log-sync'));
+}
+
+async function prepareLogPreview(page, pick) {
+  openGameLogSync(page);
+  await pick();
+  await waitForState(() => page.window.document.querySelector('[data-ls-profile] option[value="0"]'),
+    'A known profile from the mode’s session should be selectable');
+  selectField(page,'[data-ls-profile]','0');
+  assert.equal(page.get('[data-ls-since]').value,'2026-09-12');
+  assert.ok(page.get('[data-ls-apply]').disabled,'Yesterday’s events require an explicit earlier cutoff');
+  selectField(page,'[data-ls-since]',logDay);
+  await waitForState(() => page.window.document.querySelector('.ls-rows')?.textContent.includes('First in Line'),
+    'The preview should attribute the completion to the selected character');
+}
+
+test('Game log sync previews before applying, keeps the recorded quest time, and respects a manual correction after reload',async t => {
+  const logs = logsFixture(t);
+  const session = logs.session();
+  const finishedAt = session.complete(logQuests.first,'18:40:00');
+  const character = {edition:'standard',faction:'USEC',activeQuests:[logQuests.cans],hideoutLevels:{[workbenchId]:1}};
+  const load = browser(t,fetchFixture,{configureWindow(window) {
+    window.showDirectoryPicker = async () => logs.folder;
+  }});
+  const page = await load('dashboard',character);
+  const oldProfile = page.window.localStorage.getItem(profileKey);
+  await prepareLogPreview(page,() => page.get('[data-ls-pick]').click());
+  assert.equal(page.window.localStorage.getItem(profileKey),oldProfile,'Scanning alone preserves the journal');
+  page.get('[data-ls-apply]').click();
+  await waitForState(() => page.profile().completedQuests?.includes(logQuests.first),'The reviewed change should be saved');
+  assert.equal(page.profile().questCompletedAt[logQuests.first],finishedAt);
+  assert.deepEqual(page.profile().activeQuests,[logQuests.cans]);
+  assert.deepEqual(page.profile().hideoutLevels,character.hideoutLevels);
+  assert.doesNotMatch(page.window.localStorage.getItem(profileKey),/a{24}|AccountId|12345678|ChatMessageReceived|push-notifications/);
+
+  page.window.location.hash = '#quests/side?quest=' + logQuests.first;
+  await waitForState(() => page.window.document.querySelector('[data-complete="' + logQuests.first + '"]'),
+    'The imported quest should open in its dossier');
+  const reopen = page.get(`[data-complete="${logQuests.first}"]`);
+  assert.match(reopen.textContent,/Reopen/);
+  reopen.click();
+  const corrected = page.profile();
+  assert.ok(corrected.activeQuests.includes(logQuests.first));
+  assert.ok(!corrected.completedQuests.includes(logQuests.first));
+
+  const reloaded = await load('dashboard',undefined,page.window.localStorage);
+  await prepareLogPreview(reloaded,() => reloaded.get('[data-ls-pick]').click());
+  assert.ok(reloaded.get('[data-ls-apply]').disabled,'The duplicate offers no additional progress to apply');
+  assert.deepEqual(reloaded.profile(),corrected,'Replaying an imported notification must preserve the player’s correction');
+});
+
+test('Game log sync watches the bound character with the dialog closed, stops on request, and disconnects on a mode switch',async t => {
+  const logs = logsFixture(t);
+  const chosen = logs.session();
+  chosen.complete(logQuests.first,'18:40:00');
+  let poll;
+  const page = await browser(t,fetchFixture,{configureWindow(window) {
+    window.showDirectoryPicker = async () => logs.folder;
+    const watchTimer = 42763;
+    const start = window.setInterval.bind(window), stop = window.clearInterval.bind(window);
+    window.setInterval = (fn,ms,...args) => {
+      if (ms !== 15000) return start(fn,ms,...args);
+      poll = fn;
+      return watchTimer;
+    };
+    window.clearInterval = id => { if (id === watchTimer) poll = undefined; else stop(id); };
+  }})('dashboard',{edition:'standard',faction:'USEC'});
+
+  await prepareLogPreview(page,() => page.get('[data-ls-pick]').click());
+  page.get('[data-ls-watch]').click();
+  await waitForState(() => poll && page.profile().completedQuests?.includes(logQuests.first),'Expected an active folder watcher');
+  page.get('dialog[open] [data-dismiss]').click();
+  assert.equal(page.get('[data-log-watching]').hidden,false,'The Journal should still indicate that watching is active');
+  const otherPvp = logs.session({start:'18-00-00',profile:'b'.repeat(24)});
+  const otherMode = logs.session({start:'18-05-00',mode:'Pve'});
+  otherPvp.complete(logQuests.mole,'18:42:00');
+  otherMode.complete(logQuests.mole,'18:43:00');
+  const at = chosen.complete(logQuests.cans,'18:44:00');
+  poll();
+  await waitForState(() => page.profile().completedQuests?.includes(logQuests.cans),'The closed dialog should still import new events');
+  assert.equal(page.profile().questCompletedAt[logQuests.cans],at);
+  assert.ok(!page.profile().completedQuests.includes(logQuests.mole),'Other source characters and modes remain isolated');
+  assert.equal(page.window.localStorage.getItem(profileKey + '.pve'),null);
+  assert.equal(page.window.document.querySelector('dialog[open]'),null);
+
+  openGameLogSync(page);
+  const oldPoll = poll;
+  page.get('[data-ls-stop]').click();
+  assert.equal(poll,undefined);
+  assert.equal(page.get('[data-log-watching]').hidden,true);
+  chosen.complete(logQuests.mole,'19:00:00');
+  oldPoll();
+  await nextTurn();
+  assert.ok(!page.profile().completedQuests.includes(logQuests.mole),'A callback queued before Stop must be harmless');
+
+  page.get('[data-ls-watch]').click();
+  await waitForState(() => typeof poll === 'function','The player can explicitly restart the same watcher');
+  const oldModePoll = poll;
+  page.get('dialog[open] [data-dismiss]').click();
+  const pendingRead = chosen.pauseNextRead();
+  oldModePoll();
+  await waitForState(() => pendingRead.started,'Expected the background scan to start reading a file');
+  selectMode(page,'pve');
+  await waitForState(() => page.window.localStorage.getItem(modeKey) === 'pve','Expected the PvE character');
+  assert.equal(poll,undefined,'Changing characters must stop the previous watch');
+  const before = page.window.localStorage.getItem(profileKey);
+  pendingRead.resume();
+  oldModePoll();
+  await nextTurn();
+  assert.equal(page.window.localStorage.getItem(profileKey),before);
+  assert.ok(!JSON.parse(page.window.localStorage.getItem(profileKey + '.pve'))?.completedQuests?.length);
+  openGameLogSync(page);
+  assert.ok(page.get('[data-ls-phase="idle"]'),'A new character must explicitly select its log folder');
+});
+
+test('Game log sync supports a one-time folder import without the directory picker and isolates the PvE destination',async t => {
+  const logs = logsFixture(t);
+  const regular = logs.session();
+  regular.complete(logQuests.mole,'18:50:00');
+  const pve = logs.session({start:'18-00-00',mode:'Pve',profile:'b'.repeat(24)});
+  pve.complete(logQuests.first,'18:51:00');
+  const load = browser(t);
+  const initial = await load('dashboard',{edition:'standard',faction:'USEC',activeQuests:[logQuests.cans]});
+  const regularProfile = initial.window.localStorage.getItem(profileKey);
+  selectMode(initial,'pve');
+  await waitForState(() => initial.window.localStorage.getItem(modeKey) === 'pve','Expected the PvE journal');
+  await prepareLogPreview(initial,async () => {
+    assert.equal(initial.window.document.querySelector('[data-ls-pick]'),null);
+    const input = initial.get('input[data-ls-files][multiple][webkitdirectory]');
+    const files = [...await regular.files(),...await pve.files()];
+    Object.defineProperty(input,'files',{value:files,configurable:true});
+    input.dispatchEvent(new initial.window.Event('change',{bubbles:true}));
+  });
+  assert.doesNotMatch(initial.get('.ls-rows').textContent,/Saving the Mole/);
+  assert.equal(initial.window.document.querySelector('[data-ls-watch]'),null,'A file snapshot cannot watch for future events');
+  initial.get('[data-ls-apply]').click();
+  const storage = initial.window.localStorage;
+  await waitForState(() => JSON.parse(storage.getItem(profileKey + '.pve'))?.completedQuests?.includes(logQuests.first),
+    'The fallback should save the same verified completion');
+  assert.equal(storage.getItem(profileKey),regularProfile);
+  const reloaded = await load('dashboard',undefined,storage);
+  openGameLogSync(reloaded);
+  assert.ok(reloaded.get('[data-ls-phase="idle"]'));
+  assert.ok(!reloaded.window.document.querySelector('[data-ls-stop]'));
+  assert.deepEqual(JSON.parse(reloaded.window.localStorage.getItem(profileKey + '.pve')).completedQuests,[logQuests.first]);
 });

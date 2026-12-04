@@ -97,6 +97,9 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .record-title>span{font:400 .83rem/1.5 var(--mono);color:var(--muted)}
 .record-edit{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 2px;background:none;border:0;color:var(--accent);font:500 .9rem var(--body)}
 .record-edit:hover{text-decoration:underline;text-underline-offset:.25em}
+.character-record .journal-heading,.record-actions{flex-wrap:wrap}
+.record-actions{display:flex;align-items:center;gap:0 1rem}
+[data-log-watching]{color:var(--green)}
 .journal-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid #626855;padding-bottom:11px}
 .journal-heading h2{margin:0;font:700 clamp(1.5rem,2.35vw,2.25rem)/1.12 var(--heading);letter-spacing:-.025em}
 .journal-heading sup{display:inline-block;vertical-align:top;margin:.32em 0 0 .58em;color:#b8aa8a;font:400 .75rem/1.3 var(--mono);letter-spacing:0}

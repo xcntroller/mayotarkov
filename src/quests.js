@@ -364,9 +364,7 @@ export function renderQuests(ctx) {
     ${filters(ctx, view, quests, mode.kind)}<div data-q-panels>${panels(ctx, view, results, quests, mode.kind)}</div></section>`;
 }
 
-export function recordStatus(ctx, q, newStatus) {
-  if (ctx.readOnly) return;
-  const { state } = ctx;
+export function questStatusPatch(state, q, newStatus) {
   const completed = state.completedQuests?.includes(q.id);
   const patch = {
     completedQuests: membership(state.completedQuests, q.id, newStatus === 'completed'),
@@ -382,7 +380,11 @@ export function recordStatus(ctx, q, newStatus) {
   } else if (completed) {
     patch.trackedQuests = membership(state.trackedQuests, q.id, true);
   }
-  ctx.update(patch);
+  return patch;
+}
+
+export function recordStatus(ctx, q, newStatus) {
+  if (!ctx.readOnly) ctx.update(questStatusPatch(ctx.state,q,newStatus));
 }
 
 export function recordObjective(ctx, quest, objectiveId, checked) {

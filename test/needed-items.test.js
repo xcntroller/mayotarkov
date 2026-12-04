@@ -7,6 +7,7 @@ import { collectNeededItems, groupNeededItems, renderNeededItems, bindNeededItem
 import { esc, icon } from '../src/ui.js';
 import { withTaskCatalog } from '../src/task-catalog.js';
 import { withHideoutCatalog } from '../src/hideout-data.js';
+import { questAvailability } from '../src/availability.js';
 
 const salewa = {id:'salewa', name:'Salewa first aid kit', shortName:'Salewa', category:'Medkits'};
 const bandage = {id:'bandage', name:'Aseptic bandage', shortName:'Bandage'};
@@ -255,6 +256,30 @@ test('edition-incompatible quest needs and their dependent quests are excluded, 
   assert.equal(item(groups({edition:'edge-of-darkness'},{kind:'quests'},editionCatalog),'salewa').required,6);
   assert.equal(item(groups({edition:'unheard'},{kind:'quests'},editionCatalog),'salewa').conditional,2);
   assert.equal(item(groups({edition:'unheard',eodEntitlement:false},{},editionCatalog),'salewa').required,7);
+});
+
+test('Quality Standard uses the same EoD ownership evidence as its dossier when planning the US-version LEDX', async () => {
+  const snapshot = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot.json.gz',import.meta.url))));
+  const goodTimes = snapshot.quests.find(q => q.slug === 'the-good-times-part-1');
+  const quality = snapshot.quests.find(q => q.slug === 'quality-standard');
+  const airmail = snapshot.quests.find(q => q.slug === 'airmail');
+  const catalog = {source:snapshot.source,items:snapshot.items,quests:[goodTimes,quality,airmail]};
+  function compare(state, expected, proof) {
+    const gate = questAvailability(catalog,state).get(quality.id).reasons.find(r => r.profileField === 'eodEntitlement');
+    assert.equal(gate.state,expected);
+    assert.equal(gate.evidenceLabel,proof);
+    const demands = collectNeededItems(catalog,state).filter(r => r.quest.id === quality.id);
+    if (expected === 'unmet') return assert.equal(demands.length,0);
+    const [item] = groupNeededItems(demands);
+    assert.equal(item.name,'LEDX Skin Transilluminator (US Version)');
+    assert.equal(item.required,expected === 'met' ? 1 : 0);
+    assert.equal(item.conditional,expected === 'unknown' ? 1 : 0);
+  }
+  compare({edition:'unheard',activeQuests:[goodTimes.id]},'met',goodTimes.name + ' · active');
+  compare({edition:'unheard',completedQuests:[goodTimes.id]},'met',goodTimes.name + ' · completed');
+  compare({edition:'unheard',trackedQuests:[goodTimes.id],failedQuests:[airmail.id]},'unknown');
+  compare({edition:'unheard',eodEntitlement:false,activeQuests:[goodTimes.id]},'unmet');
+  compare({edition:'standard',eodEntitlement:true,activeQuests:[goodTimes.id]},'unmet');
 });
 
 test('standalone ledger restores source links and stations, keeps edits on rerender, and links to the correct payment and upgrade', t => {

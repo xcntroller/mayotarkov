@@ -1,7 +1,8 @@
 import { thumb } from './ui.js';
 import { currentQuest } from './event-catalog.js';
-import { editionObjectiveWaiver, eodEntitlement, isEdition } from './editions.js';
+import { editionObjectiveWaiver, eodQuestEntitlement, isEdition } from './editions.js';
 import { supplementalQuestGates } from './quest-gates.js';
+import { recordedQuestStates } from './quest-milestones.js';
 import { remainingHideoutMaterials } from './hideout-progress.js';
 
 const pageSize = 24;
@@ -44,7 +45,7 @@ function currentView(ctx) {
   return view;
 }
 
-function questScope(quest, state, statuses, mode) {
+function questScope(quest, state, statuses, mode, eod) {
   if (['complete','failed'].includes(statuses.get(quest.id))) return null;
   const faction = ['USEC','BEAR'].includes(quest.faction) ? quest.faction : '';
   if (faction && state.faction && faction !== state.faction) return null;
@@ -59,7 +60,7 @@ function questScope(quest, state, statuses, mode) {
   if (statuses.get(quest.id) !== 'active') {
     for (const gate of supplementalQuestGates(quest.id,mode,quest.slug)) {
       if (gate.profileField !== 'eodEntitlement' && !gate.excludedEdition) continue;
-      const eligible = gate.excludedEdition ? (isEdition(state.edition) ? state.edition !== gate.excludedEdition : null) : eodEntitlement(state);
+      const eligible = gate.excludedEdition ? (isEdition(state.edition) ? state.edition !== gate.excludedEdition : null) : eod;
       if (eligible === false) return null;
       if (eligible === null) editionRule = 'Edition entitlement unconfirmed';
     }
@@ -72,12 +73,13 @@ function questScope(quest, state, statuses, mode) {
 // A later task can depend on one exclusive handover several quests back in the chain.
 function questScopes(quests, state, statuses, mode) {
   const byId = new Map(quests.map(q => [q.id,q]));
+  const { value:eod } = eodQuestEntitlement(state,byId,statuses,mode);
   const resolved = new Map(), visiting = new Set();
   function scope(quest) {
     if (resolved.has(quest.id)) return resolved.get(quest.id);
     if (visiting.has(quest.id)) return '';
     visiting.add(quest.id);
-    let label = questScope(quest,state,statuses,mode);
+    let label = questScope(quest,state,statuses,mode,eod);
     if (label !== null && statuses.get(quest.id) !== 'active') {
       for (const gate of quest.requirements || []) {
         const prerequisite = byId.get(gate.id);
@@ -166,10 +168,7 @@ function questDemands(quest, state, scope) {
 }
 
 export function collectNeededItems(data, state, now = Date.now()) {
-  const statuses = new Map();
-  for (const [list, label] of [[state.activeQuests,'active'],[state.failedQuests,'failed'],[state.completedQuests,'complete']]) {
-    for (const id of list || []) statuses.set(id, label);
-  }
+  const statuses = recordedQuestStates(state);
   const items = new Map((data.items || []).map(item => [item.id,item]));
   const optionsByKey = new Map();
   const demands = [];

@@ -19,6 +19,18 @@ npm start
 
 Open `http://localhost:3000`. Set `PORT` to choose another port. The build outputs static files to `dist/` and can be served from the root of a static host. No API credentials are required.
 
+## Personal game log sync
+
+Open **Journal → Game log sync** on the computer where you play. Select the folder named **Logs**, usually under the EFT installation or its `build` directory. Buddy reads existing files locally. The import needs no game login or API token.
+
+1. Switch Buddy to the character’s game mode. Choose the source character if the folder contains more than one. The date starts at today. For older retained sessions, choose your character’s current wipe or prestige start date.
+2. Review the quest changes. **Apply once** imports the selected history. A conflict with a manual journal entry stays pending unless you select **Use log**.
+3. In a browser that supports folder access, **Apply & watch** checks for new quest notifications about every 15 seconds while the Buddy tab is running. You can close the dialog and use another tool. **Stop watching**, reloading the page or switching modes ends the connection. When reopening Buddy, choose the folder again to catch up. If the browser only offers a one-time import, open Buddy directly in desktop Chrome or Edge, including at the localhost address above, for watching.
+
+The reader recognizes acceptance, hand-in and failure for known quests and uses the mode and profile recorded in the same session. Missing logs leave gaps. Quest availability still follows Buddy’s prerequisites. Story choices, individual objectives, skill levels, stash contents and hideout construction still use their existing journal controls. Changes are saved to the current browser profile. Raw game logs stay on the device.
+
+Overwolf documents a separate quest-status feed triggered when the trader screen opens. Its public EFT documentation describes the delivered fields but does not identify their underlying source. Buddy’s reader uses the ordinary log files independently. Battlestate’s licence addresses external data retrieval, and no public exception specific to personal plaintext log readers was identified. [Overwolf EFT events](https://dev.overwolf.com/ow-electron/live-game-data-gep/supported-games/escape-from-tarkov/) · [TarkovMonitor](https://github.com/the-hideout/TarkovMonitor) · [Battlestate licence](https://www.escapefromtarkov.com/legals/license_agreement)
+
 ## Tools
 
 - The journal counts side tasks and their subtasks for the selected mode and faction. Its Story chapters entry shows campaign progress for that character. Set the PMC level and faction in **Edit character**. Under **Trader records**, automatic loyalty starts at LL0 for a locked trader and rises to LL1 when the journal establishes access. Select a level to override it, or select **Auto** to follow the journal again. Fence starts at 0.00 for Standard and Left Behind, 0.20 for Prepare for Escape and Edge of Darkness, and 0.50 for The Unheard Edition. Before you select an edition, Fence defaults to 0.00. The other seven documented traders start at 0.00 for Standard and Left Behind, and at 0.20 for the higher editions. A manually recorded standing takes precedence until cleared. With the faction unset, the journal counts the full mode catalogue.

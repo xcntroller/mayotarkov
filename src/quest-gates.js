@@ -92,15 +92,24 @@ const tourDialogues = [
     ['5ae449c386f7744bde357697', '6a4b3757c4724593f07e762d'], // Pathfinder
   ]],
 ];
+const tourContactKeys = new Map();
 for (const [trader, objectiveId, tasks] of tourDialogues) {
+  const keys = tasks.map(([id, dialogue]) => [id, 'dialogue', dialogue].join(':'));
+  tourContactKeys.set(trader, keys);
   for (const [taskId, dialogueId] of tasks) {
     gatesByQuest.set(taskId, [{
       id: [taskId, 'dialogue', dialogueId].join(':'), dialogueId, chapterId: tour, objectiveIds: [objectiveId],
-      unlockedTasks: tasks.map(([id]) => id),
+      unlockedTasks: tasks.map(([id]) => id), equivalentConfirmations: keys,
       label: 'Speak to ' + trader + ' during Tour',
     }]);
   }
 }
+// These per-task keys predate the unified Tour checklist. Each key in one
+// group attests to the same named trader conversation on the same character.
+export function confirmedTourContact(name, confirmed) {
+  return tourContactKeys.get(name)?.some(key => confirmed.has(key)) || false;
+}
+
 const pveTutorial = [{
   id: 'tour-escape-ground-zero', chapterId: tour, coversMissingOther: true,
   unlockedTasks: ['6a763df2161e4b45b1015663', '6a764077161e4b45b101566e'], objectiveIds: ['6895bc04162304804bdc056e'],
@@ -110,7 +119,7 @@ gatesByQuest.set('6a763df2161e4b45b1015663', pveTutorial);
 gatesByQuest.set('6a764077161e4b45b101566e', pveTutorial);
 
 gatesByQuest.set('placeholder_to_the_light_trust_but_verify', [{
-  id: 'tour-lighthouse-access', chapterId: tour, objectiveIds: ['68c6a969f7d6765264b9c44f'],
+  id: 'tour-lighthouse-access', chapterId: tour, objectiveIds: ['68c6a969f7d6765264b9c44f', '6895d2d18f186d19d54d102c'],
   label: 'Unlock Lighthouse during Tour', source: 'https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503',
 }]);
 

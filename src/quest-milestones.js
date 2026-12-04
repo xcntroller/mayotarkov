@@ -1,3 +1,4 @@
+import { confirmedTourContact } from './quest-gates.js';
 import { MODES } from './modes.js';
 
 // Some trader groups combine alternative quest lines. Count a published group once,
@@ -76,10 +77,10 @@ export function traderUnlockQuest(trader, mode) {
 }
 
 export function traderAccessReasons(context, accepted) {
-  const { mode, storySeasonVerified, byId, checkedStory, confirmed, profile, recorded } = context;
+  const { mode, storyRulesVerified, byId, checkedStory, confirmed, profile, recorded } = context;
   const reasons = new Map();
   const chapter = byId.get(tour);
-  const verified = chapter?.kind === 'story' && (mode !== 'seasonal' || storySeasonVerified);
+  const verified = chapter?.kind === 'story' && storyRulesVerified;
   for (const [name, entry] of Object.entries(traderAccess)) {
     const value = profile.traderLevels?.[entry.id];
     if (value === 0) {
@@ -100,6 +101,8 @@ export function traderAccessReasons(context, accepted) {
     const objective = checkedStory.get(tour)?.find(o => entry.objectives?.includes(o.id));
     if (Number.isInteger(value) && value >= 1 && value <= 4) {
       Object.assign(reason, { state:'met', evidenceLabel:'Recorded ' + name + ' loyalty level ' + value });
+    } else if (confirmedTourContact(name, confirmed)) {
+      Object.assign(reason, { state:'met', evidenceLabel:'Confirmed conversation with ' + name + ' during Tour' });
     } else if (contact) {
       Object.assign(reason, { state:'met', evidenceLabel:contact.name + ' · ' + (recorded.get(contact.id) === 'active' ? 'active' : 'completed') });
     } else if (prior && recorded.get(prior.id) === 'complete') {
@@ -112,7 +115,12 @@ export function traderAccessReasons(context, accepted) {
       if (prior && recorded.get(prior.id) === 'active' && !confirmed.has(key)) {
         Object.assign(reason, { state:'unmet', evidenceLabel:prior.name + ' is still active' });
       } else {
-        Object.assign(reason, { key, state:confirmed.has(key) ? 'met' : 'unknown',
+        // Pre-release PvE characters can already have trader access without ever
+        // starting Tour. Keep that status open until they record character evidence.
+        const usesTour = mode !== 'pve' || context.campaignStarted || confirmed.has('pve-story-unlocked');
+        const listed = chapter.objectives?.some(objective => entry.objectives?.includes(objective.id));
+        const unresolved = entry.action && usesTour && listed ? 'unmet' : 'unknown';
+        Object.assign(reason, { key, state:confirmed.has(key) ? 'met' : unresolved,
           evidenceLabel:prior ? 'Access quest · ' + prior.name : 'Tour · ' + entry.action });
       }
     }

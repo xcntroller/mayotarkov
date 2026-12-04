@@ -20,7 +20,8 @@ test('Boreas drives gate A Wedge in every mode; a bookmark and a high level cann
     assert.equal(quest.level, null);
     const profile = { level: 79, trackedQuests: [quest.id] };
     const pending = evaluate(quest, profile, data);
-    assert.equal(pending.status, 'needs-confirmation');
+    // The raw Seasonal feed has no chapter-version attestation until hydrated.
+    assert.equal(pending.status, data.source.mode === 'seasonal' ? 'needs-confirmation' : 'blocked');
     assert.equal(pending.reasons.some(r => r.key === 'boreas-c1-drives' && r.source), true);
     assert.equal(evaluate(quest, { ...profile, confirmedGates: ['boreas-c1-drives'] }, data).status, 'available');
     assert.ok(quest.maps.includes('Icebreaker'));
@@ -65,8 +66,9 @@ test('quest requirements use the recorded status and exclude a completed competi
   assert.equal(evaluate(out, { completedQuests: [out.id] }).status, 'completed');
 });
 
-test('unrecorded dialogue, hidden variables, prestige, time and missing gate records stay unresolved', () => {
-  for (const slug of ['saving-the-mole', 'shortage', 'new-beginning-2', 'capturing-outposts']) {
+test('a documented dialogue locks its task while unresolved variables, prestige, time and missing fields can be confirmed', () => {
+  assert.equal(evaluate(find('saving-the-mole'), { level:79 }).status, 'blocked');
+  for (const slug of ['shortage', 'new-beginning-2', 'capturing-outposts']) {
     const result = evaluate(find(slug), { level: 79, faction: 'USEC' });
     assert.equal(result.status, 'needs-confirmation', slug);
     assert.ok(result.reasons.some(r => r.state === 'unknown' && r.key), slug);

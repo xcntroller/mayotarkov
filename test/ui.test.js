@@ -139,10 +139,10 @@ test('the tracker can confirm a shared chapter gate, bookmark a quest, and recor
   const id = row.dataset.questSelect;
   row.click();
   const status = () => page.get('.q-dossier-head .q-status').textContent.trim();
-  assert.equal(status(), 'Needs confirmation');
+  assert.equal(status(), 'Locked');
   assert.match(page.get('[data-gate="boreas-c1-drives"]').parentElement.textContent, /hard drives/i);
   page.get(`[data-track="${id}"]`).click();
-  assert.equal(status(), 'Needs confirmation');
+  assert.equal(status(), 'Locked');
   assert.deepEqual(page.profile().activeQuests, []);
   page.get('[data-gate="boreas-c1-drives"]').click();
   assert.ok(page.profile().confirmedGates.includes('boreas-c1-drives'));
@@ -155,7 +155,7 @@ test('the tracker can confirm a shared chapter gate, bookmark a quest, and recor
   assert.ok(!page.profile().activeQuests.includes(id));
   page.get(`[data-fail="${id}"]`).click();
   page.get('[data-gate="boreas-c1-drives"]').click();
-  assert.equal(status(), 'Needs confirmation');
+  assert.equal(status(), 'Locked');
 });
 
 test('quest filters and sorting apply together across index pages', async t => {
@@ -348,7 +348,16 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   trackerButton.click();
   await window.happyDOM.waitUntilComplete();
 
-  assert.ok(!window.document.querySelector(`[data-show-map="${quest}"]`), 'An unconfirmed Tour conversation hides this quest from the map');
+  assert.equal(get('.q-dossier-head .q-status').textContent.trim(),'Locked');
+  get(`[data-show-map="${quest}"]`).click();
+  await window.happyDOM.waitUntilComplete();
+  assert.equal(get('[data-qm-scope="all"]').getAttribute('aria-pressed'),'true');
+  assert.match(get(`[data-qm-quest="${quest}"] summary`).textContent,/Locked/);
+  get('[data-qm-scope="available"]').click();
+  assert.equal(window.document.querySelector(`[data-qm-quest="${quest}"]`),null);
+
+  window.location.hash = '#quests/side?quest=' + quest;
+  await window.happyDOM.waitUntilComplete();
   get(`[data-active="${quest}"]`).click();
   get(`[data-show-map="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
@@ -357,6 +366,7 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   assert.match(get('.qm-canvas').getAttribute('aria-label'), /^Ground Zero quest map/);
   assert.equal(get('[data-qm-select="quest"] option[selected]').value, quest);
   assert.equal(get('.qm-picked h3').textContent, 'First in Line');
+  assert.equal(get('[data-qm-scope="active"]').getAttribute('aria-pressed'),'true');
   assert.ok(get('[data-qm-pin][aria-pressed="true"]'));
 
   get(`.qm-picked [data-qm-open="${quest}"]`).click();
@@ -367,6 +377,30 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   assert.ok(get(`#quest-detail-${quest} input[data-objective]`));
 });
 
+
+test('opening Quest map shows available offers and returns to them after browsing active quests', async t => {
+  const {regular} = await gameDataByMode();
+  const tour = regular.quests.find(q => q.kind === 'story' && q.name === 'Tour');
+  const active = regular.quests.find(q => q.slug === 'shooting-cans');
+  const locked = regular.quests.find(q => q.slug === 'first-in-line');
+  const {window,get} = await browser(t)('quests/map',{activeQuests:[active.id]});
+  await waitForState(() => window.document.querySelector('[data-qm-scope="available"]'),'The map should load its quest filters');
+  const row = quest => window.document.querySelector(`[data-qm-quest="${quest.id}"]`);
+  assert.equal(get('[data-qm-scope="available"]').getAttribute('aria-pressed'),'true');
+  assert.ok(row(tour));
+  assert.equal(row(active),null);
+  assert.equal(row(locked),null);
+  get('[data-qm-scope="active"]').click();
+  assert.ok(row(active));
+  assert.match(window.location.hash,/scope=active/);
+  window.location.hash = '#quests';
+  await window.happyDOM.waitUntilComplete();
+  window.location.hash = get('[data-quest-tab="map"]').getAttribute('href');
+  await window.happyDOM.waitUntilComplete();
+  assert.ok(row(tour));
+  assert.equal(row(active),null);
+  assert.equal(get('[data-qm-scope="available"]').getAttribute('aria-pressed'),'true');
+});
 
 test('a bookmarked untracked quest opens on its saved map after reload', async t => {
   const shoreline = JSON.parse(atlas).maps.find(map => map.slug === 'shoreline');
@@ -710,9 +744,12 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   assert.equal(window.location.hash,'#quests/side?quest='+id);
   assert.match(get('.q-dossier-head').textContent,/Lightkeeper/i);
   await visit('sweep');
+  get('[data-sweep-available]').click();
   assert.equal(get('[data-sweep-map]').dataset.sweepMap,'Ground Zero');
   get('[data-sweep-map]').click();
   await waitForState(() => window.document.querySelector('[data-qm-select="map"] option[selected]')?.textContent.includes('Ground Zero'),'Sweep should open its recommended map');
+  assert.equal(get('[data-qm-scope="active"]').getAttribute('aria-pressed'),'true');
+  assert.ok(get(`[data-qm-quest="${shootingCans.id}"]`));
   await visit('items');
   filter('[data-ni-filter="search"]','Salewa','input');
   get('[data-ni-expand]').click();

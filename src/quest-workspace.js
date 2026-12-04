@@ -4,6 +4,7 @@ export const questTabs = {
   overview: 'Task overview',
   storyline: 'Storyline',
   side: 'Side tasks',
+  events: 'Events',
   map: 'Quest map',
   sweep: 'Optimal Next Sweep',
   items: 'Needed items',

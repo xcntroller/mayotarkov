@@ -1,3 +1,7 @@
+import { hasEditionStanding, isEdition, traderStanding } from './editions.js';
+import { bindCharacterFields, characterFields, readCharacterFields } from './profile-setup.js';
+import { nextEventBoundary } from './event-catalog.js';
+import { renderEvents, bindEvents } from './events.js';
 import { questAvailability } from './availability.js';
 import { traderProgress } from './quest-milestones.js';
 import { MODES, providerMode } from './modes.js';
@@ -18,6 +22,7 @@ const dialog = document.querySelector('#dialog');
 const profilePrefix = 'tarkov-buddy.profile.v1';
 const preferenceKey = 'tarkov-buddy.mode.v1';
 const unsavedProfiles = new Map();
+const deferredProfiles = new Set();
 const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
 const selections = ['trackedQuests', 'confirmedGates', 'watchlist'];
 const navigation = [
@@ -33,14 +38,21 @@ let currentRoute, questTab, requestedQuestId;
 readRoute();
 let mapEntry = Symbol('map entry');
 let displayedReadOnly = false;
-let availabilityTimer;
+let availabilityTimer, scheduledCheck;
+function scheduleCheck(at) {
+  if (!Number.isFinite(at) || at >= scheduledCheck) return;
+  scheduledCheck = at;
+  window.clearTimeout(availabilityTimer);
+  const delay = Math.min(2_147_483_647,Math.max(1,at - Date.now()));
+  availabilityTimer = window.setTimeout(() => preserveInteraction(content,renderPage),delay);
+}
 function context() {
   let availability;
   let traders;
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem,
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
-    questTab, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
+    questTab, eventEntry: mapEntry, eventParams: new URLSearchParams(location.hash.split('?')[1] || ''), requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
     openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: new URLSearchParams(location.hash.split('?')[1] || ''), mapEntry, setMapParams,
     get traderProgress() { return traders ??= traderProgress(data,state); },
     get availability() {
@@ -50,9 +62,7 @@ function context() {
       for (const result of availability.values()) {
         for (const reason of result.reasons) if (reason.nextCheckAt) nextCheck = Math.min(nextCheck,reason.nextCheckAt);
       }
-      if (Number.isFinite(nextCheck)) {
-        availabilityTimer = window.setTimeout(() => preserveInteraction(content,renderPage), Math.max(1,nextCheck - Date.now()));
-      }
+      scheduleCheck(nextCheck);
       return availability;
     },
   };
@@ -177,7 +187,7 @@ async function switchMode(target, remember = true) {
   }
   pendingMode = '';
   renderPage();
-  if (data) void sync();
+  if (data) { promptForProfile(); void sync(); }
 }
 function routeFromUrl() {
   const name = location.hash.slice(1).split('?')[0];
@@ -194,7 +204,7 @@ function go(route) {
 function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
-    name:'Operator', level:1, faction:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
+    name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
     completedQuests:[], questCompletedAt:{}, completedObjectives:{}, skillLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
@@ -216,6 +226,7 @@ function readProfile(fallback) {
     }
     if (Number.isInteger(saved.level) && saved.level >= 1 && saved.level <= 79) initial.level = saved.level;
     if (Number.isSafeInteger(saved.prestige) && saved.prestige >= 0) initial.prestige = saved.prestige;
+    if (isEdition(saved.edition)) initial.edition = saved.edition;
     if (typeof saved.eodEntitlement === 'boolean') initial.eodEntitlement = saved.eodEntitlement;
     if (['USEC', 'BEAR'].includes(saved.faction)) initial.faction = saved.faction;
     if (Array.isArray(saved.cultistSlots)) initial.cultistSlots = saved.cultistSlots.filter(id => typeof id === 'string').slice(0,5);
@@ -323,6 +334,7 @@ function drawClock() {
 function renderPage() {
   if (!content) return;
   window.clearTimeout(availabilityTimer);
+  scheduledCheck = Infinity;
   const displayedMode = pendingMode || (data ? mode : failedMode);
   const selector = shell.querySelector('[data-mode-select]');
   selector.value = displayedMode || 'regular';
@@ -344,6 +356,9 @@ function renderPage() {
   const notice = failedMode ? `<div class="mode-notice" role="alert">Couldn’t load ${MODES[failedMode]} data.${data ? ' Showing ' + MODES[mode] + '.' : ''} <button class="btn" data-retry-mode>Retry</button></div>` : '';
   if (!data) { content.innerHTML = notice; return; }
   const ctx = context();
+  if (currentRoute === 'quests') {
+    for (const event of data.events || []) scheduleCheck(nextEventBoundary(event));
+  }
   displayedReadOnly = ctx.readOnly;
   const views = {
     dashboard: [renderOverview], skills: [renderProgress,bindProgress], builds: [renderBuilds,bindBuilds],
@@ -351,10 +366,11 @@ function renderPage() {
   };
   const questViews = {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],
-    map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep], items: [renderNeededItems,bindNeededItems],
+    events: [renderEvents,bindEvents], map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep], items: [renderNeededItems,bindNeededItems],
   };
   if (requestedQuestId && isDossier()) {
     const quest = data.quests.find(q => q.id === requestedQuestId);
+    if (quest?.kind === 'event') { visitQuest(quest.id); return; }
     if (quest && (quest.kind === 'story') === (questTab === 'storyline')) focusQuest(quest.id);
     else setSelectedQuest('');
     requestedQuestId = '';
@@ -378,7 +394,8 @@ function setNav(open) {
 }
 function visitQuest(id) {
   const quest = data.quests.find(q => q.id === id);
-  if (quest) navigateHash(questLink(quest.kind === 'story' ? 'storyline' : 'side', {quest:id}));
+  if (quest?.kind === 'event') navigateHash(questLink('events',{event:quest.eventId,quest:id}));
+  else if (quest) navigateHash(questLink(quest.kind === 'story' ? 'storyline' : 'side', {quest:id}));
 }
 function openItem(id) { selectedItem = id; showOverlay('item'); }
 
@@ -397,7 +414,7 @@ function resultList(query) {
     for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.items,'Item','items']]) {
       for (const row of source) {
         if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) {
-          const label = kind === 'Quest' ? (row.kind === 'story' ? 'Story chapter' : 'Side task') : kind;
+          const label = kind === 'Quest' ? (row.kind === 'story' ? 'Story chapter' : row.kind === 'event' ? 'Event task' : 'Side task') : kind;
           result.push({id:row.id,name:row.name,shortName:row.shortName,kind,glyph,label});
         }
       }
@@ -407,12 +424,47 @@ function resultList(query) {
   const list = result.filter(r => r.kind !== 'Tool' || r.name.toLowerCase().includes(q)).sort((a,b) => rank(a)-rank(b)).slice(0,18);
   return list.map(r => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span><small>${r.label || r.kind}</small></button>`).join('') || '<p class="no-results">No matching items, quests, skills, or tools.</p>';
 }
+function deferSetup() {
+  deferredProfiles.add(storageKey);
+  try { sessionStorage.setItem(storageKey + '.setup-deferred','1'); } catch { /* The in-memory deferral still applies. */ }
+}
+function promptForProfile() {
+  if (!data || pendingMode || isSeasonReadOnly() || dialog.open || (state.faction && state.edition) || deferredProfiles.has(storageKey)) return;
+  try { if (sessionStorage.getItem(storageKey + '.setup-deferred')) return; } catch { /* Storage is optional. */ }
+  showOverlay('setup');
+}
+function usesDefaultStanding(input) {
+  return input.value === '' || (input.dataset.baseline !== '' && input.valueAsNumber === Number(input.dataset.baseline));
+}
 function showOverlay(kind, traderId, traderMetric) {
   overlay = kind;
   let traderFocus;
   dialog.className = 'modal modal-'+kind;
-  const titles = {search:'Search Tarkov Buddy',profile:'Local profile',item:'Item details',source:'Sources & data'};
+  const titles = {setup:'Set up your character',search:'Search Tarkov Buddy',profile:'Local profile',item:'Item details',source:'Sources & data'};
   dialog.setAttribute('aria-label',titles[kind]);
+  if (kind === 'setup') {
+    const characterKey = storageKey;
+    const original = state;
+    dialog.innerHTML = `<div class="dialog-pad setup-sheet"><div class="setup-mode">${icon('user-round',16)} ${esc(data.source.season?.name || MODES[mode])}</div>
+      <h2>Set up your character</h2>
+      <form id="profile-setup">${characterFields({required:true})}
+        <div class="setup-actions"><button class="btn primary" type="submit">Save character</button><button class="btn" type="button" data-defer-setup>Set up later</button></div>
+      </form></div>`;
+    const form = dialog.querySelector('form');
+    bindCharacterFields(form,original);
+    traderFocus = form.elements[original.faction ? 'edition' : 'faction'];
+    form.querySelector('[data-defer-setup]').addEventListener('click',() => { deferSetup(); dialog.close(); });
+    form.addEventListener('submit',event => {
+      event.preventDefault();
+      if (characterKey !== storageKey || isSeasonReadOnly() || !form.reportValidity()) return;
+      const fields = readCharacterFields(form);
+      if (!['USEC','BEAR'].includes(fields.faction) || !isEdition(fields.edition)) return;
+      const changes = Object.fromEntries(Object.entries(fields).filter(([key,value]) => value !== original[key]));
+      update(changes);
+      dialog.close();
+      promptForProfile();
+    });
+  }
   if (kind === 'item') fillItem();
   if (kind === 'search') {
     dialog.innerHTML = `${closeButton()}<div class="search-input-wrap">${icon('search',21)}<input type="search" aria-label="Search tools, items, quests and skills" placeholder="Search tools, items, quests, skills…" autofocus></div><div class="search-results">${resultList('')}</div>`;
@@ -437,7 +489,7 @@ function showOverlay(kind, traderId, traderMetric) {
     const traderRows = [...records.values()].sort((a,b) => a.name.localeCompare(b.name)).map(record => {
       const id = esc(record.id);
       const name = esc(record.name);
-      const standing = original.traderStanding?.[record.id];
+      const standing = traderStanding(original,record.id,mode);
       const progress = traders.get(record.id);
       const automatic = progress?.automaticLevel ?? 0;
       const evidence = progress?.automaticEvidenceLabel || '';
@@ -448,33 +500,39 @@ function showOverlay(kind, traderId, traderMetric) {
         <div class="profile-trader-name"><strong>${name}</strong>${evidence ? `<small id="trader-evidence-${id}">${esc(evidence)}</small>` : ''}</div><div class="profile-trader-inputs">
         ${record.metrics.has('level') ? `<label>Loyalty level<select data-trader-level="${id}" aria-label="${name} loyalty level"${evidence ? ` aria-describedby="trader-evidence-${id}"` : ''} ${locked}>
           <option value="">LL${automatic} · Auto</option><option value="0">${progress?.accessAtZero ? 'LL0' : 'LL0 · Locked'}</option>${[...levels].sort((a,b) => a-b).map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
-        ${record.metrics.has('reputation') ? `<label>Standing<input data-trader-standing="${id}" aria-label="${name} standing" type="number" step="any"
-          placeholder="Unknown" value="${esc(standing ?? '')}" ${locked}></label>` : ''}</div></div>`;
+        ${record.metrics.has('reputation') || standing.manual != null || hasEditionStanding(record.id) ? `<label>Standing<input data-trader-standing="${id}" aria-label="${name} standing" type="number" step="any"
+          placeholder="Unknown" value="${esc(standing.value ?? '')}" data-baseline="${esc(standing.baseline ?? '')}" ${locked}></label>` : ''}</div></div>`;
     }).join('');
     dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>${MODES[mode]} character</h2>
       <p>Saved in this browser for ${esc(data.source.season?.name || MODES[mode])}.</p>
       <form id="profile-form">
         <label>Operator name<input name="name" ${locked} value="${esc(state.name)}" required maxlength="30" autocomplete="off"></label>
-        <div class="profile-fields"><label>Character level<input type="number" name="level" min="1" max="79" step="1" required ${locked} value="${state.level}"></label>
-        <label>Faction<select name="faction" ${locked}>${[['','Not set'],['USEC','USEC'],['BEAR','BEAR']].map(([value,label]) => `<option value="${value}">${label}</option>`).join('')}</select></label></div>
-        <details class="profile-traders profile-unlocks"><summary>Prestige and edition</summary>
-          <div class="profile-fields"><label>Prestige rank<input name="prestige" type="number" min="0" step="1" placeholder="Unknown" value="${esc(original.prestige ?? '')}" ${locked}></label>
-          <label>Edge of Darkness entitlement<select name="eodEntitlement" ${locked}>
-            <option value="">Unknown</option><option value="yes">Owned, including upgrades</option><option value="no">Never owned</option>
-          </select></label></div></details>
-        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary><p class="profile-trader-help">Auto follows your quest journal. Select a loyalty level to record your in-game level.</p>
+        <label>Character level<input type="number" name="level" min="1" max="79" step="1" required ${locked} value="${state.level}"></label>
+        ${characterFields({locked:Boolean(locked)})}
+        <details class="profile-traders"><summary>Prestige</summary>
+          <label>Prestige rank<input name="prestige" type="number" min="0" step="1" placeholder="Unknown" value="${esc(original.prestige ?? '')}" ${locked}></label></details>
+        ${traderRows ? `<details class="profile-traders"><summary>Trader records</summary><p class="profile-trader-help">Auto follows your quest journal. Select a loyalty level to record your in-game level. Clear standing to reset it.</p>
           ${kordSale ? '<p class="profile-trader-help">The Kord Breach finale temporarily opens LL4 shops through December 7 at 12:00 UTC. Your journal tracks permanent quest unlocks. <a href="https://t.me/escapefromtarkovEN/7033" target="_blank" rel="noopener noreferrer">Event details</a></p>' : ''}${traderRows}</details>` : ''}
         <button class="btn primary" type="submit" ${locked}>Save profile</button>
       </form></div>`;
     const traderFields = dialog.querySelectorAll('[data-trader-level], [data-trader-standing]');
-    dialog.querySelector('[name="faction"]').value = original.faction;
-    const entitlement = dialog.querySelector('[name="eodEntitlement"]');
-    entitlement.value = original.eodEntitlement == null ? '' : original.eodEntitlement ? 'yes' : 'no';
-    if (['prestige','eodEntitlement'].includes(traderId)) {
-      const field = dialog.querySelector('[name="' + traderId + '"]');
+    const profileForm = dialog.querySelector('#profile-form');
+    bindCharacterFields(profileForm,original,() => {
+      const identity = readCharacterFields(profileForm);
+      for (const input of profileForm.querySelectorAll('[data-trader-standing]')) {
+        const id = input.dataset.traderStanding;
+        const automatic = original.traderStanding[id] == null && usesDefaultStanding(input);
+        const baseline = traderStanding(identity,id,mode).baseline;
+        input.dataset.baseline = String(baseline ?? '');
+        if (automatic) input.value = input.dataset.baseline;
+      }
+    });
+    if (['prestige','eodEntitlement','edition'].includes(traderId)) {
+      let field = profileForm.elements[traderId];
+      if (field.closest('label').hidden) field = profileForm.elements.edition;
       const details = field.closest('details');
-      details.open = true;
-      traderFocus = field.disabled ? details.querySelector('summary') : field;
+      if (details) details.open = true;
+      traderFocus = field.disabled ? details?.querySelector('summary') : field;
     }
     for (const input of dialog.querySelectorAll('[data-trader-level]')) {
       input.value = String(original.traderLevels?.[input.dataset.traderLevel] ?? '');
@@ -492,9 +550,8 @@ function showOverlay(kind, traderId, traderMetric) {
       const form = event.currentTarget;
       if (!form.reportValidity() || isSeasonReadOnly()) return;
       const fields = form.elements;
-      const edits = {name: fields.name.value.trim() || 'Operator', level: Number(fields.level.value), faction: fields.faction.value,
-        prestige: fields.prestige.value === '' ? null : Number(fields.prestige.value),
-        eodEntitlement: fields.eodEntitlement.value === '' ? null : fields.eodEntitlement.value === 'yes'};
+      const edits = {name: fields.name.value.trim() || 'Operator', level: Number(fields.level.value), ...readCharacterFields(form),
+        prestige: fields.prestige.value === '' ? null : Number(fields.prestige.value)};
       if (edits.prestige !== null && !Number.isSafeInteger(edits.prestige)) return;
       const patch = Object.fromEntries(Object.entries(edits).filter(([key,value]) => value !== original[key]));
       for (const input of traderFields) {
@@ -502,6 +559,7 @@ function showOverlay(kind, traderId, traderMetric) {
         const id = input.dataset.traderLevel ?? input.dataset.traderStanding;
         const value = input.value === '' ? undefined : Number(input.value);
         if (value === original[key]?.[id]) continue;
+        if (key === 'traderStanding' && original[key]?.[id] == null && usesDefaultStanding(input)) continue;
         patch[key] ??= {...state[key]};
         if (value === undefined) delete patch[key][id];
         else patch[key][id] = value;
@@ -565,7 +623,9 @@ async function sync(force = false) {
     if (changed) {
       preserveInteraction(content,renderPage);
       if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
-      if (dialog.open && overlay === 'profile' && previousKey !== storageKey) showOverlay('profile');
+      if (dialog.open && previousKey !== storageKey) dialog.close();
+      if (dialog.open && overlay === 'setup' && isSeasonReadOnly()) dialog.close();
+      promptForProfile();
     }
   } catch {
     if (job === generation) data = {...data,source:{...data.source,status:'offline'}};
@@ -592,7 +652,10 @@ shell.addEventListener('click', e => {
 });
 dialog.addEventListener('click', e => {
   const el = e.target.closest('button');
-  if (el?.hasAttribute('data-dismiss') || e.target === dialog && (e.clientX < dialog.getBoundingClientRect().left || e.clientX > dialog.getBoundingClientRect().right || e.clientY < dialog.getBoundingClientRect().top || e.clientY > dialog.getBoundingClientRect().bottom)) dialog.close();
+  if (el?.hasAttribute('data-dismiss') || e.target === dialog && (e.clientX < dialog.getBoundingClientRect().left || e.clientX > dialog.getBoundingClientRect().right || e.clientY < dialog.getBoundingClientRect().top || e.clientY > dialog.getBoundingClientRect().bottom)) {
+    if (overlay === 'setup') deferSetup();
+    dialog.close();
+  }
   if (!el?.dataset.result) return;
   const {kind,result} = el.dataset;
   if (kind === 'Tool') go(result);
@@ -600,14 +663,15 @@ dialog.addEventListener('click', e => {
   else if (kind === 'Skill') { focusSkill(result); go('skills'); }
   else openItem(result);
 });
-dialog.addEventListener('close',() => { overlay = ''; });
+dialog.addEventListener('cancel',() => { if (overlay === 'setup') deferSetup(); });
+dialog.addEventListener('close',() => { if (!dialog.open) overlay = ''; });
 document.querySelector('.skip').addEventListener('click', e => {
   e.preventDefault();
   content?.focus();
 });
 matchMedia('(max-width:740px)').addEventListener('change',() => setNav(false));
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && data && !pendingMode) { e.preventDefault(); showOverlay('search'); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && data && !pendingMode) { e.preventDefault(); if (!dialog.open || overlay !== 'setup') showOverlay('search'); }
   if (e.key === 'Escape') setNav(false);
   if (e.key === 'Enter' && overlay === 'search' && e.target.matches('input')) dialog.querySelector('[data-result]')?.click();
 });
@@ -617,13 +681,14 @@ document.addEventListener('error', e => {
 window.addEventListener('storage', e => {
   if (e.key !== storageKey || !data || pendingMode || storageFailed) return;
   state = readProfile();
+  if (dialog.open && overlay === 'setup' && state.faction && state.edition) dialog.close();
   preserveInteraction(content,renderPage);
   if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
 });
 window.addEventListener('hashchange',() => {
   readRoute();
   mapEntry = Symbol('map entry');
-  setNav(false); if (dialog.open) dialog.close();
+  setNav(false); if (dialog.open && overlay !== 'setup') dialog.close();
   const target = linkedMode();
   if (target && target !== (pendingMode || mode)) void switchMode(target);
   else renderPage();
@@ -639,6 +704,8 @@ function refreshIfDue() {
     renderPage();
     if (dialog.open && overlay === 'item') fillItem();
     if (dialog.open && overlay === 'profile') showOverlay('profile');
+    if (dialog.open && overlay === 'setup' && isSeasonReadOnly()) dialog.close();
+    promptForProfile();
   } else if (Date.now() - lastAttempt < 15 * 60 * 1000) return;
   lastAttempt = Date.now();
   void sync();

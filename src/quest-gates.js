@@ -41,7 +41,7 @@ const stickToIt = [
 ];
 
 // This purchase entitlement survives an upgrade to The Unheard Edition. The
-// current edition alone can't establish it. The source lists both variants.
+// current Unheard edition alone cannot establish that purchase history.
 // Quest list cross-checked against the Wiki, the provider IDs and
 // https://github.com/sp-tarkov/server-csharp/issues/808
 const edgeOfDarkness = [{
@@ -52,6 +52,11 @@ const edgeOfDarkness = [{
 
 const gatesByQuest = new Map([
   ...driveTasks.map(id => [id, boreasDrives]),
+  ['666314a50aa5c7436c00908a', [{
+    id:'old-patterns-edition', profileField:'edition', excludedEdition:'unheard',
+    label:'Old Patterns is offered to editions other than The Unheard Edition',
+    source:'https://escapefromtarkov.fandom.com/wiki/Old_Patterns',
+  }]],
   ['69c26c07683c9831020018c7', stickToIt],
   ['666314b4d7f171c4c20226c3', edgeOfDarkness], // The Good Times - Part 1
   ['666314bafd5ca9577902e03a', edgeOfDarkness], // The Good Times - Part 2

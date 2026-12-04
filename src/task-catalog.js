@@ -1,3 +1,4 @@
+import { withEventCatalog } from './event-catalog.js';
 import { withKappaRoute } from './kappa.js';
 import { withQuestStartReference } from './quest-start-reference.js';
 import lightkeeper from './lightkeeper.json' with {type:'json'};
@@ -38,9 +39,8 @@ function addAccessChain(quests, mode) {
   return result;
 }
 
-// tarkov.dev's tasks feed is a roster of persistent authored tasks. Its "restartable" flag
-// means a quest can be retried after failure. Daily and weekly operational assignments
-// belong to a character and are absent from this feed.
+// Event membership uses documented task IDs. A restartable task or a rotating
+// operational assignment is not evidence that it belongs to a named event.
 export function withTaskCatalog(data, reference) {
   const mode = data.source.mode;
   const season = data.source.season?.id;
@@ -50,7 +50,9 @@ export function withTaskCatalog(data, reference) {
     && (mode !== 'seasonal' || !record.seasonIds || record.seasonIds.includes(season));
   const chapters = reference.source.modes.includes(mode) ? reference.chapters.filter(applies) : [];
   const chapterIds = new Set(reference.chapters.map(chapter => chapter.id));
-  const providerTasks = data.quests.filter(quest => quest.kind !== 'story' && quest.supplement !== 'lightkeeper');
+  const eventCatalog = withEventCatalog(data);
+  const eventQuests = eventCatalog.quests.filter(quest => quest.kind === 'event');
+  const providerTasks = eventCatalog.quests.filter(quest => quest.kind !== 'story' && quest.kind !== 'event' && quest.supplement !== 'lightkeeper');
   const nativeById = new Map(providerTasks.map(quest => [quest.id, quest]));
   const side = providerTasks.filter(quest => !chapterIds.has(quest.id)).map(quest =>
     quest.kind === 'side' ? quest : { ...quest, kind: 'side' });
@@ -84,6 +86,8 @@ export function withTaskCatalog(data, reference) {
   });
 
   const storySeasonVerified = mode === 'seasonal' ? Boolean(season && reference.source.seasonIds?.includes(season)) : null;
-  const catalog = { ...data, quests: [...addAccessChain(side, mode), ...story], storySource: reference.source, storyScope: scope, storySeasonVerified };
-  return withKappaRoute(withQuestStartReference(catalog));
+  const catalog = withQuestStartReference({ ...data, quests: [...addAccessChain(side, mode), ...story, ...eventQuests],
+    storySource: reference.source, storyScope: scope, storySeasonVerified });
+  const permanent = withKappaRoute({ ...catalog, quests: catalog.quests.filter(q => q.kind !== 'event') });
+  return { ...permanent, events: eventCatalog.events, quests: [...permanent.quests, ...catalog.quests.filter(q => q.kind === 'event')] };
 }

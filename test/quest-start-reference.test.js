@@ -45,7 +45,7 @@ test('each mode retains its original floors, branches and eligibility even when 
   assert.equal(withQuestStartReference(future), future);
 });
 
-test('documented unlock edges, starter access and event availability keep their individual sources', () => {
+test('documented unlock edges, starter access and reissued side tasks keep their individual sources', () => {
   for (const [mode, snapshot] of Object.entries(snapshots)) {
     const data = withQuestStartReference(snapshot);
     assert.ok(bySlug(data, 'acquaintance').requirements.some(r => r.id === '5d2495a886f77425cd51e403' && r.source));
@@ -53,7 +53,8 @@ test('documented unlock edges, starter access and event availability keep their 
     const hunt = bySlug(data, 'the-huntsman-path-sellout');
     assert.ok(hunt.gates.traders.some(r => r.trader === 'Jaeger' && r.value === 2 && r.source));
     const face = bySlug(data, 'a-familiar-face');
-    assert.equal(face.startReference.offerCheck.id, face.id + ':verify-offer');
+    assert.equal(face.startReference.offerCheck, undefined);
+    assert.ok(face.startReference.notes.some(note => note.source.startsWith('https://wikiwiki.jp/eft/Skier/')));
     assert.ok(face.gates.missingFields.includes('otherRequirements'));
     const fuel = bySlug(data, 'fuel-shortage');
     if (mode === 'seasonal') assert.ok(!fuel.gates.traders.length && fuel.startReference.notes.length);

@@ -3907,43 +3907,28 @@
       "tasks": {
         "6a763df2161e4b45b1015663": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/a-familiar-face/",
-          "offerCheck": {
-            "id": "6a763df2161e4b45b1015663:verify-offer",
-            "label": "Confirm that Skier currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.",
+              "source": "https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face..."
             }
           ]
         },
         "6a763f35ce9a947b4d0918b6": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/scope-the-clearing/",
-          "offerCheck": {
-            "id": "6a763f35ce9a947b4d0918b6:verify-offer",
-            "label": "Confirm that Skier currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.",
+              "source": "https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing"
             }
           ]
         },
         "6a764462e432ba0a190a7fe9": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/ease-the-move/",
-          "offerCheck": {
-            "id": "6a764462e432ba0a190a7fe9:verify-offer",
-            "label": "Confirm that Peacekeeper currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.",
+              "source": "https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move"
             }
           ]
         },
@@ -4261,43 +4246,28 @@
       "tasks": {
         "6a763df2161e4b45b1015663": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/a-familiar-face/",
-          "offerCheck": {
-            "id": "6a763df2161e4b45b1015663:verify-offer",
-            "label": "Confirm that Skier currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.",
+              "source": "https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face..."
             }
           ]
         },
         "6a763f35ce9a947b4d0918b6": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/scope-the-clearing/",
-          "offerCheck": {
-            "id": "6a763f35ce9a947b4d0918b6:verify-offer",
-            "label": "Confirm that Skier currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.",
+              "source": "https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing"
             }
           ]
         },
         "6a764462e432ba0a190a7fe9": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/ease-the-move/",
-          "offerCheck": {
-            "id": "6a764462e432ba0a190a7fe9:verify-offer",
-            "label": "Confirm that Peacekeeper currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.",
+              "source": "https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move"
             }
           ]
         },
@@ -6335,15 +6305,10 @@
         },
         "6a763df2161e4b45b1015663": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/a-familiar-face/",
-          "offerCheck": {
-            "id": "6a763df2161e4b45b1015663:verify-offer",
-            "label": "Confirm that Skier currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.",
+              "source": "https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face..."
             },
             {
               "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
@@ -6354,15 +6319,10 @@
         },
         "6a763f35ce9a947b4d0918b6": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/scope-the-clearing/",
-          "offerCheck": {
-            "id": "6a763f35ce9a947b4d0918b6:verify-offer",
-            "label": "Confirm that Skier currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.",
+              "source": "https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing"
             },
             {
               "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
@@ -6373,15 +6333,10 @@
         },
         "6a764462e432ba0a190a7fe9": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/ease-the-move/",
-          "offerCheck": {
-            "id": "6a764462e432ba0a190a7fe9:verify-offer",
-            "label": "Confirm that Peacekeeper currently offers this Shifting Balance task",
-            "source": "https://tarkov-market.com/events/shifting-balance"
-          },
           "notes": [
             {
-              "text": "This task appears in the current feed. Tarkov Market records its Shifting Balance event as ended, with no confirmed end date.",
-              "source": "https://tarkov-market.com/events/shifting-balance"
+              "text": "The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.",
+              "source": "https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move"
             },
             {
               "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",

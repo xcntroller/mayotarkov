@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { bindQuests, focusQuest, renderQuests } from '../src/quests.js';
 import { questAvailability } from '../src/availability.js';
+import chapters from '../src/story-chapters.json' with { type: 'json' };
 import { esc, icon } from '../src/ui.js';
 
 const side = { id: 'legacy-side', name: 'Supply request', trader: 'Therapist', maps: ['Customs'], objectives: [
@@ -189,4 +190,32 @@ test('a side requirement links to its chapter and the recorded step replaces man
   assert.match(proof.textContent, /Boreas · Deliver the C-1 hard drives/);
   assert.ok(proof.closest('li').querySelector('.q-condition-met'));
   assert.ok(proof.closest('li').querySelector('a').href.startsWith('https://'));
+});
+
+test('Falling Skies distinguishes edition waivers from recorded chapter steps when the profile changes', t => {
+  const { ctx, container, get } = tracker(t, 'falling-skies-edition');
+  const chapter = chapters.chapters.find(q => q.slug === 'falling-skies');
+  const step = chapter.objectives.find(o => o.description === 'Reach Loyalty Level 2 with Prapor');
+  const selector = `[data-objective="${step.id}"]`;
+  ctx.data.quests = [{ ...chapter, kind: 'story' }];
+  ctx.state.edition = 'standard';
+  ctx.openQuest(chapter.id);
+  const progress = () => get('.q-objective-section progress');
+  assert.equal(get(selector).checked, false);
+  assert.equal(progress().max, chapter.objectives.length);
+  get(selector).click();
+  assert.equal(progress().value, 1);
+  ctx.update({ edition: 'prepare-for-escape' });
+  assert.equal(container.querySelector(selector), null);
+  const waived = get('.q-waived-step');
+  assert.match(waived.textContent, /Reach Loyalty Level 2 with Prapor\s+Waived by edition/);
+  assert.match(waived.querySelector('a').href, /Falling_Skies/);
+  assert.equal(progress().max, chapter.objectives.length - 1);
+  assert.equal(progress().value, 0);
+  assert.deepEqual(ctx.state.completedObjectives[chapter.id], [step.id]);
+  ctx.update({ edition: 'left-behind' });
+  assert.equal(get(selector).checked, true);
+  assert.equal(container.querySelector('.q-waived-step'), null);
+  assert.equal(progress().max, chapter.objectives.length);
+  assert.equal(progress().value, 1);
 });

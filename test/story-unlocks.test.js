@@ -96,7 +96,6 @@ test('PvE tutorial evidence replaces only the documented missing field and prese
   const id = '6a763df2161e4b45b1015663';
   const base = catalogs.pve.quests.find(q => q.id === id);
   const evaluateFields = (missingFields, profile) => {
-    // Isolate the source field; the live catalogue also checks the event offer.
     const quest = { ...base, startReference: undefined, gates: { ...base.gates, incomplete: true, missingFields } };
     const catalog = { source: { mode: 'pve' }, quests: [quest, { ...tour, kind: 'story' }] };
     return questAvailability(catalog, { level: 79, traderLevels: { '58330581ace78e27b8b10cee': 2 }, ...profile }).get(id);
@@ -177,17 +176,37 @@ test('fresh and existing characters report trader access from this character’s
   }
 });
 
-test('the Shifting Balance event offer stays separate from a known Ground Zero tutorial milestone', () => {
-  const id = '6a763df2161e4b45b1015663';
-  const state = { level:20, traderLevels:{ '58330581ace78e27b8b10cee':2 },
-    completedObjectives:{[tour.id]:['6895bc04162304804bdc056e']} };
-  const withoutOffer = questAvailability(catalogs.pve,state).get(id);
-  assert.equal(withoutOffer.status,'needs-confirmation');
-  const offer = withoutOffer.reasons.filter(r => r.key === id + ':verify-offer');
-  assert.equal(offer.length,1);
-  assert.match(offer[0].source, /shifting-balance/);
-  const known = questAvailability(catalogs.pve,{ ...state, confirmedGates:[offer[0].key] }).get(id);
-  assert.equal(known.status,'available');
+test('Shifting Balance has independent historical and reissued quest starts and progress', () => {
+  const id = '6a763df2161e4b45b1015663', tutorial = '6895bc04162304804bdc056e';
+  const afterClosure = Date.parse('2026-12-05T00:00:00Z');
+  for (const data of Object.values(catalogs)) {
+    const current = data.quests.find(q => q.id === id);
+    const archived = data.quests.find(q => q.kind === 'event' && q.providerQuestId === id);
+    const support = data.quests.find(q => q.id === '6a763c7bd31fb1191903fc15' || q.providerQuestId === '6a763c7bd31fb1191903fc15');
+    assert.equal(current.kind,'side');
+    assert.equal(current.requirements.length,0);
+    assert.ok(current.gates.traders.some(r => r.trader === 'Skier' && r.value === 2));
+    assert.equal(current.startReference.offerCheck,undefined);
+    assert.ok(archived && support);
+    assert.notEqual(archived.id,current.id);
+    assert.ok(archived.requirements.some(r => r.id === support.id && r.statuses.includes('complete')));
+    const state = {level:20,traderLevels:{ '58330581ace78e27b8b10cee':2 },
+      completedObjectives:{[tour.id]:[tutorial]},completedQuests:[support.id],
+      confirmedGates:[id + ':verify-offer',archived.id + ':verify-offer']};
+    const result = questAvailability(data,state,afterClosure);
+    assert.equal(result.get(id).status,'available');
+    const historical = result.get(archived.id);
+    assert.equal(historical.eventStatus,'archived');
+    assert.equal(historical.status,'blocked');
+    if (data.source.mode === 'pve') {
+      const byTutorial = questAvailability(data,{...state,confirmedGates:[]},afterClosure).get(id);
+      assert.equal(byTutorial.status,'available');
+      assert.ok(byTutorial.reasons.some(r => r.objectiveId === tutorial && r.state === 'met'));
+    }
+    const recorded = questAvailability(data,{...state,completedQuests:[archived.id]},afterClosure);
+    assert.equal(recorded.get(archived.id).status,'completed');
+    assert.equal(recorded.get(id).status,'available');
+  }
 });
 
 test('an active Introduction blocks higher Jaeger loyalty until character evidence establishes access', () => {

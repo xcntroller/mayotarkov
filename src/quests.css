@@ -82,6 +82,10 @@
 .q-dossier input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer; }
 .q-objectives input:checked + span { color: var(--muted); text-decoration: line-through; }
 .q-objectives small { margin-left: 4px; color: var(--muted); font-size: .8rem; }
+.q-waived-step { display: inline-flex; align-items: start; gap: 10px; line-height: 1.45; }
+.q-waived-step .icon { flex: none; margin-top: 3px; color: var(--muted); }
+.q-waived-step small { display: block; margin: 0; color: var(--accent); }
+.q-waived-step a { color: var(--muted); text-decoration: underline; text-underline-offset: .2em; }
 .q-conditions > li { display: grid; grid-template-columns: 102px 1fr; align-items: start; gap: 12px; font-size: .94rem; line-height: 1.45; }
 .q-evidence { display: block; color: var(--muted); }
 .q-condition-state { display: inline-flex; align-items: center; gap: 6px; padding-top: 2px; font-size: .81rem; }

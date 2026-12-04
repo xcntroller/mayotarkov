@@ -42,8 +42,8 @@ async function mount(t, name) {
   function pointer(target, type, relatedTarget = null, pointerType = 'mouse') {
     target.dispatchEvent(new window.PointerEvent(type, {bubbles:true, relatedTarget, pointerType}));
   }
-  const highlighted = () => [...body.querySelectorAll('.is-quest-highlighted[data-qm-pin], .is-quest-highlighted[data-qm-area]')]
-    .map(marker => marker.dataset.qmPin ?? 'area').sort();
+  const highlighted = () => [...body.querySelectorAll('.qm-sheet .is-quest-highlighted')]
+    .map(marker => marker.dataset.qmOtherFloor ? 'floor-' + marker.dataset.qmOtherFloor : marker.dataset.qmPin ?? 'area').sort();
   return {el, pointer, highlighted, syncs};
 }
 
@@ -60,14 +60,15 @@ test('hover highlights every visible position for the sidebar quest including sh
   const heading = el('[data-qm-quest="story"] summary strong');
   const objective = el('[data-qm-objective="pickup"] strong');
   pointer(heading, 'pointerover');
-  // The shared pin is indexed by the other quest. The upper-floor pin remains off the map.
-  assert.deepEqual(highlighted(), ['0', '3', 'area']);
+  // The shared pin is indexed by the other quest. The upper-floor location stays a preview on this floor.
+  assert.deepEqual(highlighted(), ['0', '3', 'area', 'floor-4']);
   pointer(heading, 'pointerout', objective);
   pointer(objective, 'pointerover', heading);
-  assert.deepEqual(highlighted(), ['0', '3', 'area']);
+  assert.deepEqual(highlighted(), ['0', '3', 'area', 'floor-4']);
   assert.equal(toggles.mock.callCount(), 1);
   assert.ok(sheet.classList.contains('has-quest-highlight'));
   assert.equal(el('[data-qm-pin="4"]'), null);
+  assert.ok(el('[data-qm-other-floor="4"]').classList.contains('is-quest-highlighted'));
   assert.equal(el('[data-qm-pin="1"]').getAttribute('aria-pressed'), 'true');
   assert.equal(el('.qm-picked h3').textContent, 'Alpha task');
   assert.equal(el('.qm-sheet'), sheet);
@@ -88,17 +89,17 @@ test('keyboard focus previews a sidebar quest, while touch and list-only objecti
   pointer(summary, 'pointerover', null, 'touch');
   assert.deepEqual(highlighted(), []);
   summary.focus();
-  assert.deepEqual(highlighted(), ['0', '3', 'area']);
+  assert.deepEqual(highlighted(), ['0', '3', 'area', 'floor-4']);
   const jump = card.querySelector('[data-qm-jump="3"]');
   jump.focus();
-  assert.deepEqual(highlighted(), ['0', '3', 'area']);
+  assert.deepEqual(highlighted(), ['0', '3', 'area', 'floor-4']);
   el('[data-qm-select="floor"]').focus();
   assert.deepEqual(highlighted(), []);
-  const markerCount = el('.qm-sheet').querySelectorAll('[data-qm-pin], [data-qm-area]').length;
+  const markerCount = el('.qm-sheet').querySelectorAll('[data-qm-pin], [data-qm-area], [data-qm-other-floor]').length;
   const unplaced = el('[data-qm-quest="unplaced"] summary');
   pointer(unplaced, 'pointerover');
   assert.deepEqual(highlighted(), []);
-  assert.equal(el('.qm-sheet').querySelectorAll('[data-qm-pin], [data-qm-area]').length, markerCount);
+  assert.equal(el('.qm-sheet').querySelectorAll('[data-qm-pin], [data-qm-area], [data-qm-other-floor]').length, markerCount);
   assert.ok(el('[data-qm-quest="unplaced"] .qm-unplaced'));
   assert.equal(el('[data-qm-quest="unplaced"] [data-qm-jump]'), null);
   assert.equal(el('.qm-picked'), null);

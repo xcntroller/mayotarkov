@@ -106,8 +106,8 @@ test('floor links restore the requested layer and objective jumps switch floors 
   render();
   assert.equal(el('.qm-sheet img').getAttribute('src'), '/upper.svg');
   assert.equal(el('[data-qm-select="floor"] option[selected]').textContent,'Second floor');
-  assert.equal(el('.qm-pin').dataset.qmPin, '1');
-  assert.equal(body.querySelectorAll('.qm-pin').length,1);
+  assert.equal(el('[data-qm-pin]').dataset.qmPin, '1');
+  assert.equal(body.querySelectorAll('[data-qm-pin]').length,1);
   assert.ok(el('[data-qm-jump="3"]').textContent.includes('Floor unverified'));
   el('[data-qm-jump="2"]').click();
   assert.equal(synced.floor, 'deck');
@@ -122,7 +122,7 @@ test('floor links restore the requested layer and objective jumps switch floors 
   ctx.mapParams = new URLSearchParams(synced);
   render();
   assert.equal(el('[data-qm-select="floor"] option[selected]').value, 'base');
-  assert.equal(body.querySelectorAll('.qm-pin').length,2);
+  assert.equal(body.querySelectorAll('[data-qm-pin]').length,2);
 });
 
 test('loads the selected mode independently and ignores a late atlas after switching', async t => {

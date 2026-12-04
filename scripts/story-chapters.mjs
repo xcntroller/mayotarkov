@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
-import { rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { boreasLocations, fenceAlternatives, ticketLocations, traderMenuObjectives } from './story-map-references.mjs';
 
+import { gunzipSync } from 'node:zlib';
+import { attachStoryItemNeeds, storyPlannerSources } from './story-objective-references.mjs';
+import { attachStoryRaidSteps } from './story-raid-references.mjs';
+
+const itemSnapshot = await readFile(new URL('../public/data/snapshot.json.gz', import.meta.url));
+const { items } = JSON.parse(gunzipSync(itemSnapshot));
 const tracker = 'https://tarkovtracker.org/api/tarkov/';
 const apiModes = { regular: 'regular', pve: 'pve', seasonal: 'pvp-season' };
 const markerRevision = '26e334a29f68743eedce4bd175a6e608354afb59';
@@ -156,6 +162,8 @@ function normalizeChapter(chapter) {
   };
   if (chapter.mutuallyExclusiveQuestPairs) result.mutuallyExclusiveQuestPairs = chapter.mutuallyExclusiveQuestPairs;
   if (endings.length) result.endings = endings;
+  attachStoryItemNeeds(result, items);
+  attachStoryRaidSteps(result);
   return result;
 }
 
@@ -171,6 +179,7 @@ const catalogue = {
     coordinates: 'Community placements checked in game, in tarkov.dev world X/Z units. The floor is the storey selected in the editor. Areas retain their original polygon vertices.',
     coordinateGuide: mapProject + '/blob/' + markerRevision + '/mapdata/README.md',
     endingsGuide,
+    planner: storyPlannerSources,
     referenceGuides: ['https://escapefromtarkov.fandom.com/wiki/The_Ticket', 'https://escapefromtarkov.fandom.com/wiki/Boreas', 'https://consolepcgaming.com/escape-from-tarkov-the-ticket-quest-guide/'],
     credits: [
       { name: 'Lab and the TarkovTracker.org tarkov-data-overlay contributors', work: 'Story reference structure', license: 'MIT', url: 'https://github.com/Wilsman/tarkov-data-overlay/blob/232895c066ce60bec2f5f366183abe6c388236eb/package.json' },

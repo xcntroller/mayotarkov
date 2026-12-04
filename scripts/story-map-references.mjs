@@ -2,8 +2,10 @@
 // ID and wording to a location. Only a named legacy ID with verified wording supplies geometry.
 // The chapter guide distinguishes the approach and intercom on Shoreline from the raid inside Terminal.
 // https://escapefromtarkov.fandom.com/wiki/The_Ticket
+// Patch 1.1.5.0 moved Prapor's camp after the community placement was recorded.
+export const icebreakerPatch = 'https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503';
 export const ticketLocations = [
-  ["67bc700fbbf2563b14c50abc", "Locate the camp of Prapor's people on Lighthouse", "Lighthouse", "the-ticket-opt-1", "Locate Prapor's camp on Lighthouse"],
+  ["67bc700fbbf2563b14c50abc", "Locate the camp of Prapor's people on Lighthouse", "Lighthouse"],
   ["68d9a1a4b21940c70508506e", "Find any clues about Prapor's people's intentions", "Lighthouse"],
   ["68dabd4ad16134208310ad64", "Talk to Lightkeeper", "Lighthouse"],
   ["692eb8a5997e309c890d4ac1", "Gain access to Lightkeeper", "Lighthouse", "the-ticket-opt-4", "Gain access to Lightkeeper"],

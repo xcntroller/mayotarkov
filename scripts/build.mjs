@@ -1,3 +1,4 @@
+import { buildCompanionZip } from './companion-zip.mjs';
 import { cp, mkdir, rm } from 'node:fs/promises';
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
@@ -6,4 +7,5 @@ await mkdir(dist, { recursive: true });
 await cp(new URL('public/', root), dist, { recursive: true });
 await cp(new URL('src/', root), new URL('src/', dist), { recursive: true });
 await cp(new URL('index.html', root), new URL('index.html', dist));
+await buildCompanionZip(root,dist);
 console.log('Built Tarkov Buddy in dist/');

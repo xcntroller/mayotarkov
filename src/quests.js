@@ -53,13 +53,15 @@ function applyNavigation(ctx, mode) {
   if (ctx.questTab === 'storyline') mode.kind = 'story';
   else if (ctx.questTab === 'side') mode.kind = 'side';
   if (Object.hasOwn(taskKinds, ctx.requestedTaskKind)) mode.kind = ctx.requestedTaskKind;
+  if (ctx.questIndexEntry) mode[mode.kind].dossierOpen = false;
   if (!requestedQuest) return;
   const quest = ctx.data.quests.find(q => q.id === requestedQuest);
   requestedQuest = '';
   if (quest && Object.hasOwn(taskKinds, kindOf(quest))) {
     mode.kind = kindOf(quest);
     const view = mode[mode.kind];
-    Object.assign(view, initialView(mode.kind), { selected: quest.id, dossierOpen: true });
+    if (!ctx.questFromIndex) Object.assign(view,initialView(mode.kind));
+    Object.assign(view,{selected:quest.id,dossierOpen:true});
     ctx.setTaskKind?.(mode.kind);
   }
 }
@@ -98,7 +100,8 @@ function prepareRows(ctx, view, results, quests) {
   const index = rows.findIndex(row => row.id === view.selected);
   if (index >= 0) view.page = Math.floor(index / pageSize);
   const shown = rows.slice(view.page * pageSize, (view.page + 1) * pageSize);
-  const selected = index >= 0 ? rows[index] : shown[0];
+  const openQuest = view.dossierOpen && quests.find(quest => quest.id === view.selected);
+  const selected = openQuest || (index >= 0 ? rows[index] : shown[0]);
   view.selected = selected?.id || '';
   if (!selected) view.dossierOpen = false;
   return { shown, selected, total: rows.length, catalogue: quests.length };
@@ -529,6 +532,10 @@ export function bindQuests(ctx, container) {
     if (list) list.scrollTop = view.scrollTop;
   };
   restoreIndex();
+  if (ctx.questIndexFocus) {
+    const row = [...root.querySelectorAll('[data-quest-select]')].find(button => button.dataset.questSelect === ctx.questIndexFocus);
+    (row || root.querySelector('[data-search]'))?.focus({preventScroll:true});
+  }
   root.addEventListener('scroll', event => {
     if (event.target.matches?.('.q-list')) view.scrollTop = event.target.scrollTop;
   }, true);
@@ -599,13 +606,13 @@ export function bindQuests(ctx, container) {
     const d = button.dataset;
     if (d.questSelect) {
       view.selected = d.questSelect; view.dossierOpen = true;
-      ctx.setSelectedQuest?.(d.questSelect);
+      ctx.setSelectedQuest?.(d.questSelect,'open');
       redraw();
       const mobile = root.ownerDocument.defaultView.matchMedia('(max-width: 700px)').matches;
       root.querySelector('.q-dossier h2')?.focus({ preventScroll: !mobile });
     } else if ('qBack' in d) {
       view.dossierOpen = false;
-      ctx.setSelectedQuest?.('');
+      if (ctx.setSelectedQuest?.('','index')) return;
       redraw();
       root.querySelector('.q-row[aria-current]')?.focus();
     } else if ('qPage' in d) {

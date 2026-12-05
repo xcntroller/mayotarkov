@@ -1,4 +1,5 @@
 import { buildCompanionZip } from './companion-zip.mjs';
+import { build as bundle } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -9,7 +10,19 @@ const dist = new URL('dist/', root);
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 await cp(new URL('public/', root), dist, { recursive: true });
-await cp(new URL('src/', root), new URL('src/', dist), { recursive: true });
+const source = new URL('src/',root);
+const webAssets = new URL('src/',dist);
+await mkdir(webAssets);
+for (const name of await readdir(source)) {
+  if (name.endsWith('.css') || name === 'profile-schema.json') await cp(new URL(name,source),new URL(name,webAssets));
+}
+await bundle({
+  entryPoints: [fileURLToPath(new URL('app.js',source))],
+  outfile: fileURLToPath(new URL('app.js',webAssets)),
+  bundle: true,
+  format: 'esm',
+  minify: true,
+});
 await cp(new URL('index.html', root), new URL('index.html', dist));
 await buildCompanionZip(root,dist);
 // The fingerprint identifies the actual download and website, including archive builds without Git.

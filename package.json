@@ -1,6 +1,6 @@
 {
   "name": "mayotarkov",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "fflate": "0.8.3",
     "happy-dom": "21.0.4"
   }

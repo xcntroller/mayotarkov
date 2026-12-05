@@ -42,7 +42,7 @@ const renders = new WeakMap();
 
 function currentView(ctx) {
   const key = (ctx.mode || 'regular') + '/' + (ctx.data.source?.season?.id || '');
-  if (!screens.has(key)) screens.set(key, {search:'', scope:'all', kind:'all', station:'', fir:'all', page:0, expanded:'', optionsSearch:'', optionsLimit:choicePage});
+  if (!screens.has(key)) screens.set(key, {search:'', scope:'all', kind:'all', station:'', fir:'all', page:0, expanded:'', optionsSearch:'', optionsLimit:choicePage, stockDrafts:new Map()});
   const view = screens.get(key);
   if (ctx.neededItemsParams && (!Object.hasOwn(view,'entry') || ctx.neededItemsEntry !== view.entry)) {
     const params = ctx.neededItemsParams;
@@ -297,16 +297,21 @@ function filters(ctx, view) {
 const quantity = count => count === null ? 'Unlisted' : number.format(count);
 const firBadge = (ctx, fir) => `<span class="ni-tag ni-${fir}">${ctx.icon(fir === 'required' ? 'check-check' : fir === 'quest' ? 'briefcase' : fir === 'unknown' ? 'circle-help' : 'circle-dot',12)}${firLabels[fir]}</span>`;
 
-function stockForm(ctx,item) {
+const stockChanged = (draft, saved) => draft && (draft.saved.total !== saved.total || draft.saved.fir !== saved.fir);
+
+function stockForm(ctx,item,view) {
   const {esc} = ctx, {total,fir} = materialStockFor(ctx.state,item.id);
   if (ctx.readOnly) return `<p class="ni-stored">${quantity(total)} owned · ${quantity(fir)} FiR</p>`;
+  const draft = view.stockDrafts.get(item.id);
+  const conflict = stockChanged(draft,{total,fir});
   return `<form class="ni-stock" data-ni-stock="${esc(item.id)}" aria-label="Stash for ${esc(item.name)}">
-    <label>Owned<input type="number" name="total" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" inputmode="numeric" required value="${total}"></label>
-    <label>Of these, FiR<input type="number" name="fir" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" inputmode="numeric" required value="${fir}"></label>
-    <div class="ni-stock-actions"><button class="btn" type="submit">Save stock</button>
+    <label>Owned<input id="ni-owned-${esc(item.id)}" type="number" name="total" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" inputmode="numeric" required value="${esc(draft?.values.total ?? total)}"></label>
+    <label>Of these, FiR<input id="ni-fir-${esc(item.id)}" type="number" name="fir" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" inputmode="numeric" required value="${esc(draft?.values.fir ?? fir)}"></label>
+    <div class="ni-stock-actions"><button class="btn" type="submit"${conflict ? ' disabled' : ''}>Save stock</button>
+      ${conflict ? '<button type="button" class="btn" data-ni-review-stock>Keep my draft</button><button type="button" class="ni-more" data-ni-discard-stock>Use saved counts</button>' : ''}
       <button type="button" class="ni-more" data-ni-add="ordinary">+1 ordinary</button>
       <button type="button" class="ni-more" data-ni-add="fir">+1 FiR</button></div>
-    <small data-ni-stock-status role="status"></small></form>`;
+    <small data-ni-stock-status role="status">${conflict ? `Saved stock changed to ${quantity(total)} owned · ${quantity(fir)} FiR. Review before saving.` : ''}</small></form>`;
 }
 
 function options(ctx, group, view) {
@@ -317,14 +322,14 @@ function options(ctx, group, view) {
       `<span class="ni-quest-item">${ctx.esc(o.name)} <small>${group.rows.some(row => row.station) ? 'Item details unavailable' : 'Quest inventory'}</small></span>` :
       `<button type="button" class="ni-item-link" data-ni-item="${ctx.esc(o.id)}">${ctx.esc(o.name)}${ctx.icon('arrow-up-right',14)}</button>`;
     if (!stockItemId(o.id)) return link;
-    if (group.options.length === 1) return link + stockForm(ctx,o);
+    if (group.options.length === 1) return link + stockForm(ctx,o,view);
     const stock = materialStockFor(ctx.state,o.id);
     const editing = view.stockItem === o.id;
     return `<div class="ni-option"><div>${link}
       ${ctx.readOnly ? `<small>${quantity(stock.total)} owned · ${quantity(stock.fir)} FiR</small>` :
         `<button type="button" class="ni-edit-stock" data-ni-edit-stock="${ctx.esc(o.id)}" aria-expanded="${editing}"
         aria-label="Edit stock for ${ctx.esc(o.name)}, ${quantity(stock.total)} owned">${quantity(stock.total)} owned ${ctx.icon('pencil',12)}</button>`}</div>
-      ${editing && !ctx.readOnly ? stockForm(ctx,o) : ''}</div>`;
+      ${editing && !ctx.readOnly ? stockForm(ctx,o,view) : ''}</div>`;
   }).join('');
   return `<div class="ni-choices">${buttons || '<p>No eligible items match.</p>'}</div>${choices.length > view.optionsLimit ?
     `<button type="button" class="ni-more" data-ni-more>Show more eligible items (${number.format(choices.length - view.optionsLimit)} more)</button>` : ''}`;
@@ -486,12 +491,15 @@ export function bindNeededItems(ctx, container) {
     const id = form.dataset.niStock;
     const group = groups.find(g => g.id === view.expanded);
     if (!group?.options.some(o => o.id === id)) return;
+    const draft = view.stockDrafts.get(id);
     let valid = false;
     const write = ctx.update(latest => {
       const current = materialStockFor(latest,id);
+      if (!origin && (view.stockDrafts.get(id) !== draft || stockChanged(draft,current))) return;
       const edit = origin ? {total:current.total+1, fir:current.fir + Number(origin === 'fir')} : changes;
       const patch = stockEditPatch(latest,id,edit);
       valid = Boolean(patch);
+      if (valid && !origin) view.stockDrafts.delete(id);
       return patch;
     });
     function finish() {
@@ -499,8 +507,9 @@ export function bindNeededItems(ctx, container) {
       if (page?.dataset.niCharacter !== root.dataset.niCharacter) return;
       const next = [...page.querySelectorAll('[data-ni-stock]')].find(el => el.dataset.niStock === id);
       if (!next) return;
-      next.querySelector('[data-ni-stock-status]').textContent = valid ? 'Stock saved.' : 'The stash changed. Check the current total and FiR count.';
-      next.querySelector(origin ? `[data-ni-add="${origin}"]` : '[type="submit"]').focus({preventScroll:true});
+      const review = next.querySelector('[data-ni-review-stock]');
+      if (!review) next.querySelector('[data-ni-stock-status]').textContent = valid ? 'Stock saved.' : 'The stash changed. Check the current total and FiR count.';
+      (review || next.querySelector(origin ? `[data-ni-add="${origin}"]` : '[type="submit"]')).focus({preventScroll:true});
     }
     if (write?.then) write.then(finish); else finish();
   }
@@ -510,11 +519,13 @@ export function bindNeededItems(ctx, container) {
     event.preventDefault();
     if (ctx.readOnly) return;
     const total = form.elements.namedItem('total'), fir = form.elements.namedItem('fir');
+    const saved = view.stockDrafts.get(form.dataset.niStock)?.saved ||
+      {total:Number(total.defaultValue),fir:Number(fir.defaultValue)};
     const changes = {};
     for (const input of [total,fir]) {
       const value = input.valueAsNumber;
       if (!Number.isSafeInteger(value) || value < 0) { input.reportValidity(); return; }
-      if (value !== Number(input.defaultValue)) changes[input.name] = value;
+      if (value !== saved[input.name]) changes[input.name] = value;
     }
     if (fir.valueAsNumber > total.valueAsNumber) {
       fir.setCustomValidity('Found-in-raid copies cannot exceed total owned.');
@@ -524,7 +535,14 @@ export function bindNeededItems(ctx, container) {
   });
   root.addEventListener('input', event => {
     const form = event.target.closest('[data-ni-stock]');
-    if (form) form.elements.namedItem('fir').setCustomValidity('');
+    if (form && event.target.matches('input')) {
+      const id = form.dataset.niStock;
+      const total = form.elements.namedItem('total'), fir = form.elements.namedItem('fir');
+      fir.setCustomValidity('');
+      const saved = view.stockDrafts.get(id)?.saved || materialStockFor(ctx.state,id);
+      if (total.value === String(saved.total) && fir.value === String(saved.fir) && !stockChanged({saved},materialStockFor(ctx.state,id))) view.stockDrafts.delete(id);
+      else view.stockDrafts.set(id,{saved,values:{total:total.value,fir:fir.value}});
+    }
     if (event.target.dataset.niFilter === 'search') filter('search',event.target.value);
     else if ('niOptionSearch' in event.target.dataset) { view.optionsSearch = event.target.value; view.optionsLimit = choicePage; paintOptions(); }
   });
@@ -537,6 +555,21 @@ export function bindNeededItems(ctx, container) {
     if (!button) return;
     const d = button.dataset;
     if (d.niAdd) saveStock(button.closest('[data-ni-stock]'),null,d.niAdd);
+    else if ('niReviewStock' in d || 'niDiscardStock' in d) {
+      const id = button.closest('[data-ni-stock]').dataset.niStock;
+      if ('niDiscardStock' in d) view.stockDrafts.delete(id);
+      else {
+        const draft = view.stockDrafts.get(id);
+        const saved = materialStockFor(ctx.state,id);
+        const values = {...draft.values};
+        for (const field of ['total','fir']) {
+          if (values[field] === String(draft.saved[field])) values[field] = String(saved[field]);
+        }
+        view.stockDrafts.set(id,{saved,values});
+      }
+      paintOptions();
+      output.querySelector('#ni-owned-' + CSS.escape(id))?.focus();
+    }
     else if (d.niEditStock) {
       if (ctx.readOnly) return;
       view.stockItem = view.stockItem === d.niEditStock ? '' : d.niEditStock;

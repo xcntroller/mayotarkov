@@ -60,8 +60,8 @@ function traderCard(group,market,evidence) {
   </article>`;
 }
 
-export function renderTraderRestockWatch() {
-  return `<details class="st-method st-restock" data-trader-restock-watch><summary>${icon('clock',15)} Trader restock watch</summary>
+export function renderTraderRestockWatch(open = false) {
+  return `<details class="st-method st-restock" data-trader-restock-watch${open ? ' open' : ''}><summary>${icon('clock',15)} Trader restock watch</summary>
     <div class="st-restock-head"><p data-restock-source role="status">Open to check the trader clocks.</p><button type="button" class="btn" data-restock-refresh>Refresh timers</button></div>
     <p class="st-restock-note">Reset times are reported by tarkov.dev. Stock and your remaining purchase limit are unknown. Prices use the current journal catalogue. Quest items require an ordinary, purchasable copy; check your stash, gear and listing availability.</p>
     <div data-restock-results></div>

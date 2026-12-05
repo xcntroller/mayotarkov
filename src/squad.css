@@ -1,6 +1,7 @@
 .squad-page { display: grid; gap: 20px; color: var(--text); }
 .squad-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.squad-heading h2, .squad-heading h3, .squad-mine, .squad-note { margin: 0; }
+.squad-heading h1, .squad-heading h2, .squad-mine, .squad-note { margin: 0; }
+.squad-section h2 { font-size: 1.17rem; }
 .squad-mine b { color: var(--accent); font-family: var(--mono); }
 .squad-note, .squad-message { color: var(--muted); font-size: .9rem; line-height: 1.55; }
 .squad-section, .squad-transfer { display: grid; gap: 12px; padding-top: 15px; border-top: 1px solid var(--line); }

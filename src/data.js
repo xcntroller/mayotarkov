@@ -78,8 +78,12 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     if (!activeSeason(after) || after.id !== before.id || after.start !== before.start || !feeds.season_en[after.name]) {
       throw new Error('Season changed while loading the catalogues.');
     }
-    const predatesSeason = values.some(feed => ['tasks', 'items'].includes(feed.name) && Date.parse(feed.modified) + 999 < after.start);
-    if (predatesSeason) throw new Error('Waiting for this season’s quest and item catalogues.');
+    const currentFeeds = values.filter(feed => feed.name === 'items' || feed.name === 'tasks');
+    // HTTP Last-Modified is only precise to a second. Missing evidence also
+    // leaves the previous complete catalogue in place until the mirror catches up.
+    if (!currentFeeds.every(feed => Date.parse(feed.modified) >= Math.floor(after.start / 1000) * 1000)) {
+      throw new Error('Waiting for this season’s dated quest and item catalogues.');
+    }
     feeds.season = after;
   }
   const sourceTime = values.find(feed => feed.name === 'items').modified;

@@ -239,9 +239,11 @@ test('a rollover during download, a stale task mirror or a regressed season keep
       return Response.json({data});
     }
     if (scenario === 'stale tasks' && url.endsWith('/tasks')) response.headers.set('Last-Modified', new Date(5000).toUTCString());
+    if (scenario === 'undated tasks' && url.endsWith('/tasks')) response.headers.delete('Last-Modified');
+    if (scenario === 'invalid item date' && url.endsWith('/items')) response.headers.set('Last-Modified', 'unknown');
     return response;
   });
-  for (scenario of ['rollover', 'stale tasks', 'regression']) {
+  for (scenario of ['rollover', 'stale tasks', 'undated tasks', 'invalid item date', 'regression']) {
     reads = 0;
     const result = await refreshData(snapshots.seasonal, {force:true});
     assert.equal(result.source.status, 'offline', scenario);

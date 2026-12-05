@@ -9,6 +9,8 @@ import { currentQuest } from './event-catalog.js';
 import { fleaFee } from './data.js';
 import { KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
 import { marketState, fleaGates, quoteStatus } from './stonks-strategies.js';
+import { hideoutProgress } from './hideout-progress.js';
+import { companionReservations } from './keep-sell-reservations.js';
 
 const keys = ['foundInRaid','ordinary','unknown'];
 const quantity = value => Number.isSafeInteger(value) && value >= 0;
@@ -27,13 +29,18 @@ function reasonFor(row) {
   const notes = [station ? (pinned ? 'Pinned upgrade' : row.next ? 'Next upgrade' : 'Later upgrade') : row.active ? 'Active quest' : 'Future quest'];
   if (row.conditional) notes.push(row.conditional);
   if (row.requiredPath) notes.push('Required for “' + row.requiredPath + '”');
-  if (alternatives) notes.push('One of ' + row.options.length + ' eligible items');
+  if (alternatives) {
+    const description = row.options.length <= 3 ? row.options.map(item => item.name).join(' / ') : row.need.groupLabel;
+    notes.push('One of ' + row.options.length + ' eligible items' + (description ? ' · ' + description : ''));
+  }
   if (findOnly) notes.push('Collection step only');
   if (!quantity(row.count)) notes.push('Quantity unlisted');
   if (row.need.consumed === false) notes.push('Reusable');
   notes.push(...(row.restrictions || []));
   return {scope:uncertain ? 'conditional' : scope, source:station ? 'hideout' : 'quest',
     id:station?.id || quest.id, label:station ? station.name + ' · level ' + row.level : quest.name,
+    ...(station ? {level:row.level} : {objective:row.objective.description}),
+    ...(alternatives ? {choiceId:row.id} : {}),
     count:quantity(row.count) ? row.count : null, fiR:row.fir, note:notes.join(' · '),
     nearTerm:scope==='now', reusable:row.need.consumed === false, ...(row.need.batchId ? {batch:row.need.batchId.startsWith('story-shared/') ? row.need.batchId : quest.id+'/'+row.need.batchId} : {})};
 }
@@ -44,18 +51,20 @@ function indexClaims(data,state,now,items,availability,recorded) {
     if (!claims.has(id)) claims.set(id,[]);
     claims.get(id).push(reason);
   };
+  const mode = data.source?.mode || 'regular';
+  const inMode = quest => !quest?.gates?.modes?.length || quest.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode);
   for (const row of collectNeededItems(data,state,now,availability)) {
+    if (!inMode(row.quest)) continue;
     const reason = reasonFor(row);
     for (const item of row.options) if (!item.unlisted) add(item.id,reason);
   }
   // An access key can be shared by a squad or used for several doors. A listed
   // lock is a reason to consider a key, not another consumable hand-in.
-  const mode = data.source?.mode || 'regular';
   const quests = (data.quests || []).filter(quest => currentQuest(quest,data,now));
   const scopes = questScopes(quests,state,recorded,mode,data.storySeasonVerified,availability);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
-    if (scope === null || quest.gates?.modes?.length && !quest.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode)) continue;
+    if (scope === null || !inMode(quest)) continue;
     const active = recorded.get(quest.id) === 'active';
     const complete = new Set(state.completedObjectives?.[quest.id] || []);
     const seen = new Set();
@@ -72,7 +81,7 @@ function indexClaims(data,state,now,items,availability,recorded) {
             if (seen.has(id)) continue;
             seen.add(id);
             add(id,{scope:'conditional',source:'quest',id:quest.id,label:quest.name,count:1,fiR:'unrestricted',
-              nearTerm:active,reusable:true,note:[active ? 'Active quest' : 'Future quest',scope,note].filter(Boolean).join(' · ')});
+              nearTerm:active,reusable:true,objective:obj.description,note:[active ? 'Active quest' : 'Future quest',scope,note].filter(Boolean).join(' · ')});
           }
         }
       }
@@ -187,7 +196,13 @@ export function createKeepSellPlanner(ctx, now = Date.now()) {
     return {reserve,future:reserveFor(future),all,reasons:list.map(publicReason),reasonCounts,
       stock:allocateHoldings(includeFuture ? all : reserve,holdings),sale:saleFor(ctx,market,item,traders,recorded)};
   }
-  return {advice,summary:itemId=>advice(itemId,null,false,true)};
+  const summary = itemId => advice(itemId,null,false,true);
+  let stations;
+  function companionSummary(itemId) {
+    stations ??= ctx.hideoutProgress || hideoutProgress(data,state,traders);
+    return {...summary(itemId),reservationPlan:companionReservations(indexed.get(itemId) || [],stations)};
+  }
+  return {advice,summary,companionSummary};
 }
 
 export function keepSellAdvice(ctx,itemId,holdings,includeFuture=false) {

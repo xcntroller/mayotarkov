@@ -12,7 +12,7 @@ export function makeCompanionPack(ctx, now = Date.now()) {
       id:item.id,name:item.name,shortName:item.shortName,width:item.width,height:item.height,stackMaxSize:item.stackMaxSize ?? null,
       types:Array.isArray(item.types) ? item.types.filter(type => typeof type === 'string') : [],
       image:item.image?.startsWith('/data/images/') ? 'https://assets.tarkov.dev/' + item.image.split('/').pop() : item.image,
-      advice:planner.summary(item.id),
+      advice:planner.companionSummary(item.id),
     }))};
 }
 

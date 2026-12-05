@@ -4,15 +4,26 @@ import { marketState, quoteStatus } from './stonks-strategies.js';
 
 const scope = ctx => ctx.mode + '/' + (ctx.data.source?.season?.id || '');
 const stamp = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
-const clocks = new Map();
+const clockFeeds = new Map();
 const panels = new WeakMap();
 const retryInterval = 2 * 60_000;
 
-function cachedClock(ctx) {
-  const saved = clocks.get(ctx.mode);
+// Keep one refresh state per mode's current season. Rebinding a Stonks view
+// after a profile or catalogue edit must neither request duplicate clocks nor
+// reset the two-minute automatic retry limit.
+function clockFeed(ctx) {
+  const key = scope(ctx);
+  let feed = clockFeeds.get(ctx.mode);
+  if (feed?.key !== key) {
+    feed = {key,evidence:null,lastAttempt:-Infinity,inFlight:null,error:''};
+    clockFeeds.set(ctx.mode,feed);
+  }
   const initial = ctx.data.traderRestocks;
-  return saved?.key === scope(ctx) && (!Number.isFinite(initial?.observedAt) || saved.evidence.observedAt >= initial.observedAt)
-    ? saved.evidence : initial;
+  const market = marketState(ctx,Date.now());
+  const valid = initial?.mode === ctx.mode && initial.seasonId === (ctx.mode === 'seasonal' ? market.source.season?.id : null) &&
+    Number.isFinite(initial.observedAt) && initial.observedAt <= market.now;
+  if (valid && (!feed.evidence || initial.observedAt > feed.evidence.observedAt)) feed.evidence = initial;
+  return feed;
 }
 
 function elapsed(time) {
@@ -70,13 +81,14 @@ export function bindTraderRestockWatch(ctx,root,analysis) {
   const status = panel.querySelector('[data-restock-source]');
   const button = panel.querySelector('[data-restock-refresh]');
   const results = panel.querySelector('[data-restock-results]');
-  let evidence = cachedClock(ctx);
-  let groups, loading = false, lastAttempt = -Infinity, error = '';
+  const feed = clockFeed(ctx);
+  let groups, watchedRequest;
   function paint(now) {
     const active = results.contains(root.ownerDocument.activeElement) ? root.ownerDocument.activeElement : null;
     const activeId = active?.dataset.stItem;
     const activeTrader = active?.closest('[data-restock-trader]')?.dataset.restockTrader;
     const market = marketState(ctx,now);
+    const evidence = feed.evidence;
     const ordered = (groups ||= traderRestockGroups(ctx,analysis,now)).map(group=>({group,clock:restockClock(market,evidence,group.id)}));
     const due = row => row.clock.kind === 'upcoming' ? row.clock.time : Infinity;
     ordered.sort((a,b)=>due(a)-due(b) || a.group.name.localeCompare(b.group.name));
@@ -92,6 +104,14 @@ export function bindTraderRestockWatch(ctx,root,analysis) {
   }
   function tick(now,auto = true) {
     const market = marketState(ctx,now);
+    const evidence = feed.evidence;
+    const loading = Boolean(feed.inFlight);
+    if (loading && watchedRequest !== feed.inFlight) {
+      watchedRequest = feed.inFlight;
+      watchedRequest.then(() => {
+        if (panel.isConnected && panel.open) paint(Date.now());
+      });
+    }
     const active = !market.closed && !market.modeMismatch;
     for (const el of panel.querySelectorAll('[data-restock-clock]')) {
       const clock = restockClock(market,evidence,el.dataset.restockClock);
@@ -104,35 +124,27 @@ export function bindTraderRestockWatch(ctx,root,analysis) {
     const note = market.closed ? 'Season archive · clocks inactive.' : loading ? 'Refreshing trader clocks…' : [
       validDate ? 'Provider observation · '+stamp.format(evidence.observedAt) : 'No dated trader clock feed.',
       !fresh && validDate ? 'Refresh for current clocks.' : '',
-      error,
+      feed.error,
     ].filter(Boolean).join(' ');
     if (status.textContent !== note) status.textContent = note;
     button.disabled = loading || !active;
     const elapsedClock = panel.querySelectorAll('[data-restock-clock]').length &&
       [...panel.querySelectorAll('[data-restock-clock]')].some(el=>restockClock(market,evidence,el.dataset.restockClock).kind === 'passed');
-    if (auto && active && panel.open && panel.isConnected && !loading && (!fresh || elapsedClock) && now-lastAttempt >= retryInterval) {
+    if (auto && active && panel.open && panel.isConnected && !loading && (!fresh || elapsedClock) && now-feed.lastAttempt >= retryInterval) {
       void request(now);
     }
   }
-  async function request(now) {
+  function request(now) {
     const market = marketState(ctx,now);
-    if (loading || market.closed || market.modeMismatch) return;
-    lastAttempt = now;
-    loading = true; error = '';
+    if (feed.inFlight || market.closed || market.modeMismatch) return;
+    feed.lastAttempt = now;
+    feed.error = '';
+    feed.inFlight = fetchTraderRestocks(ctx.data).then(next => {
+      if (!feed.evidence || next.observedAt >= feed.evidence.observedAt) feed.evidence = next;
+    }).catch(() => {
+      feed.error = 'Could not refresh; displaying dated observations only.';
+    }).finally(() => { feed.inFlight = null; });
     tick(now,false);
-    try {
-      const next = await fetchTraderRestocks(ctx.data);
-      if (!panel.isConnected) return;
-      if (!Number.isFinite(evidence?.observedAt) || next.observedAt >= evidence.observedAt) {
-        evidence = next;
-        clocks.set(ctx.mode,{key:scope(ctx),evidence});
-      }
-    } catch {
-      error = 'Could not refresh; displaying dated observations only.';
-    } finally {
-      loading = false;
-      if (panel.isConnected && panel.open) paint(Date.now());
-    }
   }
   panel.addEventListener('toggle',() => {
     if (!panel.open) return;

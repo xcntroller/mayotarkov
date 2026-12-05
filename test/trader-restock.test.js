@@ -141,3 +141,41 @@ test('passed clock requests a new dated observation only while the watch is open
   time+=21*minute; refreshTraderRestockClocks(win.document,time);
   assert.equal(requests.length,1);
 });
+
+test('rebound watches share the mode refresh and do not reset the automatic retry interval',async t=>{
+  let time=now, requests=0, finish;
+  t.mock.method(Date,'now',()=>time);
+  t.mock.method(globalThis,'fetch',url=>{
+    assert.equal(url,'https://json.tarkov.dev/pve/traders');
+    requests++;
+    return new Promise(resolve=>{finish=()=>resolve(new Response(JSON.stringify({data:{trader:{id:'trader',resetTime:iso(now+minute)}}}),
+      {headers:{'last-modified':new Date(now-30*minute).toUTCString()}}));});
+  });
+  const win=new Window(),root=win.document.body;
+  t.after(()=>win.happyDOM.abort());
+  const ctx=character();
+  ctx.mode='pve';
+  ctx.data.source.mode='pve';
+  ctx.data.traderRestocks=evidence('pve',now-30*minute,now-minute);
+  function mount() {
+    root.innerHTML=renderTraderRestockWatch();
+    bindTraderRestockWatch(ctx,root,stonksAnalysis(ctx,time));
+    const panel=root.querySelector('details');
+    panel.open=true; panel.dispatchEvent(new win.Event('toggle'));
+    return panel;
+  }
+  mount();
+  assert.equal(requests,1);
+  const replacement=mount();
+  assert.equal(requests,1,'the replacement observes the existing request');
+  assert.equal(replacement.querySelector('[data-restock-refresh]').disabled,true);
+  finish();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(replacement.querySelector('[data-restock-clock]').textContent,'Clock update needed');
+  time+=minute; mount();
+  assert.equal(requests,1,'the shared retry interval survives rebinding');
+  time+=minute; refreshTraderRestockClocks(win.document,time);
+  assert.equal(requests,2);
+  finish();
+  await new Promise(resolve=>setImmediate(resolve));
+});

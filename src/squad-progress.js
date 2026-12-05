@@ -150,8 +150,11 @@ const maxStates = 512;
 function commonMap(map, players, work) {
   const bounds = [...new Set(players.flatMap(plans => plans.flatMap(plan => plan.windows.flat())))].sort((a,b) => a-b);
   let best = null;
+  const timeChecks = players.flatMap(plans => plans).reduce((total,plan) => total + plan.windows.length,0);
   for (let i=0; i<bounds.length-1 && !work.limited; i++) {
     const start = bounds[i], end = bounds[i+1];
+    work.count += timeChecks;
+    if (work.count > maxWork) { work.limited = true; break; }
     const choices = players.map(plans => plans.filter(plan => overlap(plan.windows,start)));
     if (choices.some(options => !options.length)) continue;
     // The sets get smaller as each player is added. Deduplicating intersections

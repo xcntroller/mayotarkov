@@ -73,6 +73,16 @@ test('friends from different modes and season IDs cannot contribute quest progre
   assert.throws(()=>compareSquad(local,Array(SQUAD_MAX_FRIENDS+1).fill(local)),/four friends/);
 });
 
+test('comparison stops pathological time boundaries within the declared work budget',()=>{
+  const plans=Array.from({length:200},(_,index)=>
+    raid('Woods',[['one','first']],[[index/1000,index/1000+0.0005]]));
+  const local=snapshot({raids:plans});
+  const friend=snapshot({raids:[raid('Woods',[['one','first']],[[20,24]])]});
+  const match=compareSquad(local,[friend]);
+  assert.equal(match.limited,true);
+  assert.deepEqual(match.maps,[]);
+});
+
 test('squad share includes only attainable tasks, unfinished available steps, safe compatible raids and the explicit alias',()=>{
   const quest=(id,raid,type='visit')=>({id,name:id,hasRaidFailureConditions:false,objectives:[{id:id+'_step',type,description:id,maps:['Woods'],raid}]});
   const quests=[quest('active',{}),quest('done',{}),quest('blocked',{}),quest('failed',{}),quest('unavailable',{}),

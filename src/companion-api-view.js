@@ -1,14 +1,24 @@
-import { esc,icon } from './ui.js';
+import { esc } from './ui.js';
 import { MODES } from './modes.js';
 
 export function renderCompanionApi(ctx,externalReview=false) {
   const who = [ctx.state.name,MODES[ctx.mode],ctx.data.source.season?.name].filter(Boolean).map(esc).join(' · ');
-  return `<section class="ca-connection" aria-labelledby="ca-title"><header><h2 id="ca-title">Journal connection</h2><strong data-ca-status role="status">Unpaired</strong></header>
+  return `<section class="ca-connection" aria-labelledby="ca-title"><header><h2 id="ca-title">Same-PC pairing</h2><strong data-ca-status role="status">Unpaired</strong></header>
     <p class="ca-character">${who}</p>
-    <form data-ca-pair><label for="ca-code">Desktop pairing code</label>
-      <p id="ca-hint">In the desktop app, choose <strong>Link journal…</strong>, then <strong>Get pairing code</strong>. Pairing shares this character’s prices, item allocations and quest journal with that app.</p>
+    <div data-ca-setup>
+    <p id="ca-hint">Open <strong>Link journal… → Same-PC pairing</strong> in the desktop app. Use <code>${esc(globalThis.location?.origin)}</code> as the site address. Open the journal on the PC running the companion.</p>
+    <p>Pairing shares this character’s prices, item allocations and quest journal with the desktop app.</p>
+    <form data-ca-pair><label for="ca-code">Code from the desktop app</label>
+      <p>Choose <strong>Get pairing code</strong> in the desktop app to get a code for this journal.</p>
       <div class="rb-actions"><input id="ca-code" name="code" data-ca-code aria-describedby="ca-hint" type="text" size="21" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-      <button type="submit" class="btn primary" data-ca-submit>${icon('link',15)} Pair this character</button></div></form>
+      <button type="submit" class="btn primary" data-ca-submit>Pair this character</button></div></form>
+    <details class="ca-site-pair"><summary>Get a pairing code from this site</summary>
+      <button type="button" class="btn" data-ca-issue>Get site pairing code</button>
+      <div data-ca-issued hidden><p>Enter this code in the desktop app and choose <strong>Use website code</strong>. Return here to finish pairing within five minutes.</p>
+        <div class="rb-actions"><input class="ca-code" type="text" size="21" aria-label="Site pairing code" data-ca-issued-value readonly>
+        <button type="button" class="btn primary" data-ca-finish>Finish pairing</button></div>
+      </div>
+    </details></div>
     <div data-ca-linked hidden><p>Changes sync while this journal is open. Approve quest notifications in the desktop app to send them here.</p>
       <div class="rb-actions"><button type="button" class="btn" data-ca-retry>Check connection</button>
       <button type="button" class="btn" data-ca-forget>Forget device</button></div>
@@ -26,9 +36,13 @@ export function paintCompanionApi(container,status) {
   const label=labels[status.phase] || 'Connecting…';
   if (indicator.textContent!==label) indicator.textContent=label;
   get('[data-ca-linked]').hidden=!status.paired;
-  get('[data-ca-pair]').hidden=status.paired;
+  get('[data-ca-setup]').hidden=status.paired;
   get('[data-ca-code]').disabled=status.phase==='pairing';
   get('[data-ca-submit]').disabled=status.phase==='pairing';
+  get('[data-ca-issue]').disabled=status.phase==='pairing';
+  get('[data-ca-finish]').disabled=status.phase==='pairing';
+  get('[data-ca-issued]').hidden=!status.siteCode;
+  get('[data-ca-issued-value]').value=status.siteCode ? status.siteCode.match(/.{4}/g).join(' ') : '';
   if (status.paired) get('[data-ca-code]').value='';
   if (!status.paired) get('[data-ca-forget-confirm]').hidden=true;
   const detail=get('[data-ca-detail]');
@@ -48,6 +62,20 @@ export function bindCompanionApi(ctx,container) {
     const success=await api.pair(code.value);
     if (restore && panel.isConnected && [code,get('[data-ca-submit]'),panel.ownerDocument.body].includes(panel.ownerDocument.activeElement)) {
       (success ? get('[data-ca-retry]') : code).focus({preventScroll:true});
+    }
+  });
+  get('[data-ca-issue]').addEventListener('click',()=>{
+    api.issueCode();
+    const field=get('[data-ca-issued-value]');
+    if (field.value) { field.focus(); field.select(); }
+  });
+  get('[data-ca-finish]').addEventListener('click',async event=>{
+    const button=event.currentTarget, doc=panel.ownerDocument;
+    const restore=doc.activeElement===button;
+    const success=await api.pairIssuedCode();
+    if (restore && panel.isConnected && [button, doc.body].includes(doc.activeElement)) {
+      const target=success ? get('[data-ca-retry]') : get('[data-ca-issued]').hidden ? get('[data-ca-issue]') : button;
+      target.focus({preventScroll:true});
     }
   });
   get('[data-ca-retry]').addEventListener('click',()=>api.pollNow());

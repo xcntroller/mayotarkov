@@ -258,6 +258,7 @@ export function paintHostedLink(container, host, link, readOnly = false) {
   const legacy = container.querySelector('[data-host-legacy]');
   if (legacy) legacy.hidden = host.hosted;
   get('[data-hc-backup]').hidden = host.authenticated && host.phase !== 'conflict';
+  get('[data-hc-backup]').textContent = host.authenticated ? 'Open journal backups' : 'Sign in to get a pairing code';
   get('[data-hc-actions]').hidden = !host.authenticated;
   get('[data-hc-code]').disabled = link.busy || readOnly || host.phase === 'conflict';
   get('[data-hc-code]').textContent = link.paired ? 'Get replacement code' : 'Get desktop pairing code';

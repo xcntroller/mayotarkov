@@ -42,7 +42,7 @@ class Service:
         with self.lock:
             return copy.deepcopy(self.current)
 
-    def new_code(self, origin=None):
+    def new_code(self, origin=None, *, site_code=None):
         self.current["codeAttempt"] = str(uuid.uuid4())
         self.current["codeExpiresAt"] = time.time()+300
         return "DEMO-SYNC"
@@ -146,8 +146,8 @@ class JournalLinkUI(unittest.TestCase):
             override.start()
             self.addCleanup(override.stop)
 
-    def send(self,link,method,path,body,token=None):
-        headers = {"Content-Type":"application/json","Origin":local_api.PRODUCTION_ORIGIN}
+    def send(self,link,method,path,body,token=None,origin=local_api.PRODUCTION_ORIGIN):
+        headers = {"Content-Type":"application/json","Origin":origin}
         if token:
             headers["Authorization"] = "Bearer " + token
         connection = HTTPConnection("127.0.0.1",link.service.server.server_port,timeout=4)
@@ -168,10 +168,10 @@ class JournalLinkUI(unittest.TestCase):
             with self.subTest(case=case):
                 link.button.invoke()
                 if case=="invalid":
-                    link.site.insert(0,"https://invalid.example")
+                    link.site.insert(0,"http://invalid.example")
                 link.code_button.invoke()
                 if case=="invalid":
-                    self.wait(root,lambda:"origin" in link.issue)
+                    self.wait(root,lambda:"HTTPS" in link.issue)
                 else:
                     self.wait(root,lambda:bool(link.code))
                     self.assertIn("pendingJournalPair",app.config)
@@ -217,11 +217,18 @@ class JournalLinkUI(unittest.TestCase):
         link.cancel.invoke()
         self.wait(root,lambda:not link.code)
         self.assertEqual(app.pack_source,"file")
-        link.code_button.invoke()
-        self.wait(root,lambda:bool(link.code))
-        self.send(link,"POST","pair",{**body,"code":link.code})
+        origin = "https://journal.example.test"
+        link.site.insert(0,origin + "/")
+        link.site_code.insert(0,"abcd efgh-2345 67xy")
+        link.site_code_button.invoke()
+        self.wait(root,lambda:link.code=="ABCDEFGH234567XY")
+        self.assertEqual(link.origin,origin)
+        self.assertEqual(link.site_code.get(),"")
+        self.assertEqual(app.pack_source,"file")
+        result = self.send(link,"POST","pair",{**body,"streamId":SECOND,"code":link.code},origin=origin)
+        self.send(link,"PUT","profile",{"pack":pack,"baseRevision":0},result["token"],origin=origin)
         self.wait(root,lambda:app.pack_source=="paired")
-        self.assertEqual(link.applied,(FIRST,1))
+        self.assertEqual(link.applied,(SECOND,1))
 
     def test_scanner_uses_new_journal_without_export_and_refreshes_idle_allocations(self):
         root,app,link = self.launch()

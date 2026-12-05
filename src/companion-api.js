@@ -3,9 +3,11 @@ import { MODES } from './modes.js';
 const endpoint = 'http://127.0.0.1:43129/api/v1';
 const prefix = 'mayotarkov.companion.api.v1.';
 const ackPrefix = 'mayotarkov.companion.ack.v1.';
+const codeAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const codeLifetime = 5 * 60_000;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const validRevision = n => Number.isSafeInteger(n) && n >= 0;
-const unavailable = 'Open the desktop companion and allow local-device access in your browser. If the journal is embedded, open it in its own tab.';
+const unavailable = 'Open Same-PC pairing in the desktop app and check that its site address matches this journal. Allow local-device access if prompted. Open the journal in its own tab if it is embedded.';
 const idle = () => ({phase:'unpaired',paired:false,streamId:'',characterKey:'',lastAt:0,pending:0,message:''});
 
 function scopeOf(ctx) {
@@ -45,8 +47,9 @@ async function request(fetcher,scopeSignal,path,method,token,body) {
 // grant and its last accepted snapshot digest, separately for each character.
 export function createCompanionApi({current,latest=current,snapshot,receive,acknowledged,changed,fetcher=(...args)=>fetch(...args),
   storage=()=>globalThis.localStorage,schedule=setTimeout,cancel=clearTimeout,now=Date.now}) {
-  let session, timer, display=idle(), pairing, serial=0;
-  const status=()=>({...display});
+  let session, timer, display=idle(), pairing, issued, serial=0;
+  const activeCode=()=>issued?.expiresAt > now() && issued.key === scopeOf(current())?.key ? issued.code : '';
+  const status=()=>({...display,siteCode:activeCode()});
   function paint(fields) { display={...display,...fields}; changed?.(status()); }
   function stored(scope) {
     try {
@@ -84,7 +87,7 @@ export function createCompanionApi({current,latest=current,snapshot,receive,ackn
     pairing?.abort(); pairing=null;
     serial++;
   }
-  function suspend() { stop(); display=idle(); changed?.(status()); }
+  function suspend() { stop(); issued=null; display=idle(); changed?.(status()); }
   function live(s) {
     return session === s && sameScope(s,scopeOf(current())) && stored(s)?.token === s.token;
   }
@@ -118,11 +121,33 @@ export function createCompanionApi({current,latest=current,snapshot,receive,ackn
     if (!session.busy) later(session,350);
   }
 
+  function issueCode() {
+    const ctx=current(), scope=scopeOf(ctx);
+    if (!scope || pairing || session) return;
+    if (ctx.readOnly) {
+      paint({message:'Switch to an active character to create a pairing code.'});
+      return;
+    }
+    if (globalThis.isSecureContext === false) {
+      paint({message:'Open this journal over HTTPS to create a pairing code.'});
+      return;
+    }
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    const code=Array.from(bytes,byte=>codeAlphabet[byte & 31]).join('');
+    issued={key:scope.key,code,expiresAt:now()+codeLifetime};
+    paint({message:''});
+  }
+  async function pairIssuedCode() {
+    const code=activeCode();
+    if (code) return pair(code);
+    paint({message:'The site pairing code expired. Get a new code and enter it in the desktop companion.'});
+    return false;
+  }
   async function pair(rawCode) {
     if (pairing || session) return false;
     const before=scopeOf(current()), code=String(rawCode || '').replace(/[\s-]/g,'').toUpperCase();
     if (!before) return false;
-    if (!/^[A-Z2-7]{16}$/.test(code)) { paint({message:'Enter the 16-character code shown in Journal connection on your desktop.'}); return false; }
+    if (!/^[A-Z2-7]{16}$/.test(code)) { paint({message:'Enter the 16-character code from the desktop app.'}); return false; }
     if (!uuid.test(before.streamId) && current().readOnly) {
       paint({message:'This archived journal is read-only. Switch to an active character to create a connection.'});
       return false;
@@ -147,12 +172,13 @@ export function createCompanionApi({current,latest=current,snapshot,receive,ackn
       catch { paint({phase:'unpaired',message:'Allow this site to save journal data before pairing.'}); return false; }
       authorized=null;
       pairing=null;
+      issued=null;
       start(scope,grant);
       await pollNow();
       return session?.token === result.token;
     } catch(error) {
       if (pairing === controller) paint({phase:'unpaired',message:error.status===429 ? 'Too many attempts. Wait for a new code in the desktop app.'
-        : [400,401,403,410].includes(error.status) ? 'Pairing was declined. Get a fresh code in Journal connection for this website and try again.' : unavailable});
+        : [400,401,403,410].includes(error.status) ? 'Pairing was declined. Check the code and site address in Same-PC pairing, then try again.' : unavailable});
       return false;
     } finally {
       if (pairing === controller) pairing=null;
@@ -285,5 +311,5 @@ export function createCompanionApi({current,latest=current,snapshot,receive,ackn
       if (serial===turn) paint({message:error.status===401 ? 'Connection removed.' : 'This browser forgot the connection. Revoke its access in Journal connection on the desktop when available.'});
     }
   }
-  return {status,activate,suspend,queue,pair,forget,pollNow,isStorageKey:key=>key===null || typeof key==='string' && key.startsWith(prefix)};
+  return {status,activate,suspend,queue,issueCode,pair,pairIssuedCode,forget,pollNow,isStorageKey:key=>key===null || typeof key==='string' && key.startsWith(prefix)};
 }

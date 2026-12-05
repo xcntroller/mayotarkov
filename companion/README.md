@@ -12,7 +12,11 @@ Each PvP, PvE and Seasonal journal pairs separately. Choose **Link journal… �
 
 ### Pair a browser on the same PC
 
-For the private static site or a local development browser, open **Link journal… → Same-PC pairing → Get pairing code** on the desktop. In **Journal → Desktop companion** on the website, enter that code and select **Pair this character**. Allow local-device access if prompted. Quest progress updates the scanner while both apps are open. Either **Forget device** on the site or **Unpair…** on the desktop ends the link.
+On a static HTTPS site or a loopback development address, open **Journal → Desktop companion** in the browser. In the desktop app, open **Link journal… → Same-PC pairing** and enter the site address shown in the journal. Choose **Get pairing code** on the desktop, then enter the code in the browser and select **Pair this character**.
+
+To start on the website, open **Get a pairing code from this site** and select **Get site pairing code**. Enter the code in the desktop app’s **Same-PC pairing** tab, choose **Use website code**, then return to the site and select **Finish pairing** within five minutes.
+
+Allow local-device access if prompted. Quest progress updates the scanner while both apps are open. Either **Forget device** on the site or **Unpair…** on the desktop ends the link.
 
 ### If the browser cannot connect
 

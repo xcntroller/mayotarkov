@@ -26,6 +26,7 @@ PREFIX = "/api/v1"
 PROFILE_LIMIT = 48 * 1024 * 1024
 PAIR_TTL = 300
 PAIR_ATTEMPTS = 5
+PAIR_CODE = re.compile(r"[A-Z2-7]{16}")
 ROUTES = {"/pair": {"POST", "DELETE"}, "/state": {"GET"}, "/profile": {"PUT"}, "/ack": {"POST"}}
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
@@ -58,15 +59,19 @@ def invalid(message):
 
 
 def allowed_origin(origin):
-    if origin == PRODUCTION_ORIGIN:
-        return True
-    if not isinstance(origin, str) or not re.fullmatch(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[1-9][0-9]{0,4})?", origin):
+    if not isinstance(origin, str) or not re.fullmatch(r"https?://(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::[1-9][0-9]{0,4})?", origin):
         return False
     try:
         parts = urlsplit(origin)
-        return parts.port is None or 1 <= parts.port <= 65535
+        return (parts.port is None or 1 <= parts.port <= 65535) and (
+            parts.scheme == "https" or parts.hostname in ("localhost", "127.0.0.1", "::1"))
     except ValueError:
         return False
+
+
+def normalize_pair_code(value):
+    code = re.sub(r"[\s-]", "", value).upper() if isinstance(value, str) and len(value) <= 80 and value.isascii() else ""
+    return code if PAIR_CODE.fullmatch(code) else ""
 
 
 def stream_id(value):
@@ -220,13 +225,15 @@ class LocalAPI:
         with self.lock:
             self.pairing = None
 
-    def new_code(self, origin=PRODUCTION_ORIGIN):
+    def new_code(self, origin=PRODUCTION_ORIGIN, *, site_code=None):
         if not allowed_origin(origin):
-            raise invalid("Choose the private journal site or an exact loopback development origin.")
+            raise invalid("Enter the journal's HTTPS origin or an HTTP loopback development origin.")
+        code = base64.b32encode(secrets.token_bytes(10)).decode() if site_code is None else normalize_pair_code(site_code)
+        if not code:
+            raise invalid("Enter the 16-character pairing code shown on the website.")
         with self.lock:
             if not self.server:
                 raise APIError(409, "offline", "Start the companion connection first.")
-            code = base64.b32encode(secrets.token_bytes(10)).decode()
             self.pairing = {"attempt":str(uuid.uuid4()), "digest": sha(code.encode()), "origin": origin, "expires": self.clock()+PAIR_TTL, "attempts": PAIR_ATTEMPTS}
             return code
 
@@ -254,7 +261,7 @@ class LocalAPI:
             supplied = body.get("code")
             if not code or code["origin"] != origin:
                 raise APIError(403, "pairing_denied", "Create a new pairing code for this site in the companion.")
-            candidate = re.sub(r"[ -]", "", supplied).upper() if isinstance(supplied, str) else ""
+            candidate = normalize_pair_code(supplied)
             if not secrets.compare_digest(code["digest"], sha(candidate.encode())):
                 code["attempts"] -= 1
                 if code["attempts"] <= 0:

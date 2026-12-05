@@ -28,7 +28,10 @@
 .ca-connection .ca-character{margin:.3rem 0 .75rem;color:var(--accent)}
 .ca-connection form label{display:block;font-weight:700}
 .ca-connection form p{margin:.3rem 0 .65rem}
-.ca-connection [data-ca-code]{font:1rem var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:.2rem;padding:.53rem .65rem;max-width:100%}
+.ca-connection :is([data-ca-code],.ca-code){font:1rem var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:.2rem;padding:.53rem .65rem;max-width:100%;min-width:0}
+.ca-connection code{overflow-wrap:anywhere}
+.ca-site-pair{margin-top:.85rem}
+.ca-site-pair summary{cursor:pointer;margin-bottom:.6rem}
 .ca-confirm{border-left:2px solid var(--accent);padding-left:.65rem}
 .ca-connection [data-ca-detail]:empty,.ca-connection [data-ca-last]:empty{display:none}
 .rb-manual>summary{cursor:pointer;color:var(--text);padding:.7rem 0;font:700 1.15rem var(--heading)}

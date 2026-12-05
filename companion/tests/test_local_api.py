@@ -71,8 +71,8 @@ class LocalAPITest(unittest.TestCase):
     def test_exact_origins_hosts_preflight_and_one_time_codes(self):
         with self.assertRaises(ValueError):
             self.api.new_code("http://dev.localhost:3000")
-        for value in ["null","https://127.0.0.1.example.org","https://127.0.0.1:65536","https://127.0.0.1/test",
-                      ORIGIN + ".another.site", "https://127.0.0.1:123/"]:
+        for value in ["null","http://127.0.0.1.example.org","https://127.0.0.1:65536","https://127.0.0.1/test",
+                      "https://user@example.com", "https://127.0.0.1:123/"]:
             self.assertFalse(local_api.allowed_origin(value))
         opts={"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"Content-Type, Authorization",
               "Access-Control-Request-Private-Network":"true"}
@@ -109,8 +109,27 @@ class LocalAPITest(unittest.TestCase):
             self.assertEqual(self.request("GET","state",token=token,origin=other)[0],403)
             self.assertEqual(self.request("GET","state",token=token,origin="http://127.0.0.1:3000")[0],403)
         self.assertFalse(local_api.allowed_origin("http://localhost.invalid:3000"))
-        self.assertFalse(local_api.allowed_origin("https://sub.localhost:5173"))
+        self.assertFalse(local_api.allowed_origin("http://sub.localhost:5173"))
         self.assertFalse(local_api.allowed_origin("http://localhost.:3000"))
+
+    def test_explicit_https_site_code_enables_only_that_origin(self):
+        site = "https://journal.example.test"
+        other = "https://other.example.test"
+        headers = {"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"Content-Type"}
+        self.assertEqual(self.request("OPTIONS","pair",origin=site,headers=headers)[0],403)
+        with self.assertRaises(ValueError):
+            self.api.new_code(site,site_code="malformed")
+        self.assertEqual(self.api.new_code(site,site_code="abcd efgh-2345 67xy\n"),"ABCDEFGH234567XY")
+        self.assertEqual(self.request("OPTIONS","pair",origin=site,headers=headers)[0],204)
+        self.assertEqual(self.request("OPTIONS","pair",origin=other,headers=headers)[0],403)
+        body = {"code":"ABCDEFGH234567XY","streamId":str(uuid.uuid4()),"mode":"pve","seasonId":None}
+        self.assertEqual(self.request("POST","pair",body,origin=other)[0],403)
+        status,_,result = self.request("POST","pair",body,origin=site)
+        self.assertEqual(status,200)
+        token = result["token"]
+        self.assertEqual(self.request("GET","state",token=token,origin=site)[0],200)
+        self.assertEqual(self.request("GET","state",token=token,origin=other)[0],403)
+        self.assertEqual(self.request("POST","pair",body,origin=site)[0],403)
 
     def test_limited_attempts_expiry_and_replacement(self):
         code=self.api.new_code()

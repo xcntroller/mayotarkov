@@ -35,6 +35,7 @@ WORKBENCH = "5d484fda654e7600681d9315"
 BOLTS = "57347c5b245977448d35f6e1"
 EFT_PROFILE = "a" * 24
 API = "http://127.0.0.1:43129/api/v1"
+SITE = "journal.example.test"
 
 
 class StaticFiles(SimpleHTTPRequestHandler):
@@ -66,7 +67,7 @@ def serve_https(directory, temp):
             "-subj",
             "/CN=localhost",
             "-addext",
-            "subjectAltName=IP:127.0.0.1,DNS:localhost",
+            f"subjectAltName=IP:127.0.0.1,DNS:localhost,DNS:{SITE}",
             "-keyout",
             key,
             "-out",
@@ -116,7 +117,7 @@ class PairedRelease(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(journal.server_close)
         self.addCleanup(journal.shutdown)
         port = journal.server_port
-        origin = f"https://127.0.0.1:{port}"
+        origin = f"https://{SITE}:{port}"
         api_dir = temp / "application-data"
         backend = LocalAPI(api_dir)
         backend.start()
@@ -133,6 +134,7 @@ class PairedRelease(unittest.IsolatedAsyncioTestCase):
                 executable_path=exe,
                 args=[
                     "--no-proxy-server",
+                    f"--host-resolver-rules=MAP {SITE} 127.0.0.1",
                     "--ignore-certificate-errors-spki-list=" + pin,
                     f"--ip-address-space-overrides=127.0.0.1:{port}=public",
                 ],
@@ -207,9 +209,20 @@ class PairedRelease(unittest.IsolatedAsyncioTestCase):
             await expect(page.locator("[data-ca-submit]")).to_be_enabled()
             self.assertFalse(backend.status()["streams"])
             await cdp.send("Browser.setPermission", {**permission, "setting": "granted"})
-            await page.locator("[data-ca-code]").fill(code)
+            await page.locator("[data-ca-code]").fill(" ".join(code[i:i+4] for i in range(0,16,4)))
             await page.locator("[data-ca-submit]").click()
-            streams = await until(lambda: backend.status()["streams"])
+            await expect(page.locator("[data-ca-status]")).to_have_text("Connected", timeout=30000)
+            await page.locator("[data-ca-forget]").click()
+            await page.locator("[data-ca-confirm-forget]").click()
+            await until(lambda: not any(row["paired"] for row in backend.status()["streams"]))
+
+            await page.get_by_text("Get a pairing code from this site", exact=True).click()
+            await page.locator("[data-ca-issue]").click()
+            site_code = await page.locator("[data-ca-issued-value]").input_value()
+            self.assertRegex(site_code, r"^[A-Z2-7]{4}( [A-Z2-7]{4}){3}$")
+            backend.new_code(origin=origin, site_code=site_code)
+            await page.locator("[data-ca-finish]").click()
+            streams = await until(lambda: [row for row in backend.status()["streams"] if row["paired"]])
             stream = streams[0]["streamId"]
             await until(lambda: backend.profile_path(stream))
 

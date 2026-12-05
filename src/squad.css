@@ -1,0 +1,44 @@
+.squad-page { display: grid; gap: 20px; color: var(--text); }
+.squad-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.squad-heading h2, .squad-heading h3, .squad-mine, .squad-note { margin: 0; }
+.squad-mine b { color: var(--accent); font-family: var(--mono); }
+.squad-note, .squad-message { color: var(--muted); font-size: .9rem; line-height: 1.55; }
+.squad-section, .squad-transfer { display: grid; gap: 12px; padding-top: 15px; border-top: 1px solid var(--line); }
+.squad-transfer summary { cursor: pointer; color: var(--text); }
+.squad-transfer[open] > :not(summary) { margin-top: 12px; }
+.squad-member-list, .squad-map-list { list-style: none; padding: 0; margin: 0; }
+.squad-member { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(86px, .6fr) minmax(140px, .8fr) auto; align-items: center; gap: 10px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.squad-member-name { display: flex; align-items: center; min-width: 0; gap: 10px; }
+.squad-member-name span { min-width: 0; overflow-wrap: anywhere; }
+.squad-member-name small, .squad-member-progress small, .squad-member-status small { display: block; color: var(--muted); margin-top: 3px; font-size: .8rem; }
+.squad-member-progress strong { font-family: var(--mono); }
+.squad-member-status { font-size: .82rem; }
+.squad-comparison { display: grid; gap: 10px; padding-top: 6px; }
+.squad-comparison h3 { margin: 0; font-size: 1.04rem; }
+.squad-comparison h3 small { color: var(--muted); font-size: .82rem; }
+.squad-comparison > a { justify-self: start; text-decoration: none; }
+.squad-task-list { columns: 2; column-gap: 2rem; margin: 8px 0; padding-inline-start: 18px; color: var(--muted); }
+.squad-task-list li { break-inside: avoid; padding-block: 2px; overflow-wrap: anywhere; }
+.squad-map-list li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; color: var(--text); padding: 10px; border-bottom: 1px solid var(--line); text-decoration: none; }
+.squad-map-list li:first-child strong { color: var(--accent); }
+.squad-map-list span { color: var(--muted); font-size: .85rem; }
+.squad-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+.squad-form { display: grid; gap: 10px; max-width: 100%; }
+.squad-form .btn { justify-self: start; }
+.squad-actions label, .squad-form label, .squad-invitation label, .squad-transfer label { display: grid; gap: 6px; min-width: 0; }
+.squad-form label.squad-consent { display: flex; align-items: flex-start; gap: 8px; }
+.squad-page input:not([type="checkbox"]), .squad-page textarea { padding: 8px 10px; border: 1px solid var(--field-edge); background: var(--panel); color: var(--text); font: inherit; width: 100%; min-width: 0; resize: vertical; }
+.squad-page :is(input,textarea,button,a,summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.squad-invitation { display: grid; gap: 8px; max-width: 100%; padding: 12px; border: 1px solid var(--line); }
+.squad-invitation input { font-family: var(--mono); }
+.squad-message { margin-block: 0; }
+@media(max-width: 720px) {
+  .squad-member { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .squad-member-status { padding-inline-start: 24px; }
+  .squad-member > button { justify-self: end; }
+}
+@media(max-width: 420px) {
+  .squad-task-list { columns: 1; }
+  .squad-page { gap: 16px; }
+  .squad-actions > label { flex-basis: 100%; }
+}

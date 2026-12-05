@@ -132,6 +132,11 @@ function pageSlice(ctx, records) {
   f.page = Math.min(f.page, Math.max(Math.ceil(records.length / PAGE_SIZE) - 1, 0));
   return records.slice(f.page * PAGE_SIZE, (f.page + 1) * PAGE_SIZE);
 }
+function listedInCatalog(ctx,item) {
+  // A listing restriction can change after the player sets a target.
+  return ctx.route !== 'market' || fleaAllowed(item) || (filters.market.watched && Boolean(ctx.state.watchTargets?.[item.id]));
+}
+
 function catalogResults(ctx) {
   const f = filters[ctx.route];
   const market = ctx.route === 'market';
@@ -139,7 +144,7 @@ function catalogResults(ctx) {
   const watch = new Set(ctx.state.watchlist);
   const now = Date.now();
   const matchingTarget = market && f.watched && f.metOnly;
-  const items = ctx.data.items.filter(item => (!f.watched || watch.has(item.id)) && (!f.category || item.category === f.category) && (!query || `${item.name} ${item.shortName}`.toLowerCase().includes(query)) && (!market || fleaAllowed(item))
+  const items = ctx.data.items.filter(item => (!f.watched || watch.has(item.id)) && (!f.category || item.category === f.category) && (!query || `${item.name} ${item.shortName}`.toLowerCase().includes(query)) && listedInCatalog(ctx,item)
     && (!matchingTarget || watchTargetObservation(item,ctx,now).met === true));
   items.sort((a, b) => {
     if (f.sort === 'priceHigh') return compared(fleaPrice(a), fleaPrice(b));
@@ -173,7 +178,7 @@ function catalogResults(ctx) {
 function catalog(ctx) {
   const f = filters[ctx.route];
   const market = ctx.route === 'market';
-  const categories = [...new Set(ctx.data.items.filter(i => !market || fleaAllowed(i)).map(i => i.category).filter(Boolean))].sort();
+  const categories = [...new Set(ctx.data.items.filter(i => listedInCatalog(ctx,i)).map(i => i.category).filter(Boolean))].sort();
   const notice = market && peaceMarketNote(activeSeasonModifiers(ctx),ctx.data.fleaMarket);
   return `${pageHeader(market ? 'Flea market' : 'Item database')}${notice ? '<p class="ec-note">'+ctx.esc(notice)+'</p>' : ''}
     <div class="ec-index">

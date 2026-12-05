@@ -933,6 +933,12 @@ test('Flea targets persist, match the observed ask, and can be changed or cleare
   await waitForState(()=>!page.profile().watchlist.includes(bolts.id),'unstarred');
   assert.equal(page.profile().watchTargets[bolts.id],undefined);
   page.get('[data-dismiss]').click();
+  const restricted=data.regular.items.find(item=>item.types.includes('noFlea'));
+  page=await load('market',{level:42,watchlist:[restricted.id],watchTargets:{[restricted.id]:1000}});
+  watchOnly();
+  assert.match(page.get('.ec-target-reading').textContent,/Flea unavailable/);
+  page.get('main [data-ec-clear-target]').click();
+  await waitForState(()=>!page.profile().watchTargets?.[restricted.id],'removed target for an item now restricted');
   page.get('[data-ec-toggle="watched"]').click();
 });
 

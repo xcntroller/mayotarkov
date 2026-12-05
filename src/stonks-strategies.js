@@ -1,4 +1,4 @@
-import { offerQuestRule, retiredUnlockNotice } from './market-data.js';
+import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { recordedQuestStates } from './quest-milestones.js';
 import { fleaFee } from './data.js';
 import { KORD_SEASON_ID, KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
@@ -96,27 +96,37 @@ export function fleaGates(ctx, market, item) {
 
 export function traderGates(offer, selling, env) {
   const gates = [];
-  if (env.market.finaleFeed) return gates; // Shop gates belong to the quoted offer, including in an archive.
+  // The Kord announcement lifts shop gates on actual, dated LL1–4 offers.
+  // Never extrapolate it to a new trader tier, season or undated feed.
+  if (env.market.finaleFeed && (selling || (offer.level >= 1 && offer.level <= 4 && Number.isInteger(offer.level)))) return gates;
   const trader = env.traders?.get(offer.traderId);
-  if (!trader?.accessible) gates.push('Unlock ' + offer.vendor);
-  if (!selling && !Number.isInteger(offer.level)) gates.push(offer.vendor + ' loyalty unverified');
-  else if (!selling && offer.level > (trader?.level || 0)) gates.push(offer.vendor + ' LL' + offer.level);
-  const retired = retiredUnlockNotice(offer.taskUnlock,env.market.source?.mode);
-  if (retired) gates.push(retired);
-  else if (!selling && offer.taskUnlock) {
-    const rule = offerQuestRule(offer);
-    const id = offer.taskUnlock;
+  if (typeof trader?.accessible !== 'boolean') gates.push(offer.vendor + ' access unverified');
+  else if (!trader.accessible) gates.push('Unlock ' + offer.vendor);
+  if (selling) return gates;
+  if (!Number.isInteger(offer.level) || offer.level < 1 || offer.level > 4) gates.push(offer.vendor + ' loyalty unverified');
+  else if (offer.level > (trader?.level || 0)) gates.push(offer.vendor + ' LL' + offer.level);
+  if (offer.unlockUnverified) gates.push('Quest requirement unverified for this cash offer');
+  const paths = purchasePaths(offer);
+  const current = paths.filter(path => !retiredUnlockNotice(path.taskUnlock,env.market.source?.mode));
+  if (paths.length && !current.length) gates.push(retiredUnlockNotice(offer.taskUnlock,env.market.source?.mode));
+  if (!current.length) return gates;
+  const actions = [], unavailable = [];
+  for (const path of current) {
+    const id = path.taskUnlock, name = env.quests.get(id);
+    const rule = offerQuestRule(path);
     const outcome = env.recorded.get(id);
-    const status = outcome === 'complete' ? 'completed' : outcome;
-    if (!rule.states.includes(status)) {
-      const action = rule.action || 'Verify the in-game offer linked to';
-      gates.push(action + ' ' + (env.quests.get(id) || 'trader unlock quest ' + id));
-    }
+    const eligibility = env.availability?.get(id);
+    if (name && !eligibility?.choiceConflict && rule.states.includes(outcome === 'complete' ? 'completed' : outcome)) return gates;
+    if (eligibility?.status === 'unavailable') unavailable.push(name);
+    else if (eligibility?.choiceConflict) actions.push('Resolve the recorded outcomes for ' + name);
+    else actions.push(name && rule.action ? rule.action + ' ' + name : 'Verify the in-game offer linked to ' + (name || 'trader unlock quest ' + id));
   }
+  gates.push(actions.length ? actions.join(' or ') : 'Unavailable on this character · ' + unavailable.join(' / '));
   return gates;
 }
 
 export function validOffer(offer, selling) {
+  if (!selling && (offer.restockAmount === 0 || offer.buyLimit === 0)) return false;
   return offer.traderId && positive(offer.price) && positive(offer.nativePrice) &&
     (selling ? offer.currency === 'RUB' : ['RUB','USD','EUR'].includes(offer.currency));
 }
@@ -130,20 +140,17 @@ function comparison(strategy, item, buy, sell, fee, gates, shared, offer) {
 }
 
 function bestOffer(offers, selling, env, create) {
-  let best = null, bestUnlocked = false;
+  const choices = [];
   for (const offer of offers || []) {
     if (!validOffer(offer,selling)) continue;
     const gates = traderGates(offer,selling,env);
-    const unlocked = gates.length === 0;
     const candidate = create(offer,gates);
-    if (!candidate) continue;
-    // Keep an available, profitable alternative ahead of a better locked quote.
-    if (!best || (unlocked && !bestUnlocked) || (unlocked === bestUnlocked && candidate.margin > best.margin)) {
-      best = candidate;
-      bestUnlocked = unlocked;
-    }
+    if (candidate) choices.push({candidate, unlocked:!gates.length});
   }
-  return best;
+  choices.sort((a,b) => Number(b.unlocked) - Number(a.unlocked) || b.candidate.margin - a.candidate.margin);
+  const [best,...others] = choices;
+  if (!best) return null;
+  return others.length ? {...best.candidate, otherQuotes:others.map(row => row.candidate)} : best.candidate;
 }
 
 export function stonksAnalysis(ctx, now = Date.now()) {
@@ -151,7 +158,7 @@ export function stonksAnalysis(ctx, now = Date.now()) {
   const rows = [], totals = {trader:0, discount:0, vendor:0};
   const analysis = {market, rows, totals, benchmarkCount:0};
   if (market.modeMismatch || market.rules.enabled !== true) return analysis;
-  const env = { market, traders:ctx.traderProgress, recorded:recordedQuestStates(ctx.state,ctx.data.quests),
+  const env = { market, traders:ctx.traderProgress, availability:ctx.availability, recorded:recordedQuestStates(ctx.state,ctx.data.quests),
     quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
   const rates = market.rules;
   // fleaFee validates both published coefficients and returns null for missing terms.
@@ -192,16 +199,26 @@ export function stonksAnalysis(ctx, now = Date.now()) {
 export function selectStonks(rows, filters) {
   const query = filters.search.trim().toLowerCase();
   const maxOutlay = filters.budget === '' || filters.budget == null ? Infinity : Number(filters.budget);
-  const result = rows.filter(row => row.buy + row.fee <= maxOutlay && (filters.strategy === 'all' || filters.strategy === row.strategy) &&
-    (filters.access !== 'actionable' || row.actionable) && (filters.access !== 'unlocked' || !row.gates.length) &&
-    (!query || [row.item.name,row.item.shortName,row.item.category,row.offer?.vendor].some(s => s?.toLowerCase().includes(query))));
-  // Fresh, sufficiently sampled, character-accessible quotes lead the default view.
+  const matches = row => row.buy + row.fee <= maxOutlay
+    && (filters.access !== 'actionable' || row.actionable) && (filters.access !== 'unlocked' || !row.gates.length)
+    && (filters.access !== 'locked' || row.gates.length)
+    && (!query || [row.item.name,row.item.shortName,row.item.category,row.offer?.vendor].some(s => s?.toLowerCase().includes(query)));
+  const matching = [];
+  for (const row of rows) {
+    if (filters.strategy !== 'all' && filters.strategy !== row.strategy) continue;
+    const quote = matches(row) ? row : row.otherQuotes?.find(matches);
+    if (quote) matching.push(quote);
+  }
+  const unlocked = filters.access === 'character' ? matching.filter(row => !row.gates.length) : [];
+  const result = unlocked.length ? unlocked : matching;
+  // Access also matters on stale captures, where no quote is actionable.
   return result.sort((a,b) => {
     if (filters.sort === 'rank') {
       const eligible = Number(b.actionable) - Number(a.actionable);
       const recent = Number(b.quality === 'Recent scan') - Number(a.quality === 'Recent scan');
       const competition = Number(Boolean(a.speculative)) - Number(Boolean(b.speculative));
-      if (eligible || competition || recent) return eligible || competition || recent;
+      const accessRank = Number(!b.gates.length) - Number(!a.gates.length);
+      if (eligible || accessRank || competition || recent) return eligible || accessRank || competition || recent;
     }
     const metric = filters.sort === 'roi' ? b.roi-a.roi : filters.sort === 'cost' ? a.buy-b.buy : b.margin-a.margin;
     return metric || a.item.name.localeCompare(b.item.name) || a.strategy.localeCompare(b.strategy);

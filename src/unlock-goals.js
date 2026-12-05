@@ -1,4 +1,4 @@
-import { offerQuestRule, retiredUnlockNotice } from './market-data.js';
+import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { questLink } from './quest-workspace.js';
 import { traderUnlockRewards } from './quest-milestones.js';
 import { eventStatus } from './event-catalog.js';
@@ -29,7 +29,7 @@ export function unlockLink(goal) {
 
 function purchaseOffers(item) {
   const found = new Map();
-  for (const offer of item?.buyOffers || []) {
+  for (const offer of (item?.buyOffers || []).flatMap(purchasePaths)) {
     const goal = normalizeUnlockGoal({kind:'purchase',id:item.id,traderId:offer.traderId,level:offer.level,questId:offer.taskUnlock});
     if (goal && !found.has(unlockLink(goal))) found.set(unlockLink(goal),{goal,offer});
   }
@@ -316,7 +316,9 @@ export function planUnlock(ctx, raw, now = Date.now()) {
       result.targetKnown = false; impossible = true; check('This specific offer is absent from the current trader catalogue.','unknown');
     } else {
       result.offer = pair.offer;
-      result.alternatives = (item.buyOffers || []).filter(o => o.traderId && Number.isInteger(o.level) && o !== pair.offer)
+      const otherPaths = entry.offers.filter(p => p !== pair).map(p => p.offer);
+      const tierOffers = (item.buyOffers || []).filter(o => o.traderId && Number.isInteger(o.level) && !o.taskUnlock && !o.unlockUnverified);
+      result.alternatives = [...otherPaths,...tierOffers]
         .map(o => ({vendor:o.vendor,level:o.level,notice:retiredUnlockNotice(o.taskUnlock,data.source?.mode),questName:o.taskUnlock && (catalog.quests.get(o.taskUnlock)?.name || 'Unlisted quest'),action:offerQuestRule(o).action,
           goal:o.taskUnlock ? normalizeUnlockGoal({kind:'purchase',id:item.id,traderId:o.traderId,level:o.level,questId:o.taskUnlock})
             : normalizeUnlockGoal({kind:'trader',id:o.traderId,level:o.level})}));

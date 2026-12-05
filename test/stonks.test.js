@@ -268,3 +268,14 @@ test('active quests open start-stage purchases while unpublished reward stages s
   ctx.state.completedQuests=['intro'];
   assert.match(find(stonksAnalysis(ctx,now),'trader').gates[0],/Verify the in-game offer linked to Introduction/);
 });
+
+test('locked and trader-specific browsing retains profitable alternatives to an eligible cash quote',()=>{
+  const ctx=character({item:{buyOffers:[offer('Skier',5000,{level:4}),offer('Prapor',20000),offer('Skier',100,{restockAmount:0}),offer('Skier',200,{buyLimit:0})]}});
+  const base={strategy:'trader',sort:'rank',search:''};
+  const rows=stonksAnalysis(ctx,now).rows;
+  assert.equal(selectStonks(rows,{...base,access:'character'})[0].buy,20000);
+  assert.equal(selectStonks(rows,{...base,access:'locked'})[0].buy,5000);
+  assert.deepEqual(selectStonks(rows,{...base,access:'all',search:'Skier'})[0].gates,['Skier LL4']);
+  assert.deepEqual(selectStonks(rows,{...base,access:'unlocked',search:'Skier'}),[]);
+  assert.equal(selectStonks(rows,{...base,access:'all',budget:'10000'}).length,0);
+});

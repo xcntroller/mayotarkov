@@ -1,5 +1,5 @@
 import { providerMode, seasonSchedule, snapshotFile } from './modes.js';
-import { itemMarket, marketRules } from './market-data.js';
+import { cashRewardIndex, itemMarket, marketRules } from './market-data.js';
 import { questStanding, traderProgressionData } from './trader-data.js';
 export { enrichDiscountHistory, loadPriceHistory } from './market-history.js';
 import { withTaskCatalog } from './task-catalog.js';
@@ -11,7 +11,7 @@ import storyReference from './story-chapters.json' with { type: 'json' };
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
 const QUEST_SCHEMA = 4;
-export const MARKET_SCHEMA = 3;
+export const MARKET_SCHEMA = 4;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 
@@ -53,8 +53,8 @@ function activeSeason(season) {
 
 export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
   const prefix = FEED_ROOT + providerMode(mode) + '/';
-  const endpoints = mode === 'seasonal' ? [...FEEDS, 'season', 'season_en'] : FEEDS;
-  const values = await Promise.all(endpoints.map(async name => {
+  const endpoints = mode === 'seasonal' ? [...FEEDS, 'season', 'season_en','barters'] : [...FEEDS,'barters'];
+  async function getFeed(name) {
     const response = await fetcher(prefix + name, {
       cache: 'no-cache',
       signal: AbortSignal.timeout(45_000),
@@ -63,7 +63,11 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     const { data } = await response.json();
     if (!data || !Object.keys(data).length) throw new Error('Tarkov.dev returned an empty ' + name + ' feed.');
     return { name, data, modified: response.headers.get('last-modified') };
-  }));
+  }
+  // Missing barter data only prevents attaching supplemental quest unlocks to
+  // cash purchases; the rest of the mode's market and journal still work.
+  const values = await Promise.all(endpoints.map(name => name === 'barters'
+    ? getFeed(name).catch(() => ({name,data:null})) : getFeed(name)));
   const feeds = Object.fromEntries(values.map(({ name, data }) => [name, data]));
   if (mode === 'seasonal') feeds.season = seasonSchedule(feeds.season);
   if (mode === 'seasonal' && (!activeSeason(feeds.season) || !feeds.season_en[feeds.season.name])) {
@@ -79,10 +83,11 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     hideoutUpdatedAt: modified('hideout'), hideoutLocalizedAt: modified('hideout_en') };
 }
 
-function normalizeItems(feeds, traderNames, bundled) {
+function normalizeItems(feeds, traderNames, bundled, mode) {
   const { items, handbookCategories, itemCategories, fleaMarket } = feeds.items;
   const language = feeds.items_en;
   const rules = marketRules(fleaMarket);
+  const access = cashRewardIndex(feeds.tasks.tasks,feeds.barters,mode);
   return Object.values(items).map(raw => {
     const category = handbookCategories[raw.handbookCategories?.[0]] || itemCategories[raw.categories?.[0]];
     const name = localize(language, raw.name, title(raw.normalizedName));
@@ -97,7 +102,7 @@ function normalizeItems(feeds, traderNames, bundled) {
       category: localize(language, category?.name, title(category?.normalizedName) || 'Other'),
       description: localize(language, raw.description),
       image: imageUrl(raw.baseImageLink || raw.iconLink, bundled), inspectImage: imageUrl(raw.inspectImageLink, bundled),
-      ...itemMarket(raw, traderNames, rules, feeds.tasks.tasks),
+      ...itemMarket(raw, traderNames, rules, feeds.tasks.tasks, access),
       basePrice: raw.basePrice, weight: raw.weight, width: raw.width, height: raw.height,
       url: 'https://tarkov.dev/item/' + raw.normalizedName,
       types: raw.types, ...(preset ? { preset } : {}),
@@ -229,7 +234,7 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdate
   const traderNames = Object.fromEntries(Object.values(feeds.traders).map(trader => [
     trader.id, localize(feeds.traders_en, trader.name, title(trader.normalizedName)),
   ]));
-  const items = normalizeItems(feeds, traderNames, bundled);
+  const items = normalizeItems(feeds, traderNames, bundled, mode);
   return {
     fleaMarket: marketRules(feeds.items.fleaMarket), priceHistory: {},
     ...traderProgressionData(feeds.traders, traderNames, mode, feeds.season?.id, traderUpdatedAt),

@@ -72,7 +72,7 @@ test('only accessible, mode-correct and comparable quotes price a shopping gap',
   const ctx=context([station('w',level(goods.map(i=>material(i.id,1))))],goods,{level:1});
   let p=hideoutShopping(ctx,now);
   assert.equal(p.items.get('one').quote.price,20);
-  assert.match(p.items.get('bad').quote.reason,/Complete/);
+  assert.match(p.items.get('bad').quote.reason,/Verify the in-game offer linked to/);
   assert.equal(p.items.get('unknown').quote.price,undefined);
   assert.equal(p.quoted,170);
   assert.equal(p.targets[0].fullyQuoted,false);
@@ -116,6 +116,7 @@ test('shopping offers use their published quest stage, including accepted and fa
     item('fail',[trader(30,{taskUnlock:'r',unlockStages:['failure']})]),
     item('unverified',[trader(40,{taskUnlock:'q',unlockStages:[]})])];
   const ctx=context([station('a',level(goods.map(i=>material(i.id,1))))],goods,{activeQuests:['q'],failedQuests:['r']});
+  ctx.data.quests = [{id:'q',name:'Start quest'},{id:'r',name:'Failure quest'}];
   const p=hideoutShopping(ctx,now);
   assert.equal(p.quoted,45);
   assert.match(p.items.get('unverified').quote.reason,/Verify/);

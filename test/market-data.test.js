@@ -159,3 +159,21 @@ test('native cash offers retain only the matching item, tier and trader reward s
   assert.deepEqual(offerQuestRule(offer),{action:'Accept or fail',states:['active','completed','failed']});
   assert.deepEqual(itemMarket(raw,{},rules,{q:{startRewards:{offerUnlock:{}}}}).buyOffers[0].unlockStages,[]);
 });
+
+test('supplemental cash unlocks require exact, unique and comparable cash offers, with barter ambiguity preserved',async () => {
+  const {cashRewardIndex,purchasePaths}=await import('../src/market-data.js');
+  const offer={trader:'t',price:100,priceRUB:100,currency:'RUB',minTraderLevel:2,taskUnlock:null};
+  const reward={trader:'t',level:2,item:'i',count:1,contains:[],attributes:[]};
+  const tasks={a:{finishRewards:{offerUnlock:[reward]}},b:{startRewards:{offerUnlock:[reward]}}};
+  const run=(rows,barters,table=tasks)=>itemMarket({id:'i',buyFromTrader:rows},{t:'Shop'},rules,table,cashRewardIndex(table,barters,'regular')).buyOffers[0];
+  const proven=run([offer],[]);
+  assert.deepEqual(purchasePaths(proven).map(p=>[p.taskUnlock,p.unlockStages]),[['a',['finish']],['b',['start']]]);
+  for(const uncertain of [run([offer],null),run([offer],[{offeredItem:{item:'i'},trader:'t',minTraderLevel:2}]),
+    run([offer,{...offer,price:50,priceRUB:50}],[]),run([offer],[],{a:{finishRewards:{offerUnlock:[{...reward,contains:[{item:'extra'}]}]}}})]) {
+    assert.equal(uncertain.unlockUnverified,true);
+    assert.deepEqual(purchasePaths(uncertain),[]);
+  }
+  const exact=run([{...offer,taskUnlock:'a'}],[{offeredItem:{item:'i'},trader:'t',minTraderLevel:2}]);
+  assert.deepEqual(purchasePaths(exact).map(p=>p.taskUnlock),['a']);
+  assert.deepEqual(run([{...offer,taskUnlock:'a'}],[],{a:{finishRewards:{offerUnlock:[{...reward,level:3}]}}}).unlockStages,[]);
+});

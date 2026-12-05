@@ -1,3 +1,4 @@
+import { mapEntryCostRule } from './map-entry-cost.js';
 import { resortSuites } from './resort-suites.js';
 import { additionalRoomTests } from './additional-room-tests.js';
 import { KORD_FINALE_START, KORD_SEASON_ID } from './modes.js';
@@ -8,7 +9,6 @@ const ledx = '5c0530ee86f774697952d952';
 const intel = '5c12613b86f7743bbe2c3f76';
 const keyTool = '59fafd4b86f7745ca07e1232';
 const red = '5c1d0efb86f7744baf2e7b7b';
-const entryCard = '5c94bbff86f7747ee735c08f';
 const factoryTest = 'https://raidsignal.com/keys/abandoned-factory-marked-key-s1-pvp';
 const redGuide = wiki('TerraGroup Labs keycard (Red)');
 const green = {id:'5c1d0dc586f7744baf2e7b79',source:wiki('TerraGroup Labs keycard (Green)')};
@@ -95,7 +95,7 @@ export const lockedRooms = [
     source:wiki('Mysterious room marked key'),exampleSource:wiki('Key tool'),
     samples:[sample('regular','2026-07-25',919002,'chek-13-mysterious-marked-pvp'),sample('seasonal','2026-11-13',1415072,'mysterious-room-marked-key-s1-pvp')]},
   {map:'The Lab', name:'Experiment area · G12', keys:['5c1d0f4986f7744bb01837fa'],
-    loot:'The medical area can contain injectors and a LEDX.', entry:entryCard, example:ledx, source:wiki('LEDX Skin Transilluminator'),
+    loot:'The medical area can contain injectors and a LEDX.', example:ledx, source:wiki('LEDX Skin Transilluminator'),
     samples:[sample('seasonal','2026-10-21',336671,'black-keycard-s1-pvp')]},
   {map:'Lighthouse', name:'Merin car trunk', keys:['61aa5b518f5e7a39b41416e2'],
     loot:'Valuables and electronics in the trunk, including a possible physical Bitcoin.', example:'59faff1d86f7746c51718c9c', source:wiki('Physical Bitcoin'),
@@ -146,11 +146,12 @@ function roomRecords(maps,items,inventory) {
     const map=maps.find(m=>m.id ? m.id===location.id : m.name===location.name);
     if (!map || map.slug!==slugFor(map.name)) continue;
     const samples=additionalRoomTests(map.name,id);
-    if (!location.contents && !samples.length) continue;
+    const entryOnly = !location.contents && !samples.length;
+    if (entryOnly && (!location.locks?.length || !mapEntryCostRule(map))) continue;
     const item=items.get(id);
-    const room={map:map.name,name:item.name,keys:[id],loot:location.contents ? 'Possible contents include '+location.contents+'.' : 'The recorded openings give a total loot value. A breakdown of the room contents is unavailable.',
-      source:location.source,entry:map.slug==='the-lab' ? entryCard : null,requires:nestedKeys[id] || []};
-    records.push({map,room,authored:false});
+    const room={map:map.name,name:item.name,keys:[id],loot:location.contents ? 'Possible contents include '+location.contents+'.' : samples.length ? 'The recorded openings give a total loot value. A breakdown of the room contents is unavailable.' : 'The atlas locates this lock. Its room contents are unverified.',
+      source:location.source,requires:nestedKeys[id] || []};
+    records.push({map,room,authored:false,entryOnly});
   }
   return records;
 }
@@ -158,7 +159,8 @@ function roomRecords(maps,items,inventory) {
 export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inventory = new Map()) {
   const values = new Map();
   if (market.modeMismatch) return values;
-  for (const {map,room,authored} of roomRecords(maps,items,inventory)) {
+  for (const {map,room,authored,entryOnly} of roomRecords(maps,items,inventory)) {
+    const entry = mapEntryCostRule(map);
     const samples=[...room.samples || [],...room.keys.flatMap(id=>additionalRoomTests(map.name,id))];
     const test = samples.filter(s => s.mode === ctx.mode && (!s.seasonId || s.seasonId === market.source.season?.id)
       && Date.parse(s.date) <= market.now).sort((a,b) => b.date.localeCompare(a.date))[0] || null;
@@ -172,18 +174,18 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       const covered = Boolean(coveredBy);
       const required = [...(room.access === 'all' ? other : []),...room.requires || []];
       const missing = required.filter(key => !owned.has(key));
-      const charges = room.access === 'all' ? [...room.keys] : [id];
-      const verifiedEntry = !room.entry || map.accessKeys?.includes(room.entry);
-      charges.push(...room.requires || []);
-      if (room.entry) charges.push(room.entry);
-      const components = charges.map(key => {
-        const item = items.get(key), quote = item && quoteFor(key);
-        return {id:key,item,quote,unit:fullKeyOpening(quote,item),owned:owned.has(key),entry:key === room.entry};
+      const roomKeys = (room.access === 'all' ? room.keys : [id]).concat(room.requires || []);
+      const parts = roomKeys.map(key => ({id:key})).concat(entry?.parts || []);
+      const components = parts.map(part => {
+        const item = items.get(part.id), quote = item && quoteFor(part.id);
+        const unit = part.kind === 'admission' ? quote?.price ?? null : fullKeyOpening(quote,item);
+        return {...part,item,quote,unit,dated:datedKeyQuote(quote,market.now),owned:owned.has(part.id),entry:Boolean(part.kind)};
       });
-      const dated = components.every(c => datedKeyQuote(c.quote,market.now));
-      const cost = verifiedEntry ? total(components.map(c => c.unit)) : null;
+      const dated = components.every(c => c.dated);
+      const verified = !entry || entry.verified;
+      const cost = verified && dated ? total(components.map(c => c.unit)) : null;
       const purchases = components.filter(c => !c.owned);
-      const upfront = verifiedEntry ? total(purchases.map(c => datedKeyQuote(c.quote,market.now) ? c.quote.price : null)) : null;
+      const upfront = verified ? total(purchases.map(c => c.dated ? c.quote.price : null)) : null;
       const quote = components[0].quote;
       const cheaper = room.access === 'either' && cost && dated ? other.map(key => {
         const alternative = quoteFor(key);
@@ -198,7 +200,7 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       const afterCost = cost !== null && dated && test && !test.costCaveat && !covered && !cheaper ? test.mean - cost : null;
       const beforeFinale = Boolean(test && market.finaleFeed && Date.parse(test.date) < KORD_FINALE_START);
       if (values.has(id) && !test) continue;
-      values.set(id,{room,test,authored,examples,cost,upfront,components,covered,coveredBy,cheaper,missing,other,afterCost,gates,beforeFinale});
+      values.set(id,{room,test,authored,entryOnly,entry,examples,cost,upfront,components,covered,coveredBy,cheaper,missing,other,afterCost,gates,beforeFinale});
     }
   }
   return values;

@@ -26,7 +26,7 @@ const keyView = {keyBudget:null,keySearch:'',keysOpen:false, allKeyMaps:false, k
 class SeasonUnavailable extends Error {}
 
 const atlasKey = (mode, seasonId) => mode === 'seasonal' ? `seasonal:${seasonId}` : mode;
-function cachedAtlas(mode, seasonId) {
+export function cachedAtlas(mode, seasonId) {
   const atlas = atlases.get(atlasKey(mode, seasonId));
   if (mode === 'seasonal' && (!seasonId || atlas?.seasonId !== seasonId)) return undefined;
   return atlas;

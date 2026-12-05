@@ -95,12 +95,19 @@ function journalLocks(scopes,work) {
   const run=index=>index===keys.length || !window.navigator.locks ? work() : window.navigator.locks.request(keys[index]+'.journal-write',()=>run(index+1));
   return run(0);
 }
+let squadAuthStatus;
 const hostedProfile=createHostedProfile({installed:reloadHostedJournal,
   canInstall:()=>!unsavedProfiles.size && (!dialog.open || ['setup','vault'].includes(overlay)),lockJournals:journalLocks,
   changed:status=>{
     paintVault(dialog.querySelector('[data-vault]'),status);
     paintHostedLink(content,status,hostedCompanion.status(),isSeasonReadOnly());
     const badge=shell.querySelector('[data-host-conflict]'); if (badge) badge.hidden=status.phase!=='conflict';
+    const auth = Boolean(status.hosted && status.authenticated);
+    if (squadAuthStatus !== auth) {
+      squadAuthStatus = auth;
+      tickSquad();
+      if (squadVisible()) queueSquadPaint();
+    }
   }});
 const hostedCompanion=createHostedCompanion({host:hostedProfile,current:apiContext,snapshot:companionSnapshot,deliveries:deliveryJournal,
   changed:status=>paintHostedLink(content,hostedProfile.status(),status,isSeasonReadOnly())});

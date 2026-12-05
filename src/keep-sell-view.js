@@ -31,7 +31,14 @@ function decision(advice, future, entered) {
     ${stock.verifyFiR ? '<span>Check the FiR mark on '+count(stock.verifyFiR)+' reserved copies with unknown origin.</span>' : ''}
     ${stock.missing ? '<span>'+count(stock.missing)+' more qualifying copies needed.</span>' : ''}
     ${advice.sale.flea.requiresFiR && stock.surplus.total>stock.surplus.foundInRaid ? '<span>Only '+count(stock.surplus.foundInRaid)+' extra copies are confirmed FiR for flea listing.</span>' : ''}</div>` : '';
-  return `<div class="ks-decision"><div><strong>${title}</strong><span>${reserveLine(target) || 'For the selected plan'}</span>${review}</div>${allocation}</div>`;
+  const saleStock = advice.sale.taskSales?.length && !advice.reasonCounts.conditional && stock
+    ? (future ? stock : allocateHoldings(advice.all,entered)) : null;
+  const saleNotes = saleStock ? advice.sale.taskSales.flatMap(task => {
+    const eligible = task.fiR === 'required' ? saleStock.surplus.foundInRaid : task.fiR === 'unrestricted' ? saleStock.surplus.total : 0;
+    const extra = Math.min(eligible,task.count);
+    return extra > 0 ? [`<p class="ks-note">${esc(task.objective)} · ${esc(task.label)} · up to ${count(extra)} surplus ${extra === 1 ? 'copy' : 'copies'}</p>`] : [];
+  }).join('') : '';
+  return `<div class="ks-decision"><div><strong>${title}</strong><span>${reserveLine(target) || 'For the selected plan'}</span>${review}</div>${allocation}</div>${saleNotes}`;
 }
 
 function reasonRow(row) {

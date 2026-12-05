@@ -24,7 +24,7 @@ Press **Ctrl+Shift+F8**, then drag a rectangle around the visible inventory slot
 
 Each item has one row. **Qty** combines the visible copies and stacks. The scanner reads the white or gold Found in Raid check on each copy. You can correct an identity, quantity or origin when a number is obscured or the screenshot is unclear.
 
-An item can show **Keep 2, Sell 3**. Click the decision to see which tasks and station upgrades need the kept copies. **Hideout Now** covers upgrades whose prerequisites you have met, **Hideout Next** covers later or locked upgrades, and **Tasks** covers outstanding task requirements. The allocation distinguishes FiR and ordinary copies, and applies to the stacks visible in this scan. A sale objective identifies the trader who wants the item. Download or link a fresh character file to include the latest progress and source details.
+An item can show **Keep 2, Sell 3**. Click the decision to see which tasks and station upgrades need the kept copies. **Hideout Now** covers upgrades whose prerequisites you have met, **Hideout Next** covers later or locked upgrades, and **Tasks** covers outstanding task requirements. The allocation distinguishes FiR and ordinary copies, and applies to the stacks visible in this scan. For a targeted active sale such as Circulate, the item details show how many surplus copies qualify. Generic vendor sales do not reserve stock. Download or link a fresh character file to include the latest progress and source details.
 
 Each copy of the white flash drive icon shared by the Secure and Encrypted variants counts as a **Secure Flash drive** for stash advice and cursor prices.
 

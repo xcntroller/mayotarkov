@@ -18,6 +18,7 @@ from companion_core import (CATEGORIES, POOL_LABELS, allocation_sections, confid
                             reserve_summary, sales, scan_feedback, scan_scale, source_notes, source_rows, source_title, stash_groups, valid_region, write_settings)
 
 from stash_choices import stash_decisions
+from quest_sales import surplus_quest_sales
 
 APP_DIR = Path(__file__).resolve().parent
 APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home())
@@ -510,6 +511,8 @@ class Companion:
                 field("Market",gate)
             else:
                 trader, _, flea = sales(item,self.pack)
+                for line in surplus_quest_sales(item,decision):
+                    field("Surplus for an active task",line)
                 field("Value per item", f"Trader   {trader}\nFlea net   {flea_label(flea)}")
                 self.detail.insert("end",flea.get("quality") or "Quote date unverified", "label")
         else:
@@ -559,8 +562,6 @@ class Companion:
             rows = [row for row in uses if row.get("category") == key] if key else []
             overview.insert("end", heading + "\n", "heading")
             summary_lines = lines[:-len(rows)] if rows else lines
-            if heading == "Task sales":
-                summary_lines = [f"{len(lines)} sale objective{'s' if len(lines) != 1 else ''}"]
             for line in summary_lines:
                 overview.insert("end",line + "\n")
             if rows:
@@ -574,11 +575,6 @@ class Companion:
                         notes = source_notes(row, decision, show_origin=False)
                         if notes:
                             detail.insert("end"," · ".join(notes) + "\n", "detail")
-                detail.configure(state="disabled")
-            elif heading == "Task sales":
-                detail = page(heading)
-                for line in lines:
-                    detail.insert("end",line + "\n", "detail")
                 detail.configure(state="disabled")
         if not gate:
             trader, _, flea = sales(item, self.pack)

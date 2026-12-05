@@ -83,7 +83,7 @@ def stash_decisions(items, groups, future, *, archived=False):
         item = items[item_id]
         plan = (item.get("advice") or {}).get("reservationPlan") or {}
         values[item_id] = _value(item)
-        if "reviewWithoutChoices" not in plan:
+        if "reviewWithoutChoices" not in plan or (item.get("advice") or {}).get("needsUpdatedReservations"):
             decisions[item_id] = stash_decision(item,group,future,archived=archived)
             continue
         cap = (plan["reviewWithoutChoices"].get(scope) or {}).copy()

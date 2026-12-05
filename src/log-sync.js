@@ -1,3 +1,4 @@
+import { readCompanionInbox } from './companion-inbox.js';
 import { scanEftLogs } from './eft-log-files.js';
 import { planQuestLogImport } from './quest-log-progress.js';
 
@@ -36,12 +37,18 @@ export function createLogSync({ character, commit, changed }) {
     return job === generation && connection?.key === current.key && !current.readOnly;
   }
   function cutoff() {
+    if (connection?.inbox) return 0;
     const value = new Date(since + 'T00:00:00').getTime();
     return Number.isFinite(value) && localDay(value) === since && value <= Date.now() ? value : null;
   }
   function plan(state, resolve) {
     const current = character();
-    return planQuestLogImport(current.data,state,connection.result.events,{mode:current.mode,profile,since:cutoff(),now:Date.now(),resolve});
+    if (connection.inbox && (state.questInboxProfile || timer !== undefined) && state.questInboxProfile !== profile) {
+      throw new Error('Another EFT character is paired to this journal.');
+    }
+    const result = planQuestLogImport(current.data,state,connection.result.events,{mode:current.mode,profile,since:cutoff(),now:Date.now(),resolve});
+    if (connection.inbox && !state.questInboxProfile) result.patch.questInboxProfile = profile;
+    return result;
   }
   function sources(result) {
     const {mode,data} = character();
@@ -62,7 +69,7 @@ export function createLogSync({ character, commit, changed }) {
     }));
   }
   function ready() {
-    return Boolean(connection?.result && valid(generation) && cutoff() !== null && connection.profiles.some(p => p.value === profile));
+    return Boolean(connection?.result && valid(generation) && cutoff() !== null && (!connection.inbox || (!character().state.questInboxProfile && timer === undefined) || character().state.questInboxProfile === profile) && connection.profiles.some(p => p.value === profile));
   }
   function snapshot() {
     const current = character();
@@ -73,7 +80,7 @@ export function createLogSync({ character, commit, changed }) {
     const result = connection?.result;
     const changes = (counts?.apply || 0) + selected;
     return {phase:timer !== undefined ? 'watching' : busy ? 'reading' : failed ? 'error' : result ? 'preview' : 'idle', busy,
-      watchable:Boolean(connection?.handle), folderName:connection?.folderName || '', profiles:connection?.profiles || [],profile,since,today:localDay(Date.now()),
+      inbox:Boolean(connection?.inbox),boundProfile:current.state?.questInboxProfile || '',watchable:Boolean(connection?.handle), folderName:connection?.folderName || '', profiles:connection?.profiles || [],profile,since,today:localDay(Date.now()),
       rows,counts:{changes,conflicts:(counts?.conflict || 0) - selected,skipped:(counts?.ignored || 0) + (result?.unassigned || 0),unchanged:counts?.unchanged || 0},
       canApply:ready() && (changes > 0 || Object.keys(preview?.patch || {}).length > 0), canWatch:ready() && Boolean(connection?.handle),
       message,lastChecked, skippedFiles:result?.skipped || 0};
@@ -103,7 +110,14 @@ export function createLogSync({ character, commit, changed }) {
     failed = false;
     if (!automatic) { message = ''; changed(); }
     try {
-      const result = await scanEftLogs(connection.source,connection.cache);
+      let result;
+      if (connection.inbox) {
+        if (automatic && character().state.questInboxProfile !== profile) throw new Error('Inbox watching stopped because the paired character changed.');
+        const file = connection.handle
+          ? await (await connection.source.getFileHandle(connection.filename)).getFile()
+          : connection.source;
+        result = await readCompanionInbox(file,character(),profile);
+      } else result = await scanEftLogs(connection.source,connection.cache);
       if (!valid(job)) return;
       connection.result = result;
       connection.profiles = sources(result);
@@ -120,7 +134,13 @@ export function createLogSync({ character, commit, changed }) {
         if (valid(job) && applied?.counts.apply) message = updateSummary(applied.counts.apply) + (message ? ' ' + message : '');
       }
     } catch (e) {
-      if (valid(job)) reportFailure(e.name === 'QuotaExceededError' ? 'Progress could not be saved in this browser. Watching paused.' : 'Could not read or save this update. Reopen the Logs folder or try again.');
+      if (valid(job) && connection.inbox) {
+        connection.result = null;
+        connection.profiles = [];
+        reportFailure(e.name === 'NotFoundError' ? 'Cannot find ' + connection.filename + ' in that folder. Save the companion inbox there and retry.'
+          : e.name === 'NotAllowedError' ? 'Inbox access expired. Choose the folder again.'
+          : e.name === 'QuotaExceededError' ? 'The browser could not save progress. Watching paused.' : e.message || 'Could not read the quest inbox.');
+      } else if (valid(job)) reportFailure(e.name === 'QuotaExceededError' ? 'Progress could not be saved in this browser. Watching paused.' : 'Could not read or save this update. Reopen the Logs folder or try again.');
     } finally {
       if (job === generation) { busy = false; changed(); }
     }
@@ -131,6 +151,37 @@ export function createLogSync({ character, commit, changed }) {
     reset();
     connection = {key:current.key,source,handle,cache:new Map(),profiles:[],folderName:handle ? source.name : 'Selected logs'};
     await read(generation);
+  }
+  async function openInbox(source, handle = false) {
+    const current = character();
+    if (current.readOnly || !source) return;
+    reset();
+    const filename = ['mayotarkov',current.mode,current.data.source.season?.id,'quest-inbox'].filter(Boolean).join('-') + '.json';
+    connection = {key:current.key,inbox:true,source,handle,filename,folderName:handle ? filename : source.name,profiles:[]};
+    await read(generation);
+  }
+  async function pickInbox() {
+    const current = character(), job = generation;
+    if (current.readOnly || busy) return;
+    try {
+      const dir = await window.showDirectoryPicker({id:'mayotarkov-quest-inbox',mode:'read'});
+      if (job === generation && character().key === current.key) await openInbox(dir,true);
+    } catch (e) {
+      if (e.name !== 'AbortError' && job === generation) {
+        message = 'Choose a quest inbox file for a one-time import, or link its folder in Chrome or Edge.';
+        changed();
+      }
+    }
+  }
+  async function forgetProfile(expected) {
+    const current = character();
+    if (current.readOnly || busy || !expected || expected !== current.state.questInboxProfile) return;
+    reset();
+    try {
+      await commit(current.key,latest => latest.questInboxProfile === expected ? {patch:{questInboxProfile:''},rows:[]} : null);
+      if (current.key === character().key) message = 'Character unpaired.';
+    } catch { if (current.key === character().key) reportFailure('Could not unpair the character in browser storage.'); }
+    changed();
   }
   async function pick() {
     const current = character();
@@ -167,7 +218,7 @@ export function createLogSync({ character, commit, changed }) {
       if (job === generation) { busy = false; changed(); }
     }
   }
-  return {reset,snapshot,get watching() { return timer !== undefined; }, actions:{pick,apply,
+  return {reset,snapshot,get watching() { return timer !== undefined; }, actions:{pick,apply,openInbox,pickInbox,forgetProfile,
     files(files) { if (files?.length) return open(Array.from(files),false); },
     profile(value) { if (!busy && timer === undefined && connection?.profiles.some(p => p.value === value)) { profile = value; resolved.clear(); message = ''; changed(); } },
     since(value) { if (!busy && timer === undefined) { since = value; resolved.clear(); message = ''; changed(); } },

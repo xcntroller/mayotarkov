@@ -24,6 +24,8 @@ import { bindUnlockPlan, normalizeUnlockGoal, renderUnlockPlan } from './unlock-
 import { normalizeHideoutShopping, shoppingBuildPatch } from './hideout-shopping.js';
 import { bindCompanion, createPackLink, paintLinkStatus, renderCompanion } from './desktop-companion.js';
 import { createLogSync } from './log-sync.js';
+import { normalizeKeyLootRuns } from './key-loot-journal.js';
+import { eftProfile } from './companion-inbox.js';
 import { normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
 import { renderLogSync, bindLogSync } from './log-sync-view.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
@@ -145,13 +147,14 @@ function setNeededItemsParams(filters) {
   const target = '#needed-items' + (query ? '?' + query : '');
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
-function setMapParams({map,quest,scope,floor,faction},{push = false} = {}) {
+function setMapParams({map,quest,scope,floor,faction,spawn},{push = false} = {}) {
   if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
   if (scope) params.set('scope',scope);
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
+  if (spawn) params.set('spawn',spawn);
   if (['all','pmc','scav'].includes(faction)) params.set('faction',faction);
   const target = questLink('map',params);
   if (location.hash === target) return;
@@ -254,9 +257,9 @@ function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
-    ownedKeys:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
+    ownedKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
-    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
+    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
   try {
@@ -267,6 +270,8 @@ function readProfile(fallback) {
     initial.raidPlan = normalizeRaidPlan(saved.raidPlan);
     initial.raidReport = normalizeRaidReport(saved.raidReport);
     initial.unlockGoal = normalizeUnlockGoal(saved.unlockGoal);
+    initial.keyLootRuns = normalizeKeyLootRuns(saved.keyLootRuns,mode,data.source?.season?.id);
+    initial.questInboxProfile = eftProfile(saved.questInboxProfile);
     initial.questLogReceipts = normalizeQuestLogReceipts(saved.questLogReceipts);
     initial.objectiveCounts = normalizeObjectiveCounts(saved.objectiveCounts);
     for (const key of [...selections, ...questStates]) {
@@ -459,7 +464,7 @@ async function commitQuestLog(key, makePlan) {
   return locks ? locks.request(key + '.journal-write',write) : write();
 }
 function fillLogSync() {
-  const ctx = { sync:logSync.snapshot(), actions:logSync.actions, modeLabel:data.source.season?.name || MODES[mode], readOnly:isSeasonReadOnly(),
+  const ctx = { sync:logSync.snapshot(), actions:logSync.actions, mode,seasonId:data.source.season?.id, modeLabel:data.source.season?.name || MODES[mode], readOnly:isSeasonReadOnly(),
     canPickFolder:typeof window.showDirectoryPicker === 'function', esc, icon };
   dialog.innerHTML = renderLogSync(ctx);
   bindLogSync(ctx,dialog);

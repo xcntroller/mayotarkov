@@ -34,6 +34,18 @@ function filePicker(primary, busy) {
     <input id="ls-files" data-ls-files type="file" webkitdirectory multiple${disabled(busy)}></label>`;
 }
 
+function inboxControls(ctx,busy) {
+  const s = ctx.sync;
+  const filename = ['mayotarkov',ctx.mode,ctx.seasonId,'quest-inbox'].filter(Boolean).join('-') + '.json';
+  return `<div class="ls-inbox"><h3>Desktop companion</h3>
+    <p>Import the changes you approved in the companion.${ctx.canPickFolder ? ' Link its inbox folder to receive future approvals while this journal is open.' : ''}</p>
+    <div class="ls-pickers">${ctx.canPickFolder ? `<button id="ls-watch-inbox" class="btn" type="button" data-ls-pick-inbox${disabled(busy)}>Link inbox folder</button>` : ''}
+      <label class="ls-file-pick ls-text-action"><span>Open inbox file</span><input id="ls-inbox-file" type="file" accept=".json,application/json" data-ls-inbox-file${disabled(busy)}></label></div>
+    ${ctx.canPickFolder ? `<small>Inbox filename · ${esc(filename)}</small>` : ''}
+    ${s.boundProfile ? `<details><summary>Paired EFT character · …${esc(s.boundProfile.slice(-6))}</summary>
+      <p>Unpair to choose a different EFT source for this journal.</p><button class="btn" type="button" data-ls-unpair${disabled(busy)}>Unpair source character</button></details>` : ''}</div>`;
+}
+
 function sourceControls(ctx) {
   const s = ctx.sync;
   const watching = s.phase === 'watching';
@@ -46,9 +58,10 @@ function sourceControls(ctx) {
   return `<section class="ls-source" aria-label="Log source">
     ${!watching ? `<div class="ls-instructions">Choose the <strong>Logs</strong> folder from your Tarkov installation. The files are read on this device.</div>
     <div class="ls-pickers">${ctx.canPickFolder ? `<button id="ls-pick" class="btn primary" type="button" data-ls-pick${disabled(busy)}>${icon('file-text',16)} ${hasSource ? 'Change Logs folder' : 'Choose Logs folder'}</button>` : ''}
-      ${filePicker(!ctx.canPickFolder,busy)}</div>${!ctx.canPickFolder ? '<p class="ls-note">This browser supports one-time folder imports.</p>' : ''}` : ''}
-    ${hasSource ? `<div class="ls-source-label">${icon('file-text',14)} Logs folder${checkedAt ? `<span>Last checked ${checkedAt}</span>` : ''}</div>` : ''}
-    ${hasSource || profiles.length ? `<div class="ls-filters">
+      ${filePicker(!ctx.canPickFolder,busy)}</div>${!ctx.canPickFolder ? '<p class="ls-note">This browser supports one-time folder imports.</p>' : ''}${inboxControls(ctx,busy)}` : ''}
+    ${hasSource ? `<div class="ls-source-label">${icon('file-text',14)} ${s.inbox ? 'Approved quest inbox' : 'Logs folder'}${checkedAt ? `<span>Last checked ${checkedAt}</span>` : ''}</div>` : ''}
+    ${s.inbox && s.profile ? `<p class="ls-note">EFT character · …${esc(s.profile.slice(-6))}</p>` : ''}
+    ${!s.inbox && (hasSource || profiles.length) ? `<div class="ls-filters">
       <label for="ls-profile">Source character<select id="ls-profile" data-ls-profile${disabled(watching || busy || !profiles.length)}>
         <option value=""${selectedIndex === -1 ? ' selected' : ''}>${profiles.length ? 'Select a character' : 'No character found'}</option>
         ${profiles.map((p,i) => `<option value="${i}"${i === selectedIndex ? ' selected' : ''}>${esc(p.label || 'Character ' + (i+1))}</option>`).join('')}</select></label>
@@ -125,7 +138,7 @@ export function renderLogSync(ctx) {
   return `<button class="dialog-close icon-btn" data-dismiss type="button" aria-label="Close dialog">${icon('x',20)}</button>
     <section class="log-sync" data-ls-phase="${esc(s.phase)}" aria-labelledby="ls-title">
       <header class="ls-header"><div class="ls-target">${icon('circle-user',15)} Journal · ${esc(destination(ctx))}</div><h2 id="ls-title">Game log sync</h2></header>
-      <div class="ls-state"><span>${icon(glyph,15)}${phase}</span>${s.phase === 'watching' ? '<small>Automatic updates on</small>' : ''}</div>
+      <div class="ls-state"><span>${icon(glyph,15)}${s.inbox && s.phase === 'watching' ? 'Watching approved inbox' : phase}</span>${s.phase === 'watching' ? '<small>Automatic updates on</small>' : ''}</div>
       ${ctx.readOnly ? '<p class="ls-note">This character’s journal is read-only.</p>' : ''}
       ${s.message ? `<p class="ls-feedback" role="${s.phase === 'error' ? 'alert' : 'status'}">${esc(s.message)}</p>` : ''}
       ${sourceControls(ctx)}${showPreview ? `<section class="ls-preview" aria-label="Quest change preview">${previewBody(ctx)}</section>` : ''}
@@ -151,6 +164,12 @@ export function bindLogSync(ctx, container) {
   }
   const date = root.querySelector('[data-ls-since]');
   date?.addEventListener('change',() => { if (!date.disabled) ctx.actions.since(date.value); });
+  const inbox = root.querySelector('[data-ls-inbox-file]');
+  inbox?.addEventListener('change',() => {
+    const file = inbox.files?.[0];
+    inbox.value = '';
+    if (file && !inbox.disabled) ctx.actions.openInbox(file);
+  });
   const files = root.querySelector('[data-ls-files]');
   files?.addEventListener('change',() => {
     const chosen = Array.from(files.files || []);
@@ -165,6 +184,8 @@ export function bindLogSync(ctx, container) {
     const el = event.target.closest('button');
     if (!el || el.disabled) return;
     if (el.hasAttribute('data-ls-pick')) ctx.actions.pick();
+    else if (el.hasAttribute('data-ls-pick-inbox')) ctx.actions.pickInbox();
+    else if (el.hasAttribute('data-ls-unpair')) ctx.actions.forgetProfile(ctx.sync.boundProfile);
     else if (el.hasAttribute('data-ls-apply')) ctx.actions.apply(false);
     else if (el.hasAttribute('data-ls-watch')) ctx.actions.apply(true);
     else if (el.hasAttribute('data-ls-stop')) ctx.actions.stop();

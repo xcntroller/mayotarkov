@@ -87,3 +87,43 @@ for (const mode of ['regular','pve','seasonal']) test(`${mode} Hideout Next uses
   assert.equal(use.count,1);
   assert.ok(plan.uses.every(r=>r.id!==library.id || r.category!=='hideoutNow'));
 });
+
+test('export separates screen-wide alternative pools from nonchoice review, preserving partial handovers and reusable tools', () => {
+  const ctx=context(); ctx.data.hideoutStations=[];
+  const hardware = {...need(4,true,['x','y'],'use'),consumed:false};
+  ctx.data.quests=[quest('q',objective('give',need(3,false,['x','y'])),
+    objective('use',hardware), {...objective('spare',need(1,false)),optional:true},
+    objective('strict',need(1,true)),{id:'door',description:'Open either door',raid:{keyGroups:[['x','y']]}})];
+  ctx.state.objectiveCounts={q:{give:1}};
+  const pack=makeCompanionPack(ctx,0), a=pack.items[0].advice.reservationPlan, b=pack.items[1].advice.reservationPlan;
+  const choices=a.uses.filter(u=>u.choiceId);
+  assert.equal(choices.length,3);
+  assert.ok(choices.every(u=>pack.choices[u.choiceId].sort().join('/')==='x/y' && b.uses.some(s=>s.choiceId===u.choiceId)));
+  assert.deepEqual(choices.map(c=>[c.count,c.reusable]),[[2,false],[4,true],[1,true]]);
+  assert.deepEqual(a.now.quests,R(1));
+  assert.deepEqual(a.review.now.withRequired,R(5,3));
+  assert.deepEqual(a.reviewWithoutChoices.now.withRequired,R(1,1));
+  assert.deepEqual(b.reviewWithoutChoices,{});
+  ctx.state.completedObjectives={q:['give','use','door']};
+  const done=makeCompanionPack(ctx,0);
+  assert.deepEqual(done.choices,{});
+  assert.ok(!done.items[0].advice.reservationPlan.uses.some(u=>u.choiceId));
+});
+
+test('real trader-sale objectives inform surplus disposal without reserving any qualifying item', () => {
+  const data=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/'+snapshotFile('regular'),import.meta.url))));
+  const native=data.quests.find(q=>q.name==='Building Foundations');
+  const sale=native.objectives.find(o=>o.description==='Sell any items to Prapor');
+  const id=sale.itemNeeds[0].itemIds[0];
+  const ctx={mode:'regular',data:{...data,items:data.items.filter(i=>i.id===id),quests:[{...native,objectives:[sale]}],hideoutStations:[]},
+    state:{level:40,faction:'USEC',activeQuests:[native.id],objectiveCounts:{[native.id]:{[sale.id]:12}}}};
+  assert.equal(native.trader,'BTR Driver');
+  const exported=makeCompanionPack(ctx,Date.parse(data.source.updatedAt));
+  const advice=exported.items[0].advice,plan=advice.reservationPlan;
+  assert.equal(advice.reasonCounts.conditional,0);
+  assert.deepEqual(plan.now,{}); assert.deepEqual(plan.all,{}); assert.equal(plan.review,undefined);
+  assert.deepEqual(exported.choices,{});
+  assert.deepEqual(plan.sellUses,[{id:native.id,label:'Building Foundations',objective:'Sell any items to Prapor',count:38,active:true}]);
+  ctx.state.completedObjectives={[native.id]:[sale.id]};
+  assert.equal(makeCompanionPack(ctx).items[0].advice.reservationPlan.sellUses,undefined);
+});

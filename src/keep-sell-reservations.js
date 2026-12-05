@@ -76,6 +76,17 @@ export function companionReservations(claims, stationLevels) {
   const currentUses = uses.filter(use => use.category !== 'hideoutNext');
   const now = totals(currentUses.filter(use => !use.conditional));
   const all = totals(uses.filter(use => !use.conditional));
-  const reviewNow = reviewCap(currentUses,now), reviewAll = reviewCap(uses,all);
-  return {now,all,uses,...(reviewAll && {review:{...(reviewNow && {now:reviewNow}),all:reviewAll}})};
+  function reviews(subset) {
+    const reviewNow = reviewCap(subset.filter(use => use.category !== 'hideoutNext'),now);
+    const reviewAll = reviewCap(subset,all);
+    return reviewAll ? {...(reviewNow && {now:reviewNow}),all:reviewAll} : null;
+  }
+  const review = reviews(uses);
+  const plan = {now,all,uses,...(review && {review})};
+  if (uses.some(use => use.choiceId)) {
+    // The scanner assigns a shared choice against all visible eligible item
+    // types at once. Preserve all unrelated conditional and reusable needs.
+    plan.reviewWithoutChoices = reviews(uses.filter(use => !use.choiceId)) || {};
+  }
+  return plan;
 }

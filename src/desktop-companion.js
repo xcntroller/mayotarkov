@@ -8,6 +8,7 @@ export function makeCompanionPack(ctx, now = Date.now()) {
   return {schemaVersion:1,profile:{name:ctx.state.name,mode:ctx.mode,seasonId:season?.id || null,seasonName:season?.name || null},
     seasonEndsAt:Number.isFinite(season?.end) ? new Date(season.end).toISOString() : null,
     generatedAt:new Date(now).toISOString(),dataAsOf:ctx.data.source.updatedAt,sourceStatus:ctx.data.source.status,readOnly:ctx.readOnly,
+    choices:Object.fromEntries(planner.choices),
     items:ctx.data.items.map(item => ({
       id:item.id,name:item.name,shortName:item.shortName,width:item.width,height:item.height,stackMaxSize:item.stackMaxSize ?? null,
       types:Array.isArray(item.types) ? item.types.filter(type => typeof type === 'string') : [],

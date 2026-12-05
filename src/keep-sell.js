@@ -46,17 +46,26 @@ function reasonFor(row) {
 }
 
 function indexClaims(data,state,now,items,availability,recorded) {
-  const claims = new Map();
-  const add = (id,reason) => {
-    if (!claims.has(id)) claims.set(id,[]);
-    claims.get(id).push(reason);
+  const claims = new Map(), sales = new Map(), choices = new Map();
+  const add = (index,id,reason) => {
+    if (!index.has(id)) index.set(id,[]);
+    index.get(id).push(reason);
   };
   const mode = data.source?.mode || 'regular';
   const inMode = quest => !quest?.gates?.modes?.length || quest.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode);
   for (const row of collectNeededItems(data,state,now,availability)) {
     if (!inMode(row.quest)) continue;
+    const ids = row.options.filter(item => !item.unlisted).map(item => item.id);
+    if (row.need.role === 'sell') {
+      // The quest giver may differ from the buyer. Preserve the journal's
+      // actual instruction (e.g. the BTR Driver asks for sales to Prapor).
+      const notice = {id:row.quest.id,label:row.quest.name,objective:row.objective.description,count:row.count,active:row.active};
+      for (const id of ids) add(sales,id,notice);
+      continue;
+    }
     const reason = reasonFor(row);
-    for (const item of row.options) if (!item.unlisted) add(item.id,reason);
+    if (reason.choiceId) choices.set(reason.choiceId,ids);
+    for (const id of ids) add(claims,id,reason);
   }
   // An access key can be shared by a squad or used for several doors. A listed
   // lock is a reason to consider a key, not another consumable hand-in.
@@ -77,17 +86,21 @@ function indexClaims(data,state,now,items,availability,recorded) {
           if (group.role === 'use') continue;
           const note = group.note || group.condition || (obj.optional ? 'Optional objective access' :
             group.itemIds.length > 1 ? 'One of several keys for access' : 'Reusable key for access');
+          const eligible = [...group.itemIds].sort();
+          const choiceId = eligible.length > 1 ? quest.id + '/' + obj.id + '/keys/' + eligible.join('+') : '';
+          if (choiceId) choices.set(choiceId,eligible);
           for (const id of group.itemIds) {
-            if (seen.has(id)) continue;
-            seen.add(id);
-            add(id,{scope:'conditional',source:'quest',id:quest.id,label:quest.name,count:1,fiR:'unrestricted',
+            const use = id + '/' + choiceId;
+            if (seen.has(use)) continue;
+            seen.add(use);
+            add(claims,id,{scope:'conditional',source:'quest',id:quest.id,label:quest.name,count:1,fiR:'unrestricted',...(choiceId && {choiceId}),
               nearTerm:active,reusable:true,objective:obj.description,note:[active ? 'Active quest' : 'Future quest',scope,note].filter(Boolean).join(' · ')});
           }
         }
       }
     }
   }
-  return claims;
+  return {claims,sales,choices};
 }
 
 // The same tool can serve several steps. Keep the largest reusable set in addition
@@ -179,7 +192,7 @@ export function createKeepSellPlanner(ctx, now = Date.now()) {
   const items = new Map((data.items || []).map(item=>[item.id,item]));
   const recorded = recordedQuestStates(state,data.quests);
   const availability = ctx.availability || (data.quests?.length ? questAvailability(data,state,now) : new Map());
-  const indexed = indexClaims(data,state,now,items,availability,recorded), market = marketState(ctx,now), traders=ctx.traderProgress;
+  const {claims:indexed,sales,choices} = indexClaims(data,state,now,items,availability,recorded), market = marketState(ctx,now), traders=ctx.traderProgress;
   function advice(itemId,holdings,includeFuture=false,compact=false) {
     const item=items.get(itemId);
     if (!item) return null;
@@ -200,9 +213,11 @@ export function createKeepSellPlanner(ctx, now = Date.now()) {
   let stations;
   function companionSummary(itemId) {
     stations ??= ctx.hideoutProgress || hideoutProgress(data,state,traders);
-    return {...summary(itemId),reservationPlan:companionReservations(indexed.get(itemId) || [],stations)};
+    const plan = companionReservations(indexed.get(itemId) || [],stations);
+    if (sales.has(itemId)) plan.sellUses = sales.get(itemId);
+    return {...summary(itemId),reservationPlan:plan};
   }
-  return {advice,summary,companionSummary};
+  return {advice,summary,companionSummary,choices};
 }
 
 export function keepSellAdvice(ctx,itemId,holdings,includeFuture=false) {

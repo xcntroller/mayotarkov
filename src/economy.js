@@ -1,3 +1,4 @@
+import { renderPurchaseComparison } from './purchase-comparison-view.js';
 import { dailyListingRanges, loadPriceHistory } from './market-history.js';
 import { setItemWatched, setWatchTarget, watchTargetObservation } from './flea-targets.js';
 import { cashShopReward } from './shop-rewards.js';
@@ -230,6 +231,7 @@ export function renderItem(ctx, id) {
       </header><p class="ec-description">${ctx.esc(item.description || '')}</p>
       ${ctx.state.watchlist?.includes(id) && (fleaAllowed(item) || ctx.state.watchTargets?.[id]) ? buyTarget(ctx,item,Date.now(),'sheet') : ''}
       ${renderKeepSell(ctx,id)}
+      ${renderPurchaseComparison(ctx,item)}
       <dl class="ec-metrics">${[['Flea price', fleaAllowed(item) ? money(ctx, fleaPrice(item)) : 'Restricted'], ['24h average', money(ctx, fleaAllowed(item) && positive(item.averagePrice) ? item.averagePrice : null)], ['48h change', fleaAllowed(item) ? change(item.change) : '—'], ['Base value', money(ctx, item.basePrice)], ['Dimensions', `${item.width ?? '—'} × ${item.height ?? '—'}`], ['Weight', missing(item.weight) ? '—' : `${item.weight} kg`]].map(([k,v]) => `
         <div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       ${item.fleaEligible === true ? `<details class="ec-listing-history" data-ec-history="${ctx.esc(item.id)}"><summary>Flea listings · ${listingCount(item) === null ? 'Count unavailable' : listingLabel(item) + ' at last scan'}</summary>

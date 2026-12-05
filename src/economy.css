@@ -367,3 +367,16 @@
 .ec-target form label { display: grid; gap: .18rem; color: var(--muted); }
 .ec-target input { width: 9rem; max-width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--field-edge); padding: .45rem; font: .9rem var(--mono); }
 .ec-target form button { min-height: 2rem; }
+
+.ec-purchase { border-block: 1px solid var(--line); padding: .9rem 0; margin: 1rem 0; font-size:.9rem; }
+.ec-purchase h3 { margin-bottom:.45rem; }
+.ec-purchase summary { cursor:pointer; }
+.ec-purchase > details > summary { color: var(--accent); }
+.ec-buy-best { display:flex; align-items:baseline; flex-wrap:wrap; gap:.35rem; margin:.4rem 0 .65rem; }
+.ec-buy-best b { color:var(--accent); font-family:var(--mono); }
+.ec-buy-best small { flex-basis:100%; color:var(--muted); }
+.ec-purchase-offer,.ec-barter summary,.ec-barter li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.2rem .65rem; align-items:baseline; padding:.55rem 0; border-bottom:1px solid var(--line); }
+.ec-purchase small { grid-column:1/-1; color:var(--muted); overflow-wrap:anywhere; }
+.ec-purchase span { font-family:var(--mono); }
+.ec-barter ul { list-style:none; margin:.1rem 0 .5rem 1rem; padding:0; }
+.ec-barter button { color:var(--accent); overflow-wrap:anywhere; }

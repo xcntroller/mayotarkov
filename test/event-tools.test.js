@@ -66,7 +66,7 @@ test('Sweep treats the edition-waived Falling Skies step as fulfilled without wr
   const id = '68cbcdc4c964ab83cc0c928e', waiver = '68f3e4d558b556716299f8de';
   const chapter = {id,name:'Falling Skies',kind:'story',objectives:[
     {id:waiver,description:'Reach Prapor loyalty level 2'},
-    {id:'visit',description:'Visit the site',type:'visit',maps:['Woods'],raidAction:'visit',raidPrerequisiteIds:[waiver]},
+    {id:'visit',description:'Visit the site',type:'visit',maps:['Woods'],raidAction:'visit',storyStepRequirements:[[waiver]]},
   ]};
   const ctx = fixture();
   ctx.data.quests = [chapter];

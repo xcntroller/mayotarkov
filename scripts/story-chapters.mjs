@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { validateStorySteps } from './validate-story-steps.mjs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { boreasLocations, fenceAlternatives, ticketLocations, traderMenuObjectives } from './story-map-references.mjs';
 
@@ -191,6 +192,7 @@ const catalogue = {
   chapters: [...data.storyChapters].sort((a, b) => a.order - b.order).map(normalizeChapter),
 };
 
+validateStorySteps(catalogue);
 const output = new URL('../src/story-chapters.json', import.meta.url);
 const temporary = new URL('../src/story-chapters.json.tmp', import.meta.url);
 await writeFile(temporary, JSON.stringify(catalogue, null, 2) + '\n');

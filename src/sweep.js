@@ -1,13 +1,12 @@
-import { storyObjectiveRoute } from './story-choices.js';
+import { storyStepAvailability } from './story-steps.js';
+import { objectiveMapNames } from './objective-maps.js';
 import { objectiveProgress, remainingItemCount } from './objective-progress.js';
 import { esc } from './ui.js';
 import { planUnlock, unlockLink } from './unlock-goals.js';
 import { goalTags } from './quest-labels.js';
 import { objectiveKeyEvidence } from './quest-access.js';
-import { loadMaps } from './maps.js';
-import { providerMode } from './modes.js';
+import { loadMaps, sweepMapIndex } from './maps.js';
 import { currentQuest } from './event-catalog.js';
-import { editionObjectiveWaiver } from './editions.js';
 
 const sideActions = new Set(['visit', 'shoot', 'extract', 'mark', 'plantItem', 'plantQuestItem', 'findQuestItem', 'findItem', 'useItem']);
 const storyActions = new Set(['visit', 'extract', 'kill', 'find', 'plant', 'use']);
@@ -16,33 +15,31 @@ const nonempty = values => (values || []).filter(Boolean);
 const fieldViews = new Map();
 const collate = (a, b) => a.localeCompare(b, 'en');
 
-function mapChoices(objective, level, ordinaryMaps) {
-  const assigned = objective.maps?.length ? objective.maps : objective.raid?.anyMap ? ordinaryMaps : [];
+function mapChoices(quest, objective, level, ordinaryMaps, atlas) {
+  const indexKey = (quest.providerId || quest.id) + '/' + (objective.providerId || objective.id);
+  const specific = objectiveMapNames(quest,objective,[...(atlas?.get(indexKey) || [])]);
+  const assigned = specific.length ? specific : objective.raid?.anyMap ? ordinaryMaps : [];
   const maps = nonempty(assigned).filter(name => !/tutorial|infected|various maps|any location/i.test(name));
   // The solo PMC planner uses the character's Ground Zero matchmaking bracket.
   return unique(maps.filter(name => name === 'Ground Zero 21+' ? level >= 21 : name !== 'Ground Zero' || !(level >= 21)));
 }
 
-function storyCheck(quest, objective, checked, first) {
-  if (objective.completionPolicy === 'tutorial') return 'Tutorial instance';
-  if (!storyActions.has(objective.raidAction)) return 'No verified in-raid action';
-  if (!objective.raid && /\b(?:without|at night|during the night|while wearing|transit|in a single raid)\b/i.test(objective.description)) return 'Verify the chapter’s raid conditions in-game';
-  if (objective.endingId || objective.parentObjectiveId || objective.section) return 'Verify the current story path in the journal';
-  if (Array.isArray(objective.raidPrerequisiteIds)) {
-    return objective.raidPrerequisiteIds.every(id => checked.has(id)) ? '' : 'An earlier chapter step is still open';
-  }
-  if (quest.branching || quest.referenceCoverage?.partial) return 'Verify the current story path in the journal';
-  if (objective !== first) return 'An earlier chapter step is still open';
-  return '';
+const failedRaidExits = new Set(['ExpBonusKilled','ExpBonusLeft','ExpBonusMissingInAction']);
+function survivalRequired(q) {
+  return q.raidFailureRules?.length > 0 && q.raidFailureRules.every(rule => rule.type === 'extract'
+    && !rule.raid?.unverified && rule.raid?.exitStatusIds?.length
+    && rule.raid.exitStatusIds.every(status => failedRaidExits.has(status)));
 }
 
-function objectiveCheck(q, o, checked, status, first) {
+function objectiveCheck(q, o) {
   if (q.hasRaidFailureConditions === null) return 'Quest failure conditions are unpublished';
-  if (q.hasRaidFailureConditions) return 'Check the quest’s raid failure conditions before combining it';
+  // A death/disconnect failure still permits a successful extraction on the
+  // objective’s map. Other failure rules retain the conservative conflict checks.
+  if (q.hasRaidFailureConditions && !survivalRequired(q)) return 'Check the quest’s raid failure conditions before combining it';
   if (q.kind === 'story') {
-    if (status !== 'active') return 'Start this chapter in-game first';
-    const reason = storyCheck(q, o, checked, first);
-    if (reason) return reason;
+    if (o.completionPolicy === 'tutorial') return 'Tutorial instance';
+    if (!storyActions.has(o.raidAction)) return 'No verified in-raid action';
+    if (!o.raid && /\b(?:without|at night|during the night|while wearing|transit|in a single raid)\b/i.test(o.description)) return 'Verify the chapter’s raid conditions in-game';
   } else {
     if (!o.type || !o.raid) return 'Structured raid conditions are unavailable';
     if (o.type === 'plantQuestItem') {
@@ -76,39 +73,32 @@ function collect(ctx, includeAvailable) {
   const tracked = new Set(ctx.state.trackedQuests || []);
   const availability = ctx.availability;
   const ordinaryMaps = ['Customs', 'Factory', 'Night Factory', 'Ground Zero', 'Ground Zero 21+', 'Interchange', 'Lighthouse', 'Reserve', 'Shoreline', 'Streets of Tarkov', 'Woods'];
+  const atlas = sweepMapIndex(ctx.mode || ctx.data.source?.mode || 'regular',ctx.data.source?.season?.id);
   for (const q of ctx.data.quests) {
     if (!currentQuest(q, ctx.data)) continue;
     const status = availability.get(q.id)?.status;
     if (status !== 'active' && !(includeAvailable && status === 'available')) continue;
     if (status === 'active' && (q.hasRaidFailureConditions || q.hasRaidFailureConditions === null)) activeFailures.push(q);
     const checked = new Set(ctx.state.completedObjectives?.[q.id] || []);
-    let objectives = q.objectives || [];
-    if (q.kind === 'story') {
-      objectives = objectives.filter(o => {
-        if (!storyObjectiveRoute(ctx.state,q.id,o).locked) return true;
-        checked.delete(o.id);
-        return false;
-      });
-      for (const objective of objectives) {
-        if (editionObjectiveWaiver(ctx.state, q.id, objective.id)) checked.add(objective.id);
-      }
-    }
-    const required = objectives.filter(o => !o.optional && o.type !== 'section' && !checked.has(o.id));
+    const steps = q.kind === 'story' ? storyStepAvailability(q,ctx.state,availability.get(q.id)) : null;
+    const required = (q.objectives || []).filter(o => o.type !== 'section' && !checked.has(o.id)
+      && (!steps || steps.get(o.id)?.available) && (!o.optional || steps?.get(o.id)?.requiredOnPath));
     for (const o of required) {
       if (!o.id || (q.kind !== 'story' && o.type && !sideActions.has(o.type))) continue;
-      const maps = mapChoices(o, ctx.state.level, ordinaryMaps);
+      const maps = mapChoices(q, o, ctx.state.level, ordinaryMaps, atlas);
       if (!maps.length) {
         if (sideActions.has(o.type) || storyActions.has(o.raidAction)) unmapped.add(o.id);
         continue;
       }
-      const reason = objectiveCheck(q, o, checked, status, required[0]);
+      const reason = objectiveCheck(q, o);
       if (reason) { held.push({ q, o, maps, reason }); continue; }
       const verifiedMaps = maps.filter(map => {
         if (!o.raid?.time || !['Factory','Night Factory','The Lab','The Lab (Dark)','The Labyrinth','Terminal','Icebreaker'].includes(map)) return true;
         held.push({q,o,maps:[map],reason:'Check the instance clock against this objective’s time window'});
         return false;
       });
-      if (verifiedMaps.length) candidates.push(candidate(q, o, status, tracked.has(q.id), verifiedMaps, checked));
+      if (verifiedMaps.length) candidates.push({...candidate(q, o, status, tracked.has(q.id), verifiedMaps, checked),
+        requiredOnPath:Boolean(steps?.get(o.id)?.requiredOnPath)});
     }
   }
   return { candidates, held, unmapped: unmapped.size, activeFailures };
@@ -312,13 +302,13 @@ const findRoles = new Set(['find','quest-find']);
 const packRoles = new Set(['bring','plant','marker','use','quest-use','quest-plant','place','stash']);
 const number = new Intl.NumberFormat('en-US');
 
-function supplyRules(need) {
+function supplyRules(need, requiredOnPath) {
   const notes = [];
   if (need.foundInRaid) notes.push('Found in raid required');
   if (need.minDurability > 0) notes.push('At least ' + need.minDurability + '% durability');
   if (Number.isFinite(need.maxDurability) && need.maxDurability < 100) notes.push('At most ' + need.maxDurability + '% durability');
   if (need.dogTagLevel > 0) notes.push('Dogtag level ' + need.dogTagLevel + '+');
-  if (need.condition) notes.push(need.condition);
+  if (need.condition) notes.push(requiredOnPath ? 'Required on the selected story path' : need.condition);
   return notes;
 }
 
@@ -333,7 +323,7 @@ function addSupply(target, row, need, state, shared) {
   if (remaining === 0 && need.count > 0) return;
   const ids = unique(nonempty(need.itemIds)).sort();
   if (!ids.length && !need.questItemName) return;
-  const rules = supplyRules(need);
+  const rules = supplyRules(need,row.requiredOnPath);
   const reusable = need.consumed === false;
   const unit = reusable ? 'reusable' : ['use','quest-use'].includes(need.role) && need.consumed !== true ? 'uses' : 'units';
   const key = JSON.stringify([ids,need.questItemName || '',unit,rules]);
@@ -377,7 +367,7 @@ export function sweepSupplies(plan, state = {}, items = new Map()) {
     for (const group of groups) {
       // Structured item uses retain their quantity and conditions in the packing list.
       if (group.role === 'use') continue;
-      const note = group.condition || (r.o.optional ? 'Optional objective · ' + r.o.description : '');
+      const note = group.condition || (r.o.optional && !r.requiredOnPath ? 'Optional objective · ' + r.o.description : '');
       addKey(note ? optional : required,group.itemIds,r.q,note,correction?.source);
     }
     for (const access of options) addKey(optional,access.itemIds,r.q,access.note,access.sourceUrl);
@@ -397,13 +387,15 @@ export function sweepSupplies(plan, state = {}, items = new Map()) {
     // A flat task-level list loses the association with optional and already completed objectives.
     const attributed = new Set();
     const done = state.completedObjectives?.[quest.id] || [];
+    const row = plan.rows.find(r => r.q === quest);
+    const story = quest.kind === 'story' ? storyStepAvailability(quest,state,row?.status ? {status:row.status} : undefined) : null;
     for (const objective of quest.objectives || []) {
       const {groups,options,correction} = objectiveKeyEvidence(items,quest,objective,plan.map);
       if (correction?.remove) attributed.add(correction.remove);
       for (const group of [...groups,...options]) {
         group.itemIds.forEach(id => attributed.add(id));
-        if (objective.optional && !done.includes(objective.id) && objective.maps?.includes(plan.map)
-          && !(quest.kind === 'story' && storyObjectiveRoute(state,quest.id,objective).locked)) {
+        if (objective.optional && !story?.get(objective.id)?.requiredOnPath && !done.includes(objective.id) && objective.maps?.includes(plan.map)
+          && (!story || story.get(objective.id)?.available)) {
           addKey(optional,group.itemIds,quest,group.note || group.condition || 'Optional objective · ' + objective.description,group.sourceUrl || correction?.source);
         }
       }
@@ -457,7 +449,7 @@ function supplyRow(items, group, pack = false) {
 
 function keyRow(items, group, pack = false) {
   const notes = [...group.notes, ...group.quests].map(esc);
-  if (group.sourceUrl?.startsWith('https://')) notes.push(`<a href="${esc(group.sourceUrl)}" target="_blank" rel="noopener noreferrer">Source</a>`);
+  if (group.sourceUrl?.startsWith('https://')) notes.push(`<a href="${esc(group.sourceUrl)}" target="_blank" rel="noopener noreferrer">Access guide</a>`);
   return prepRow(names(items,group),notes,pack ? groupLabel(items,group) : '');
 }
 
@@ -473,14 +465,14 @@ export function sweepAccess(plan, map) {
   return {entry:map.accessKeys || [],entryNames:map.accessKeyNames || {},entryNote:map.accessNote,level:map.accessKeysMinPlayerLevel,entrySource:map.accessSourceUrl,exit};
 }
 
-function accessSupplies(plan, items, map, mode) {
+function accessSupplies(plan, items, map) {
   const {entry,entryNames,entryNote,entrySource,level,exit} = sweepAccess(plan,map);
   const notes = [];
   if (entry?.length || entryNote) {
     const text = entry?.length ? entry.map(id => itemLink(items,id,entryNames[id])).join(' · ') : 'Map entry';
     const info = [esc(entryNote || (entry.length > 1 ? 'Listed map entry items. Check which route applies.' : 'Map entry item'))];
     if (level > 0) info.push('Entry item rule from PMC level ' + Number(level));
-    if (entrySource?.startsWith('https://')) info.push(`<a href="${esc(entrySource)}" target="_blank" rel="noopener noreferrer">Source</a>`);
+    if (entrySource?.startsWith('https://')) info.push(`<a href="${esc(entrySource)}" target="_blank" rel="noopener noreferrer">Map entry guide</a>`);
     notes.push(prepRow(text,info));
   }
   if (exit?.transfer) {
@@ -488,8 +480,7 @@ function accessSupplies(plan, items, map, mode) {
     const fare = itemId === '5449016a4bdc2d6f028b456f';
     const qualifier = fare ? 'Published base fare. Your Scav karma can change the price.' : 'Extraction payment';
     const conditions = exit.conditions?.length ? exit.conditions : [qualifier];
-    const source = `<a href="https://json.tarkov.dev/${providerMode(mode)}/maps" target="_blank" rel="noopener noreferrer">Game data</a>`;
-    notes.push(prepRow(`<b>${number.format(count)} × </b>${itemLink(items,itemId)}`,[esc(exit.name),...conditions.map(esc),source]));
+    notes.push(prepRow(`<b>${number.format(count)} × </b>${itemLink(items,itemId)}`,[esc(exit.name),...conditions.map(esc)]));
   } else if (plan.rows.some(r => r.q.id === '657315e270bb0b8dba00cc48' && r.o.id === '65733e571b7e7ed95fcd2f0c')) {
     notes.push(prepRow(itemLink(items,'5449016a4bdc2d6f028b456f','Roubles'),['Police Cordon V-Ex · Check the current vehicle fare in raid.']));
   }
@@ -539,8 +530,9 @@ function journal(plan,state) {
   const sorted = [...groups.values()].sort((a,b) => Number(a[0].status === 'active') - Number(b[0].status === 'active') || collate(a[0].q.name,b[0].q.name));
   return `<section class="sw-list"><h3>Raid objectives</h3>${sorted.map(rows => {
     const {q,status} = rows[0];
-    const label = status === 'active' ? 'Active' : `Accept from ${q.trader || 'the trader'} before the raid`;
-    return `<article class="sw-quest"><header><h4>${questButton(q)}${goalTags(q)}</h4><span class="sw-state${status === 'active' ? ' sw-active' : ''}">${esc(label)}</span></header>
+    const label = status === 'active' ? 'Active' : q.kind === 'story' ? 'Start this chapter before the raid' : `Accept from ${q.trader || 'the trader'} before the raid`;
+    const survival = survivalRequired(q) ? ' · Survive and extract to preserve progress' : '';
+    return `<article class="sw-quest"><header><h4>${questButton(q)}${goalTags(q)}</h4><span class="sw-state${status === 'active' ? ' sw-active' : ''}">${esc(label + survival)}</span></header>
       <ul>${rows.sort((a,b) => phase(a.o) - phase(b.o)).map(({o,pickups,goal}) => {
         const raid = o.raid || {};
         const details = nonempty(raid.conditions);
@@ -649,12 +641,18 @@ export function bindSweep(ctx, container) {
     if (button) ctx.openItem(button.dataset.sweepItem);
   });
   const access = page?.querySelector('[data-sweep-access]');
-  if (access && prepared) {
-    loadMaps(ctx.mode || ctx.data.source?.mode || 'regular',ctx.data.source?.season?.id).then(atlas => {
-      if (!container.contains(access)) return;
+  if (page) {
+    const mode = ctx.mode || ctx.data.source?.mode || 'regular', season = ctx.data.source?.season?.id;
+    const needsAtlas = !sweepMapIndex(mode,season);
+    loadMaps(mode,season).then(atlas => {
+      if (!container.contains(page)) return;
+      // Reconsider rankings when an older cache has objective IDs but lacks
+      // map assignments. This also runs when the initial ranking was empty.
+      if (needsAtlas && ctx.rerender) { ctx.rerender(); return; }
+      if (!access || !prepared) return;
       const map = atlas.maps.find(m => m.name === prepared.plan.map);
-      access.innerHTML = accessSupplies(prepared.plan,prepared.items,map,atlas.mode || 'regular');
-    }).catch(() => { /* Keep the current mode's objective-derived checklist when the atlas is unavailable. */ });
+      access.innerHTML = accessSupplies(prepared.plan,prepared.items,map);
+    }).catch(() => { /* Keep the native objective assignments and supplies when the atlas is unavailable. */ });
   }
   container.querySelector('[data-sweep-available]')?.addEventListener('change', event => {
     view.includeAvailable = event.currentTarget.checked;

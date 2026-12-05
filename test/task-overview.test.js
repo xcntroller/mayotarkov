@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { setQuestChoices } from './helpers/quest-filters.js';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { renderTaskOverview, bindTaskOverview } from '../src/task-overview.js';
@@ -36,8 +37,8 @@ function ledger(t, name, quests = records) {
     return el;
   };
   const filter = (key, value) => {
-    const selector = key === 'search' ? '[data-to-search]' : `[data-to-filter="${key}"]`;
-    const el = element(selector);
+    if (key !== 'search') return setQuestChoices(container,key,value);
+    const el = element('[data-to-search]');
     el.value = value;
     el.dispatchEvent(new window.Event(key === 'search' ? 'input' : 'change', { bubbles: true }));
   };
@@ -95,11 +96,11 @@ test('goals with unknown source coverage stay empty and filters follow the selec
   assert.match(element('.to-coverage').textContent, /no confirmed Lightkeeper access requirements/i);
   ctx.data.source.season.id = 'overview-mode-b';
   render();
-  assert.equal(element('[data-to-filter="goal"]').value, 'all');
+  assert.equal(element('[data-qf-all="goal"]').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(taskIds(), ['stage']);
   ctx.data.source.season.id = 'overview-mode-a';
   render();
-  assert.equal(element('[data-to-filter="goal"] option[selected]').value, 'lightkeeper');
+  assert.equal(element('[data-qf-check="goal"]:checked').value, 'lightkeeper');
 });
 
 test('additional rows reveal once and receive focus when a trader has many quests', t => {
@@ -152,4 +153,51 @@ test('journal tallies only attainable side objectives and an unavailable dossier
   assert.ok(dossier.querySelector('[data-objective]').disabled);
   assert.equal(dossier.querySelector('[data-complete],[data-fail],[data-active]'),null);
   assert.equal(dossier.querySelector('[data-character-field]').dataset.characterField,'faction');
+});
+
+test('multi-select filters combine alternatives within a field, intersect across fields and reset from a matching result', t => {
+  const fixtures = [
+    {id:'a',name:'A',trader:'Peacekeeper',maps:['Customs'],faction:'Any',recorded:'active',kappaRequired:true},
+    {id:'b',name:'B',trader:'Therapist',maps:['Woods','Shoreline'],faction:'USEC',recorded:'available',lightkeeperRequired:true},
+    {id:'c',name:'C',trader:'Therapist',maps:['Customs'],faction:'USEC',recorded:'blocked',kappaRequired:true},
+    {id:'d',name:'D',trader:'Therapist',maps:['Woods'],faction:'BEAR',recorded:'unavailable',lightkeeperRequired:true},
+    {id:'e',name:'E',trader:'Skier',maps:['Customs'],faction:'Any',recorded:'available',kappaRequired:true},
+    {id:'f',name:'F',trader:'Peacekeeper',maps:['Lighthouse'],faction:'Any',recorded:'available',kappaRequired:true},
+  ];
+  const {ctx,container,element,render} = ledger(t,'overview-multi',fixtures);
+  ctx.state.trackedQuests=['a','c'];
+  const count = n => assert.match(element('[role="status"]').textContent,new RegExp('^'+n+' tasks? across'));
+  element('[data-qf-preset="ready"]').click();
+  count(4);
+  assert.equal(element('[data-qf-preset="ready"]').getAttribute('aria-pressed'),'true');
+  setQuestChoices(container,'trader','Therapist','Peacekeeper');
+  setQuestChoices(container,'goal','kappa','lightkeeper');
+  setQuestChoices(container,'map','Customs','Shoreline');
+  setQuestChoices(container,'faction','Any','USEC');
+  count(2);
+  assert.equal(element('[data-q-extra-count]').textContent,'(3)');
+  assert.equal(element('[data-qf-field="scope"] [data-qf-summary]').textContent,'Active + Available');
+  const status = element('[data-qf-field="scope"]');
+  status.querySelector('summary').click();
+  const blocked = element('[data-qf-check="scope"][value="blocked"]');
+  blocked.focus();
+  blocked.click();
+  count(3);
+  assert.equal(element('[data-qf-preset="ready"]').getAttribute('aria-pressed'),'false');
+  assert.equal(container.ownerDocument.activeElement,blocked);
+  const onlyTracked = element('[data-qf-tracked]');
+  onlyTracked.focus();
+  onlyTracked.click();
+  count(2);
+  onlyTracked.dispatchEvent(new container.ownerDocument.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(status.open,false);
+  assert.equal(container.ownerDocument.activeElement,status.querySelector('summary'));
+  render();
+  assert.equal(element('[data-qf-tracked]').checked,true);
+  count(2);
+  element('[data-qf-reset]').click();
+  count(6);
+  assert.equal(element('[data-qf-reset]').hidden,true);
+  assert.equal(element('[data-q-extra-count]').textContent,'');
+  assert.equal(container.ownerDocument.activeElement,element('[data-to-search]'));
 });

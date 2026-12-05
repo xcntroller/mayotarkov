@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { checkedQuestChoices, setQuestChoices } from './helpers/quest-filters.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
@@ -45,16 +46,15 @@ function workspace(t, page) {
     assert.ok(node, 'Expected ' + selector);
     return node;
   }
-  const scopeFilter = key => overview ? `[data-to-filter="${key}"]` : `[data-q-filter="${key}"]`;
   function filter(key, value) {
-    const search = key === 'search';
-    const node = element(search ? (overview ? '[data-to-search]' : '[data-search]') : scopeFilter(key));
+    if (key !== 'search') return setQuestChoices(container,key,value);
+    const node = element(overview ? '[data-to-search]' : '[data-search]');
     node.value = value;
-    node.dispatchEvent(new window.Event(search ? 'input' : 'change', { bubbles: true }));
+    node.dispatchEvent(new window.Event('input', { bubbles: true }));
   }
   const row = id => container.querySelector(`[${overview ? 'data-to-quest' : 'data-quest-select'}="${id}"]`);
   ctx.rerender = render;
-  return { ctx, render, element, filter, row, scope: () => element(scopeFilter('scope')).value };
+  return { ctx, render, element, filter, row, scope: () => checkedQuestChoices(container,'scope')[0] || 'all' };
 }
 
 for (const page of ['Overview', 'Side tasks']) {
@@ -88,7 +88,7 @@ for (const page of ['Overview', 'Side tasks']) {
   test(page + ' shows locked offers in its default catalogue and respects each filter independently', t => {
     const { element, filter, row, scope } = workspace(t, page);
     assert.equal(scope(), 'all');
-    assert.doesNotMatch(element('select').textContent, /My traders/);
+    assert.doesNotMatch(element('[data-qf-toolbar]').textContent, /My traders/);
     assert.equal(row('jaeger-offer').querySelector('.q-status').textContent, 'Locked');
     assert.equal(row('direct').querySelector('.q-status').textContent, 'Available');
     assert.equal(row('accepted').querySelector('.q-status').textContent, 'Active');
@@ -186,5 +186,8 @@ test('Getting Acquainted cites its supplemental Lightkeeper unlock in permanent 
   ctx.traderProgress = new Map([[traderId, { id: traderId, name: 'Lightkeeper' }]]);
   render();
   assert.match(element('.q-trader-reward').textContent, /Unlocks Lightkeeper on completion/i);
-  assert.match(element('.q-trader-reward a').href, /^https:\/\/steamcommunity\.com\//);
+  assert.equal(element('.q-trader-reward').querySelector('a'),null);
+  const links = [...element('.q-start-notes').querySelectorAll('a')].filter(a => a.hostname === 'steamcommunity.com');
+  assert.equal(links.length,1);
+  assert.match(links[0].textContent,/Battlestate Games announcement/);
 });

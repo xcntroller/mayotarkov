@@ -6,7 +6,7 @@ import { collectNeededItems } from '../src/needed-items.js';
 import { bindDebrief, renderDebrief } from '../src/raid-debrief.js';
 import { keepSellAdvice } from '../src/keep-sell.js';
 import { planUnlock } from '../src/unlock-goals.js';
-import { planSweep } from '../src/sweep.js';
+import { planSweep, sweepSupplies } from '../src/sweep.js';
 import { storyGateTargets } from '../src/quest-gates.js';
 import story from '../src/story-chapters.json' with {type:'json'};
 
@@ -89,6 +89,22 @@ test('keeping the case removes the Lightkeeper recovery supplies from shopping a
   assert.match(keepSellAdvice(ctx,blueFolders).reasons[0].note,/Required for “Give the case to Prapor”/);
 });
 
+test('selecting the Prapor case route ranks the next Interchange steps and packs the required yellow flare', () => {
+  const delivery = '67bc79ed0e70fe1ee20ca3eb', flare = '67bc7aeb828af7a5f180b291', fight = '67bc7afbff2e9e386993ea66';
+  const state = {activeQuests:[ticket.id],storyChoices:choice('give-prapor')};
+  const ctx = context(state);
+  const next = () => planSweep(ctx).plans.find(p => p.map === 'Interchange');
+  assert.ok(!next()?.rows.some(r => r.o.id === flare));
+  state.completedObjectives = {[ticket.id]:[delivery]};
+  const plan = next();
+  assert.ok(plan.rows.some(r => r.o.id === flare && r.requiredOnPath));
+  assert.ok(plan.rows.some(r => r.o.id === fight && r.requiredOnPath));
+  const supplies = sweepSupplies(plan,state);
+  assert.equal(supplies.pack.find(row => row.ids.includes('624c0b3340357b5f566e8766')).count,1);
+  state.storyChoices = choice('keep-case');
+  assert.ok(!next()?.rows.some(r => r.o.id === flare || r.o.id === fight));
+});
+
 test('debrief restores keyboard focus after an asynchronous story save rerenders the checklist', async () => {
   const state = {activeQuests:[falling.id],raidPlan:{map:'Woods',at:1,rows:[{quest:falling.id,objective:pickup}]}};
   const ctx = context(state), window = new Window(), body = window.document.body;
@@ -110,12 +126,16 @@ test('the Sweep planning review drops the ARRS backup step after the drive was t
   const arrs = chapter('they-are-already-here'), backup = '690a15748850c7c2ccc34e38';
   const ctx = {data:{...data,quests:[arrs]},state:{activeQuests:[arrs.id]}};
   ctx.availability = questAvailability(ctx.data,ctx.state);
-  const review = () => planSweep(ctx).held.map(r => r.o.id);
-  assert.ok(review().includes(backup));
+  const visible = () => {
+    const plan = planSweep(ctx);
+    return [...plan.held, ...plan.plans.flatMap(p => p.rows)].some(r => r.o.id === backup);
+  };
+  assert.equal(visible(),false);
+  ctx.state.completedObjectives = {[arrs.id]:['690420e9f34c0074532b1aa2']};
   ctx.state.storyChoices = {'arrs-retrieval':'take-first'};
-  assert.ok(!review().includes(backup));
+  assert.equal(visible(),false);
   ctx.state.storyChoices = {'arrs-retrieval':'reset-first'};
-  assert.ok(review().includes(backup));
+  assert.equal(visible(),true);
 });
 
 test('40 Bitcoins follow the Kerman decision, while the shared Terminal diagram stays available on Survivor', () => {

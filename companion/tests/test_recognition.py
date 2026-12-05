@@ -9,11 +9,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 COMPANION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(COMPANION))
-from recognition import RecognitionEngine, _tesseract  # noqa: E402
+from recognition import RecognitionEngine, SIGNATURES, _grid, _game_font, _tesseract  # noqa: E402
 from prepare_templates import prepare  # noqa: E402
 
 ROOT = COMPANION.parent
@@ -78,6 +79,112 @@ class RecognitionTests(unittest.TestCase):
                 self.assertEqual(record["id"],item_id)
                 self.assertEqual(record["sha256"],MANIFEST[item_id]["sha256"])
                 self.assertEqual(record["stackMaxSize"],1)
+                self.assertFalse(record["labelRequired"])
+
+    def test_downloading_art_preserves_strict_identity_when_one_source_lacks_types(self):
+        item_id = ITEMS["secure-flash-drive"]["id"]
+        record = MANIFEST[item_id]
+        url = "https://assets.tarkov.dev/" + record["file"]
+        for feed_types, exported_types, expected in [(None, ["keys"], True), (["keys"], ["barter"], True),
+                                                     (None, None, True), (None, ["barter"], False)]:
+            with self.subTest(feed_types=feed_types, exported_types=exported_types), tempfile.TemporaryDirectory() as tmp:
+                row = {"id":item_id, "width":1, "height":1, "normalizedName":record["slug"], "gridImageLink":url,
+                       "types":feed_types}
+                responses = {"https://json.tarkov.dev/regular/items":json.dumps({"data":{"items":{item_id:row}}}).encode(),
+                             url:(COMPANION / "item-templates" / record["file"]).read_bytes()}
+                directory = Path(tmp)
+                pack = directory / "pack.json"
+                pack.write_text(json.dumps({"items":[{"id":item_id, "types":exported_types}]}))
+                with patch("prepare_templates.retrieve", side_effect=responses.__getitem__):
+                    prepare(directory, pack)
+                entry, = json.loads((directory / "manifest.json").read_text())["items"]
+                self.assertIs(entry["labelRequired"], expected)
+
+    def test_index_protects_variants_in_every_mode_even_in_legacy_exports(self):
+        with np.load(SIGNATURES, allow_pickle=False) as index:
+            flags = dict(zip(index["ids"].astype(str), index["risky"]))
+        for snapshot in (ROOT / "public/data").glob("snapshot*.json.gz"):
+            rows = json.loads(gzip.decompress(snapshot.read_bytes()))["items"]
+            protected = {row["id"] for row in rows
+                         if set(row.get("types") or []) & {"ammo", "ammoBox", "keys", "gun", "preset"}}
+            self.assertFalse([item for item in protected.intersection(flags) if not flags[item]], snapshot.name)
+        self.assertFalse(flags[ITEMS["bolts"]["id"]])
+
+    def test_adjacent_dark_slots_and_two_secure_flash_drives_in_a_legacy_export(self):
+        legacy = [{key:value for key,value in row.items() if key != "types"} for row in CATALOG]
+        engine = RecognitionEngine(legacy)
+        engine.tesseract = None
+        pitch, offset = 84, 10
+        image = Image.new("RGB", (8*pitch + 23, 5*pitch + 19), "#1c1c1c")
+        draw = ImageDraw.Draw(image)
+        for x in range(offset, image.width, pitch):
+            draw.line((x, offset, x, image.height), fill="#4c4c4c")
+        for y in range(offset, image.height, pitch):
+            draw.line((offset, y, image.width, y), fill="#4c4c4c")
+        artwork = icon("secure-flash-drive").resize((pitch, pitch))
+        draw_item = ImageDraw.Draw(artwork)
+        draw_item.rectangle((1,1,pitch-1,18), fill="#242424")
+        draw_item.text((pitch-2,3), "Flash drive", font=_game_font(15), anchor="rt",
+                       fill="#c4c7ca", stroke_width=1, stroke_fill="#1a1b1b")
+        slots = [(3,1), (6,2)]
+        for col,row in slots:
+            image.paste(artwork, (offset + col*pitch, offset + row*pitch))
+        expected = ITEMS["secure-flash-drive"]["id"]
+        rows = engine.scan(image)
+        self.assertEqual([(r["itemId"],r["quantity"],r["method"]) for r in rows], [(expected,1,"grid")]*2)
+        self.assertEqual(engine.last_scan["pitch"], pitch)
+        for row,(col,r) in zip(rows, slots):
+            point = (offset + col*pitch + 30, offset + r*pitch + 30)
+            self.assertEqual(engine.inspect(image, point)[0]["bbox"], row["bbox"])
+            self.assertEqual(engine.inspect(image, point)[0]["itemId"], expected)
+        self.assertEqual(engine.inspect(image, (offset + 2*pitch + 30, offset + pitch + 30)), [])
+        # A quest USB may use this white drive silhouette but display different letters.
+        draw_item.rectangle((1,1,pitch-1,18), fill="#242424")
+        draw_item.text((pitch-2,3), "Mr.Kerman", font=_game_font(15), anchor="rt",
+                       fill="#c4c7ca", stroke_width=1, stroke_fill="#1a1b1b")
+        image.paste(artwork, (offset + 3*pitch, offset + pitch))
+        result = engine.inspect(image, (offset + 3*pitch + 30, offset + pitch + 30))
+        self.assertNotIn(expected, [r["itemId"] for r in result])
+
+    def test_drive_alias_needs_the_verified_art_and_a_secure_entry_but_titles_stay_specific(self):
+        secure, encrypted = ITEMS["secure-flash-drive"], ITEMS["encrypted-flash-drive"]
+        im = icon("secure-flash-drive")
+        engine = RecognitionEngine([encrypted])
+        engine.tesseract = None
+        self.assertEqual(engine.scan(im), [])
+        self.assertEqual(engine._titles([["Flash", "drive"]], [0,0,64,18],"title"), [])
+        for entry in (encrypted, secure):
+            result, = self.engine._titles([entry["name"].split()], [0,0,64,18], "title")
+            self.assertEqual((result["itemId"],result["method"]), (entry["id"],"title"))
+        with patch.object(self.engine,"tesseract",None):
+            self.assertEqual(self.engine.scan(im)[0]["itemId"], secure["id"])
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            other = MANIFEST[ITEMS["bolts"]["id"]]
+            updated = {**other, "id":secure["id"], "file":secure["id"]+"-grid-image.webp"}
+            (directory/updated["file"]).write_bytes((COMPANION/"item-templates"/other["file"]).read_bytes())
+            (directory/"manifest.json").write_text(json.dumps({"items":[updated]}))
+            refreshed = RecognitionEngine([secure, encrypted], directory)
+            refreshed.tesseract = None
+            self.assertEqual(refreshed.scan(im), [])
+
+    def test_refreshed_art_from_an_old_manifest_keeps_the_index_identity_policy(self):
+        pistol = ITEMS["lebedev-pl-15-9x19-pistol"]
+        new_item = "abcdef1234567890abcdef12"
+        source = MANIFEST[ITEMS["secure-flash-drive"]["id"]]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            entries = []
+            for item_id in (pistol["id"], new_item):
+                entry = {**source, "id":item_id, "file":item_id+"-grid-image.webp"}
+                entry.pop("labelRequired", None)
+                entries.append(entry)
+                (directory / entry["file"]).write_bytes((COMPANION / "item-templates" / source["file"]).read_bytes())
+            (directory / "manifest.json").write_text(json.dumps({"items":entries}))
+            engine = RecognitionEngine([{"id":pistol["id"], "name":pistol["name"]},
+                                        {"id":new_item, "name":"New variant"}], directory)
+            self.assertEqual(engine.template_count, 2)
+            self.assertEqual(engine.needs_label, {pistol["id"], new_item})
 
     def test_selected_pixels_multi_cell_rotation_and_repeat_counts(self):
         image, region = fixture()
@@ -90,6 +197,50 @@ class RecognitionTests(unittest.TestCase):
             x, y, right, bottom = row["bbox"]
             self.assertTrue(region[0]<=x<right<=region[2] and region[1]<=y<bottom<=region[3])
         self.assertGreater(self.engine.template_count,80)
+
+    def test_scaled_stash_with_active_overlays_uses_actual_pitch_without_ocr(self):
+        # The source icons are 63px slots. Rendering at QHD and then resizing to
+        # 85% makes the resulting 71.4px lattice impossible to represent with an integer.
+        names = ["bolts","screw-nuts","power-cord","cpu-fan","water-filter"]
+        cols, rows, pitch = 8, 6, 84
+        origin = (13,19)
+        image = Image.new("RGB",(cols*pitch+24,rows*pitch+31),"#252728")
+        draw = ImageDraw.Draw(image)
+        for col in range(cols):
+            for row in range(rows):
+                x,y = origin[0]+col*pitch,origin[1]+row*pitch
+                draw.rectangle((x,y,x+pitch-1,y+pitch-1),fill="#232323",outline="#636466")
+        placed = [(0,1,names[0]),(2,1,names[0]),(3,3,names[1]),(4,4,names[2]),(0,4,names[3]),(6,0,names[4])]
+        for col,row,name in placed:
+            x,y = origin[0]+col*pitch,origin[1]+row*pitch
+            source = icon(name)
+            width,height = ITEMS[name]["width"]*pitch,ITEMS[name]["height"]*pitch
+            image.paste(source.resize((width,height),Image.Resampling.LANCZOS),(x,y))
+            draw.ellipse((x+3,y+height-18,x+15,y+height-6),outline="white",width=2)
+            draw.rectangle((x+width-13,y+height-15,x+width-5,y+height-7),outline="white",width=2)
+        scaled = image.resize(tuple(round(n*.85) for n in image.size),Image.Resampling.LANCZOS)
+        with patch.object(self.engine,"tesseract",None):
+            hits = self.engine.scan(scaled)
+            self.assertTrue(self.engine.last_scan["gridDetected"])
+            self.assertAlmostEqual(self.engine.last_scan["pitch"],71.4,delta=.7)
+            self.assertEqual(Counter(r["itemId"] for r in hits),Counter(ITEMS[n]["id"] for _,_,n in placed))
+            for col,row,name in [placed[1],placed[-1]]:
+                point = (round((origin[0]+(col+.5)*pitch)*.85),round((origin[1]+(row+.5)*pitch)*.85))
+                self.assertEqual(self.engine.inspect(scaled,point)[0]["itemId"],ITEMS[name]["id"])
+        self.assertGreater(self.engine.template_count,5000)
+
+    def test_inventory_noise_and_tooltip_outside_pointer_do_not_produce_a_quote(self):
+        image = Image.new("RGB",(480,300),"#262527")
+        draw = ImageDraw.Draw(image)
+        for x in range(13,470,65):
+            draw.line((x,30,x,282),fill="#38403a",width=1)
+        for y in range(30,283,65):
+            draw.line((13,y,468,y),fill="#38403a",width=1)
+        draw.text((135,35),"Graphics card",font=ImageFont.load_default(size=17),fill="white")
+        with patch.object(self.engine,"tesseract",None):
+            self.assertEqual(self.engine.inspect(image,(47,138)),[])
+            self.assertEqual(self.engine.inspect(image,(2,2),region=(500,0,700,25)),[])
+            self.assertIsNone(self.engine.last_scan["pitch"])
 
     def test_character_pack_capacity_overrides_even_a_known_singleton(self):
         bolt = ITEMS["bolts"]
@@ -160,6 +311,21 @@ class RecognitionTests(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]["quantity"],240)
 
+    @unittest.skipUnless(os.environ.get("RATSCANNER_EXAMPLES"),"Pinned public captures not installed")
+    def test_genuine_qhd_with_default_hint_offsets_fractional_scale_and_no_ocr(self):
+        captures = Path(os.environ["RATSCANNER_EXAMPLES"])
+        with Image.open(captures/"QHD_Container.png") as screen, patch.object(self.engine,"tesseract",None):
+            # Two adjacent water filters are separate objects. The stash was cropped
+            # from a 1440p game; its actual pitch is 84px and the fallback remains 64.
+            point = (910,160)
+            crop = (425,65,1120,382)
+            rows = self.engine.inspect(screen,point,region=crop)
+            self.assertEqual([r["itemId"] for r in rows],[ITEMS["water-filter"]["id"]])
+            self.assertAlmostEqual(self.engine.last_scan["pitch"],84,delta=.6)
+            reduced = screen.resize(tuple(round(n*.85) for n in screen.size),Image.Resampling.LANCZOS)
+            rows = self.engine.scan(reduced,region=tuple(round(n*.85) for n in (830,95,1130,360)))
+            self.assertEqual(Counter(r["itemId"] for r in rows)[ITEMS["water-filter"]["id"]],2)
+
     @unittest.skipUnless(os.environ.get("RATSCANNER_EXAMPLES") and _tesseract(),"Pinned public captures not installed")
     def test_public_container_and_inspect_screens(self):
         captures=Path(os.environ["RATSCANNER_EXAMPLES"])
@@ -176,6 +342,10 @@ class RecognitionTests(unittest.TestCase):
         for name,slug,pitch in [("FHD_Item.png","gssh-01-active-headset",64),("QHD_Item.png","car-battery",84)]:
             with Image.open(captures/name) as screen:
                 self.assertEqual(self.engine.inspect(screen,cell_size=pitch)[0]["itemId"],ITEMS[slug]["id"])
+                self.assertEqual(self.engine.last_scan["method"],"title")
+                hover = self.engine.inspect(screen,point=(60,14),region=(0,0,600,300))
+                self.assertEqual(hover[0]["itemId"],ITEMS[slug]["id"])
+                self.assertEqual(self.engine.last_scan["method"],"hover-title")
 
 
 if __name__ == "__main__":

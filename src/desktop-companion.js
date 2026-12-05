@@ -10,6 +10,7 @@ export function makeCompanionPack(ctx, now = Date.now()) {
     generatedAt:new Date(now).toISOString(),dataAsOf:ctx.data.source.updatedAt,sourceStatus:ctx.data.source.status,readOnly:ctx.readOnly,
     items:ctx.data.items.map(item => ({
       id:item.id,name:item.name,shortName:item.shortName,width:item.width,height:item.height,stackMaxSize:item.stackMaxSize ?? null,
+      types:Array.isArray(item.types) ? item.types.filter(type => typeof type === 'string') : [],
       image:item.image?.startsWith('/data/images/') ? 'https://assets.tarkov.dev/' + item.image.split('/').pop() : item.image,
       advice:planner.summary(item.id),
     }))};
@@ -86,8 +87,7 @@ export function createPackLink({current, changed, makePack = makeCompanionPack})
 
 export function renderCompanion(ctx) {
   return `<section class="rb-companion"><a class="rb-back" href="#dashboard">← Raid journal</a><h1>Desktop companion</h1>
-    <p>Check part of your stash or look up an item’s price during a raid with a keyboard shortcut.</p>
-    <section><h2>Windows 10 / 11 · x64</h2><p>Extract the ZIP and open <strong>Start Tarkov Buddy.cmd</strong>. The launcher uses 64-bit Python and installs the scanner’s dependencies on first use.</p>
+    <section><h2>Windows 10 / 11 · x64</h2><p>Extract the download into a fresh folder and open <strong>Start Tarkov Buddy.cmd</strong>. The launcher sets up Python and the image libraries on first use. You can reopen your existing character file after updating.</p>
     <a class="btn primary" href="/downloads/tarkov-buddy-companion.zip" download>${icon('package',16)} Download companion</a></section>
     <section><h2>Character file</h2><p>${esc(ctx.state.name)} · ${esc(ctx.data.source.season?.name || MODES[ctx.mode])}. Open this file in the companion to load prices and your character’s reservations.</p>
     <div class="rb-actions"><button type="button" class="btn" data-rb-export>Download character file</button>
@@ -95,7 +95,7 @@ export function renderCompanion(ctx) {
     <button type="button" class="btn" data-rb-unlink hidden>Unlink file</button></div><p data-rb-link-status role="status"></p>
     <small>Linking keeps the file current while Buddy is open on this character. Download a fresh copy if you use a different browser or mode.</small></section>
     <section><h2>Your first scan</h2><ol><li>Open the exported character file in the companion. You can change both shortcuts in Settings.</li>
-    <li>In your stash, press <kbd>Ctrl+Shift+F8</kbd> and drag a box around the inventory cells you want to check. Review the item matches, quantities and FiR marks before using the keep and sell totals.</li>
+    <li>In your stash, press <kbd>Ctrl+Shift+F8</kbd> and select one inventory grid. Include several complete slot borders so the scanner can measure their width. Review the matches, counts and FiR marks before using the keep and sell totals.</li>
     <li>In raid, hover over an item and press <kbd>Ctrl+Shift+F9</kbd> for its flea and trader prices. Screenshots are processed on your computer.</li></ol></section></section>`;
 }
 

@@ -13,6 +13,12 @@ from test_recognition import fixture, ITEMS
 import buddy
 
 
+def close_test_window(root):
+    for callback in root.tk.splitlist(root.tk.call("after","info")):
+        root.after_cancel(callback)
+    root.destroy()
+
+
 def descendants(widget):
     for child in widget.winfo_children():
         yield child
@@ -36,7 +42,7 @@ class StashReview(unittest.TestCase):
                      for slug in ("bolts","graphics-card")]
             packfile.write_text(json.dumps({"schemaVersion":1,"profile":{"name":"Mira","mode":"pve"},"items":items}))
             root = tk.Tk()
-            self.addCleanup(root.destroy)
+            self.addCleanup(close_test_window,root)
             def place(window, rect, passive=False):
                 window.geometry(f"{rect[2]-rect[0]}x{rect[3]-rect[1]}+0+0")
                 window.update()
@@ -93,3 +99,64 @@ class StashReview(unittest.TestCase):
                 root.update()
                 self.assertIsNone(app.selector)
                 self.assertEqual(app.config["region"],saved)
+
+    def test_hotkey_to_hover_keeps_press_location_and_review_preserves_stash(self):
+        image = fixture()
+        if isinstance(image, tuple):
+            image = image[0]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            chosen = dict(ITEMS["bolts"],advice={"reserve":{"total":0},"sale":{}})
+            packfile = path/"journal.json"
+            packfile.write_text(json.dumps({"schemaVersion":1,"profile":{"name":"Mira","mode":"pve"},"items":[chosen]}))
+            root = tk.Tk()
+            self.addCleanup(close_test_window,root)
+            monitor = (-2560,-200,0,1240)
+            point = (-10,200)
+            class Inspect:
+                template_count = 1
+                last_scan = {"gridDetected":True,"pitch":84,"method":"grid"}
+                def inspect(inner, crop, relative, cell_size):
+                    self.assertEqual(relative,(425,255))
+                    self.assertEqual(crop.size,(435,510))
+                    self.assertEqual(cell_size,64)
+                    return []
+            def grab(rect):
+                self.assertEqual(rect,(-435,-55,0,455))
+                return image.resize((rect[2]-rect[0],rect[3]-rect[1]))
+            with (patch.object(buddy,"USER_DIR",path),patch.object(buddy.native,"Hotkeys"),
+                  patch.object(buddy.native,"cursor",side_effect=AssertionError("Hotkey must use the recorded pointer")),
+                  patch.object(buddy.native,"desktop_bounds",return_value=(-2560,-200,1920,1240)),
+                  patch.object(buddy.native,"monitor_bounds",return_value=monitor),
+                  patch.object(buddy.native,"screen_image",side_effect=grab),
+                  patch("recognition.RecognitionEngine",return_value=Inspect()),
+                  patch.object(buddy.Companion,"toast") as toast):
+                app = buddy.Companion(root)
+                app.config["pack_path"] = str(packfile)
+                app.events.put(("shortcut",("price",point)))
+                deadline = time.monotonic()+10
+                while app.last_price is None and time.monotonic()<deadline:
+                    root.update()
+                    time.sleep(.02)
+                self.assertIsNotNone(app.last_price,app.status.get())
+                self.assertIn("detected 84 px slots",app.status.get())
+                self.assertIn("No price match",app.status.get())
+                self.assertEqual(toast.call_args.args[2],point)
+                self.assertIsNotNone(app.last_price["preview"])
+                self.assertEqual(app.last_price["preview"].getbbox(),(0,0,*app.last_price["preview"].size))
+                root.deiconify()
+                root.update()
+                app.price_review.invoke()
+                pop = root.grab_current()
+                widgets = list(descendants(pop))
+                entry = next(el for el in widgets if isinstance(el,ttk.Entry))
+                entry.insert(0,chosen["name"])
+                root.update()
+                self.assertTrue(any("Trader" in str(el.getvar(el.cget("textvariable"))) for el in widgets
+                                    if isinstance(el,ttk.Label) and el.cget("textvariable")))
+                self.assertEqual(app.rows,[])
+                pop.destroy()
+                self.assertTrue(app.refresh_pack())
+                app.clear_rows()
+                self.assertIsNone(app.last_price)
+                self.assertTrue(app.price_review.instate(["disabled"]))

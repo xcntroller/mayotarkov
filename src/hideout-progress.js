@@ -94,18 +94,16 @@ function upgradeInfo(row, upgrade, rows, skills, traders, data, state) {
   }
   for (const rule of upgrade.skillRequirements || []) requirements.push(skillCondition(rule,skills,state));
   for (const rule of upgrade.traderRequirements || []) requirements.push(traderCondition(rule,traders,state,data.source?.mode));
-  // The wall appears and deteriorates in-game. A construction record has no
-  // timestamp from which to infer that a later wall stage is already visible.
-  if (row.station.slug === 'defective-wall' && upgrade.level <= 3) {
-    requirements.push({ kind:'observation', label:'Check whether this wall stage is visible in your hideout',
-      state:row.level >= upgrade.level ? 'met' : 'unknown', source:'https://escapefromtarkov.fandom.com/wiki/Hideout#Defective_Wall' });
-  }
+  // The initial appearance delay is separate from build eligibility and from
+  // the source's construction duration. Recorded room levels carry no timestamps.
+  const wallTiming = row.station.slug !== 'defective-wall' ? null : upgrade.level === 1
+    ? { appearanceMinutes:30 } : { canStartImmediately:true };
   if (upgrade.incomplete) requirements.push({ kind:'source', label:'Some upgrade requirements are unlisted', state:'unknown' });
   let status = 'eligible';
   if (row.level >= upgrade.level) status = 'built';
   else if (requirements.some(r => r.state === 'unmet')) status = 'locked';
   else if (requirements.some(r => r.state === 'unknown')) status = 'unverified';
-  return { level:upgrade.level, upgrade, requirements, materials:upgrade.itemRequirements || [], status };
+  return { level:upgrade.level, upgrade, requirements, materials:upgrade.itemRequirements || [], status, ...(wallTiming ? { wallTiming } : {}) };
 }
 
 // Eligibility covers construction order and the journal's known prerequisites.

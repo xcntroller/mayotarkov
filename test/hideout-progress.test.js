@@ -82,17 +82,28 @@ test('unbuilt materials cover every remaining build tier, next only covers the i
   }
 });
 
-test('the first Defective Wall stage requires both rooms; later deterioration must be observed', () => {
-  const data = catalogs.regular;
-  const wall = find(data,'defective-wall').id;
-  const rooms = { [find(data,'medstation').id]:1, [find(data,'water-collector').id]:1 };
-  const next = levels => hideoutProgress(data,{ hideoutLevels:levels }).get(wall).next;
-  assert.equal(next({}).status,'locked');
-  assert.equal(next(rooms).status,'unverified');
-  assert.equal(next(rooms).requirements.find(r => r.kind === 'observation').state,'unknown');
-  assert.equal(next({...rooms,[wall]:1}).upgrade.constructionTime,43200);
-  assert.equal(next({...rooms,[wall]:2}).upgrade.constructionTime,86400);
-  assert.equal(next({...rooms,[wall]:3}).status,'eligible');
+test('Defective Wall eligibility follows room and prior-stage progress, independent of appearance and build durations', () => {
+  for (const data of Object.values(catalogs)) {
+    const wall = find(data,'defective-wall');
+    const med = find(data,'medstation').id, water = find(data,'water-collector').id;
+    const rooms = { [med]:1, [water]:1 };
+    const plan = levels => hideoutProgress(data,{hideoutLevels:levels}).get(wall.id);
+    assert.equal(plan({[med]:1}).next.status,'locked');
+    assert.equal(plan({[water]:1}).next.status,'locked');
+    const initial = plan(rooms);
+    assert.equal(initial.next.status,'eligible');
+    assert.equal(initial.next.wallTiming.appearanceMinutes,30);
+    assert.equal(initial.level,0);
+    assert.equal(initial.levels[1].status,'locked');
+    for (const [i,level] of wall.levels.entries()) {
+      if (!i) continue;
+      const next = plan({...rooms,[wall.id]:i}).next;
+      assert.equal(next.status,'eligible');
+      assert.equal(next.wallTiming.canStartImmediately,true);
+      assert.equal(next.upgrade.constructionTime,[43200,86400,10800,10800,43200][i-1]);
+      assert.deepEqual(next.materials,level.itemRequirements);
+    }
+  }
 });
 
 test('incomplete or absent references stay unverified and a missing previous tier cannot be skipped', () => {

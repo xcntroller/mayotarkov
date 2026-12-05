@@ -1,3 +1,5 @@
+import { materialStockFor, stockEditPatch, stockItemId } from './material-stock.js';
+import { neededStock } from './needed-stock.js';
 import { retiredQuestIds } from './quest-retirements.js';
 import { questAvailability } from './availability.js';
 import { remainingItemCount } from './objective-progress.js';
@@ -292,12 +294,35 @@ function filters(ctx, view) {
 const quantity = count => count === null ? 'Unlisted' : number.format(count);
 const firBadge = (ctx, fir) => `<span class="ni-tag ni-${fir}">${ctx.icon(fir === 'required' ? 'check-check' : fir === 'unknown' ? 'circle-help' : 'circle-dot',12)}${firLabels[fir]}</span>`;
 
+function stockForm(ctx,item) {
+  const {esc} = ctx, {total,fir} = materialStockFor(ctx.state,item.id);
+  if (ctx.readOnly) return `<p class="ni-stored">${quantity(total)} owned · ${quantity(fir)} FiR</p>`;
+  return `<form class="ni-stock" data-ni-stock="${esc(item.id)}" aria-label="Stash for ${esc(item.name)}">
+    <label>Owned<input type="number" name="total" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" inputmode="numeric" required value="${total}"></label>
+    <label>Of these, FiR<input type="number" name="fir" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" inputmode="numeric" required value="${fir}"></label>
+    <div class="ni-stock-actions"><button class="btn" type="submit">Save stock</button>
+      <button type="button" class="ni-more" data-ni-add="ordinary">+1 ordinary</button>
+      <button type="button" class="ni-more" data-ni-add="fir">+1 FiR</button></div>
+    <small data-ni-stock-status role="status"></small></form>`;
+}
+
 function options(ctx, group, view) {
   const query = normalize(view.optionsSearch);
   const choices = group.options.filter(o => normalize(o.name).includes(query) || normalize(o.shortName).includes(query));
-  const buttons = choices.slice(0, view.optionsLimit).map(o => o.unlisted ?
-    `<span class="ni-quest-item">${ctx.esc(o.name)} <small>${group.rows.some(row => row.station) ? 'Item details unavailable' : 'Quest inventory'}</small></span>` :
-    `<button type="button" class="ni-item-link" data-ni-item="${ctx.esc(o.id)}">${ctx.esc(o.name)}${ctx.icon('arrow-up-right',13)}</button>`).join('');
+  const buttons = choices.slice(0, view.optionsLimit).map(o => {
+    const link = o.unlisted ?
+      `<span class="ni-quest-item">${ctx.esc(o.name)} <small>${group.rows.some(row => row.station) ? 'Item details unavailable' : 'Quest inventory'}</small></span>` :
+      `<button type="button" class="ni-item-link" data-ni-item="${ctx.esc(o.id)}">${ctx.esc(o.name)}${ctx.icon('arrow-up-right',14)}</button>`;
+    if (!stockItemId(o.id)) return link;
+    if (group.options.length === 1) return link + stockForm(ctx,o);
+    const stock = materialStockFor(ctx.state,o.id);
+    const editing = view.stockItem === o.id;
+    return `<div class="ni-option"><div>${link}
+      ${ctx.readOnly ? `<small>${quantity(stock.total)} owned · ${quantity(stock.fir)} FiR</small>` :
+        `<button type="button" class="ni-edit-stock" data-ni-edit-stock="${ctx.esc(o.id)}" aria-expanded="${editing}"
+        aria-label="Edit stock for ${ctx.esc(o.name)}, ${quantity(stock.total)} owned">${quantity(stock.total)} owned ${ctx.icon('pencil',12)}</button>`}</div>
+      ${editing && !ctx.readOnly ? stockForm(ctx,o) : ''}</div>`;
+  }).join('');
   return `<div class="ni-choices">${buttons || '<p>No eligible items match.</p>'}</div>${choices.length > view.optionsLimit ?
     `<button type="button" class="ni-more" data-ni-more>Show more eligible items (${number.format(choices.length - view.optionsLimit)} more)</button>` : ''}`;
 }
@@ -335,7 +360,7 @@ function breakdown(ctx, group, view) {
   }).join('');
   const upgrades = [...byUpgrade.values()].map(rows => upgradeDetails(ctx,rows)).join('');
   return `<div class="ni-breakdown"><div class="ni-quest-breakdown">${quests}${upgrades}</div><div class="ni-option-panel"><h4>${group.options.length > 1 ? 'Eligible items' : 'Item details'}</h4>
-    ${group.options.length > 1 ? '<p>Any combination of these items counts toward the listed quantity.</p>' : ''}
+    ${group.options.length > 1 ? '<p>Enter the copies you own for each eligible item.</p>' : ''}
     ${group.options.length > choicePage ? `<label class="ni-local-search">${ctx.icon('search',14)}<input aria-label="Find an eligible item" data-ni-option-search placeholder="Find an eligible item" value="${ctx.esc(view.optionsSearch)}"></label>` : ''}
     <div data-ni-options>${options(ctx,group,view)}</div></div></div>`;
 }
@@ -358,20 +383,27 @@ function sourceCounts(quests, upgrades) {
     upgrades && quantity(upgrades) + (upgrades === 1 ? ' upgrade' : ' upgrades')].filter(Boolean).join(' · ');
 }
 
-function summary(ctx, group, view, index) {
+function summary(ctx, group, view, index, stock) {
   const single = group.options.length === 1;
   const item = group.options[0];
   const expanded = group.id === view.expanded;
   const category = !single ? number.format(group.options.length) + ' eligible items'
     : group.rows.some(r => r.need.role.startsWith('quest-')) ? 'Quest inventory' : item.category || (group.upgrades.size ? 'Construction item' : 'Quest item');
-  const fixed = group.required || group.reusable;
+  const fixed = stock.required;
   const oneCondition = !fixed && !group.unspecified && group.conditional === 1 && group.conditionalCount;
   const outstanding = fixed ? quantity(fixed) : oneCondition ? quantity(oneCondition) : group.conditional ? 'Conditional' : 'Unlisted';
+  const owned = stock.recordable ? quantity(stock.owned) : '—';
+  const allocation = fixed ? stock : stock.ifChosen;
+  const left = allocation && stock.recordable ? quantity(allocation.missing)
+    + (allocation.verify ? '–' + quantity(allocation.missing + allocation.verify) : '') : '—';
+  const firShort = allocation?.missingFir ? `<small>${quantity(allocation.missingFir)} FiR</small>` : '';
   return `<li class="ni-record${expanded ? ' is-open' : ''}"><button type="button" class="ni-summary" data-ni-expand="${ctx.esc(group.id)}" aria-expanded="${expanded}" aria-controls="ni-details-${index}">
     <span class="ni-identity">${single ? thumb(item.image,'','ni-thumb') : `<span class="ni-multi">${ctx.icon('layers',23)}</span>`}<span><strong>${ctx.esc(group.name)}</strong><small>${ctx.esc(category)}</small></span></span>
     <span class="ni-rules">${Object.keys(firLabels).filter(k => group.fir.has(k)).map(k => firBadge(ctx,k)).join('')}</span>
     <span class="ni-count">${sourceCounts(group.quests.size,group.upgrades.size)}</span>
-    <span class="ni-total${fixed || oneCondition ? '' : ' ni-conditional'}">${outstanding}${group.reusable ? `<small>${group.required ? number.format(group.reusable) + ' reusable' : 'reusable'}</small>` : ''}${oneCondition ? '<small>conditional</small>' : ''}${fixed && group.conditional ? '<small>+ conditional</small>' : ''}${fixed && group.unspecified ? '<small>+ unlisted</small>' : ''}</span>
+    <span class="ni-total${fixed || oneCondition ? '' : ' ni-conditional'}" data-label="Required" aria-label="Required: ${outstanding}">${outstanding}${group.reusable ? `<small>${group.required ? 'includes ' + number.format(group.reusable) + ' reusable' : 'reusable'}</small>` : ''}${oneCondition ? '<small>conditional</small>' : ''}${fixed && group.conditional ? '<small>+ conditional</small>' : ''}${fixed && group.unspecified ? '<small>+ unlisted</small>' : ''}</span>
+    <span class="ni-owned" data-label="Owned" aria-label="Owned: ${owned}">${owned}${stock.ownedFir ? `<small>${quantity(stock.ownedFir)} FiR</small>` : ''}</span>
+    <span class="ni-left" data-label="Left" aria-label="Left to collect: ${left}">${left}${stock.ifChosen && stock.recordable ? '<small>if chosen</small>' : ''}${firShort}${allocation?.verify ? `<small>Verify ${quantity(allocation.verify)} held</small>` : ''}</span>
     <span class="ni-arrow">${ctx.icon('chevron-down',16)}</span></button><div id="ni-details-${index}"${expanded ? '' : ' hidden'}>${expanded ? breakdown(ctx,group,view) : ''}</div></li>`;
 }
 
@@ -379,14 +411,15 @@ function results(ctx, groups, view) {
   const pages = Math.ceil(groups.length / pageSize);
   view.page = Math.max(0, Math.min(view.page, pages - 1));
   const start = view.page * pageSize, visible = groups.slice(start,start + pageSize);
+  const stock = neededStock(groups,ctx.state);
   const quests = new Set(groups.flatMap(g => [...g.quests])).size;
   const upgrades = new Set(groups.flatMap(g => [...g.upgrades])).size;
   const noHideout = ctx.data.hideoutSource?.status === 'unavailable' && (view.kind === 'all' || view.kind === 'hideout');
   return `${noHideout ? '<p class="ni-coverage">Hideout construction data is unavailable for this character’s mode or season.</p>' : ''}
-    ${view.scope === 'pinned' ? '<p class="ni-coverage">Pin quantities are shown before stock allocation. <a href="#hideout?view=shopping">Check missing materials</a></p>' : ''}
+    ${view.scope === 'pinned' ? '<p class="ni-coverage">See stock assigned to each pinned upgrade in the <a href="#hideout?view=shopping">Hideout shopping list</a>.</p>' : ''}
     <p class="ni-match" role="status"><strong>${number.format(groups.length)}</strong> item ${groups.length === 1 ? 'entry' : 'entries'}${groups.length ? ' across ' + sourceCounts(quests,upgrades) : ''}</p>
-    ${visible.length ? `<div class="ni-thead" aria-hidden="true"><span>Item or choice</span><span>Found in raid</span><span>Sources</span><span>${view.scope === 'pinned' ? 'Required' : 'Outstanding'}</span><span></span></div>
-    <ul class="ni-ledger">${visible.map((g,i) => summary(ctx,g,view,start+i)).join('')}</ul>` :
+    ${visible.length ? `<div class="ni-thead" aria-hidden="true"><span>Item or choice</span><span>Found in raid</span><span>Sources</span><span>Required</span><span>Owned</span><span>Left to collect</span><span></span></div>
+    <ul class="ni-ledger">${visible.map((g,i) => summary(ctx,g,view,start+i,stock.get(g.id))).join('')}</ul>` :
     `<div class="ni-empty">${ctx.icon('backpack',28)}<h3>No matching item requirements</h3><p>Try another search, source or planning scope.</p><button type="button" class="btn" data-ni-clear>Reset filters</button></div>`}
     ${pages > 1 ? `<nav class="ni-pages" aria-label="Item requirement pages"><button type="button" class="btn" data-ni-page="-1" aria-label="Previous page"${view.page === 0 ? ' disabled' : ''}>${ctx.icon('chevron-left',16)}</button><span>Page ${view.page+1} of ${pages}</span><button type="button" class="btn" data-ni-page="1" aria-label="Next page"${view.page + 1 === pages ? ' disabled' : ''}>${ctx.icon('chevron-right',16)}</button></nav>` : ''}`;
 }
@@ -396,7 +429,7 @@ export function renderNeededItems(ctx) {
   const groups = groupNeededItems(demands,view);
   renders.set(ctx,{demands,groups});
   const partial = ctx.data.quests?.some(q => q.kind === 'story' && q.plannerReference?.itemCoverage === 'partial');
-  return `<section class="ni-page"><header class="page-heading ni-heading"><h1>Needed items</h1><a class="ni-shopping-link" href="#hideout?view=shopping">${ctx.icon('shopping-cart',15)} Hideout shopping list ${ctx.icon('arrow-right',13)}</a><p>Quantities follow recorded quests and upgrades. Check your stash for items you already have.${partial ? ' Story item coverage is partial.' : ''}</p></header>
+  return `<section class="ni-page" data-ni-character="${ctx.esc(ctx.characterKey || ctx.mode || '')}"><header class="page-heading ni-heading"><h1>Needed items</h1><a class="ni-shopping-link" href="#hideout?view=shopping">${ctx.icon('shopping-cart',15)} Hideout shopping list ${ctx.icon('arrow-right',13)}</a><p>Enter stash quantities in an item row. FiR copies count toward raid-only requirements first. Each copy is allocated once across the filtered plan.${partial ? ' Story item coverage is partial.' : ''}</p></header>
     <div class="ni-controls">${filters(ctx,view)}</div><div data-ni-results>${results(ctx,groups,view)}</div></section>`;
 }
 
@@ -423,7 +456,7 @@ export function bindNeededItems(ctx, container) {
     ctx.setNeededItemsParams?.({source:view.kind,station:view.station,scope:view.scope});
   }
   function filter(field,value) {
-    Object.assign(view,{[field]:value,page:0,expanded:'',optionsSearch:'',optionsLimit:choicePage});
+    Object.assign(view,{[field]:value,page:0,expanded:'',stockItem:'',optionsSearch:'',optionsLimit:choicePage});
     if (field === 'kind') {
       if (value !== 'hideout') view.station = '';
       if (!Object.hasOwn(scopeChoices(value),view.scope)) view.scope = 'all';
@@ -436,7 +469,50 @@ export function bindNeededItems(ctx, container) {
     const group = groups.find(g => g.id === view.expanded);
     if (group) output.querySelector('[data-ni-options]').innerHTML = options(ctx,group,view);
   }
+  function saveStock(form,changes,origin) {
+    if (ctx.readOnly || !ctx.update) return;
+    const id = form.dataset.niStock;
+    const group = groups.find(g => g.id === view.expanded);
+    if (!group?.options.some(o => o.id === id)) return;
+    let valid = false;
+    const write = ctx.update(latest => {
+      const current = materialStockFor(latest,id);
+      const edit = origin ? {total:current.total+1, fir:current.fir + Number(origin === 'fir')} : changes;
+      const patch = stockEditPatch(latest,id,edit);
+      valid = Boolean(patch);
+      return patch;
+    });
+    function finish() {
+      const page = container.querySelector('.ni-page');
+      if (page?.dataset.niCharacter !== root.dataset.niCharacter) return;
+      const next = [...page.querySelectorAll('[data-ni-stock]')].find(el => el.dataset.niStock === id);
+      if (!next) return;
+      next.querySelector('[data-ni-stock-status]').textContent = valid ? 'Stock saved.' : 'The stash changed. Check the current total and FiR count.';
+      next.querySelector(origin ? `[data-ni-add="${origin}"]` : '[type="submit"]').focus({preventScroll:true});
+    }
+    if (write?.then) write.then(finish); else finish();
+  }
+  root.addEventListener('submit', event => {
+    const form = event.target;
+    if (!form.matches('[data-ni-stock]')) return;
+    event.preventDefault();
+    if (ctx.readOnly) return;
+    const total = form.elements.namedItem('total'), fir = form.elements.namedItem('fir');
+    const changes = {};
+    for (const input of [total,fir]) {
+      const value = input.valueAsNumber;
+      if (!Number.isSafeInteger(value) || value < 0) { input.reportValidity(); return; }
+      if (value !== Number(input.defaultValue)) changes[input.name] = value;
+    }
+    if (fir.valueAsNumber > total.valueAsNumber) {
+      fir.setCustomValidity('Found-in-raid copies cannot exceed total owned.');
+      fir.reportValidity(); return;
+    }
+    saveStock(form,changes);
+  });
   root.addEventListener('input', event => {
+    const form = event.target.closest('[data-ni-stock]');
+    if (form) form.elements.namedItem('fir').setCustomValidity('');
     if (event.target.dataset.niFilter === 'search') filter('search',event.target.value);
     else if ('niOptionSearch' in event.target.dataset) { view.optionsSearch = event.target.value; view.optionsLimit = choicePage; paintOptions(); }
   });
@@ -448,7 +524,15 @@ export function bindNeededItems(ctx, container) {
     const button = event.target.closest('button');
     if (!button) return;
     const d = button.dataset;
-    if (d.niQuest) ctx.openQuest(d.niQuest);
+    if (d.niAdd) saveStock(button.closest('[data-ni-stock]'),null,d.niAdd);
+    else if (d.niEditStock) {
+      if (ctx.readOnly) return;
+      view.stockItem = view.stockItem === d.niEditStock ? '' : d.niEditStock;
+      paintOptions();
+      const section = output.querySelector('[data-ni-options]');
+      (section.querySelector('[data-ni-stock] input') || [...section.querySelectorAll('[data-ni-edit-stock]')].find(el => el.dataset.niEditStock === d.niEditStock))?.focus();
+    }
+    else if (d.niQuest) ctx.openQuest(d.niQuest);
     else if (d.niItem) ctx.openItem(d.niItem);
     else if ('niMore' in d) {
       const previous = view.optionsLimit;
@@ -466,7 +550,7 @@ export function bindNeededItems(ctx, container) {
       output.querySelector('[data-ni-expand]')?.focus();
     } else if (d.niExpand) {
       view.expanded = view.expanded === d.niExpand ? '' : d.niExpand;
-      view.optionsSearch = ''; view.optionsLimit = choicePage;
+      view.optionsSearch = ''; view.optionsLimit = choicePage; view.stockItem = '';
       const group = groups.find(g => g.id === view.expanded);
       const query = normalize(view.search);
       if (group?.options.length > choicePage && query && group.options.some(o => normalize(o.name).includes(query) || normalize(o.shortName).includes(query))) view.optionsSearch = view.search;

@@ -30,7 +30,7 @@ const blank = {id:'g',slug:'ground-zero',name:'Ground Zero',baseFloor:'base',ima
 const city = { ...blank,id:'city',slug:'streets-of-tarkov',name:'Streets of Tarkov' };
 
 test('confirmation status hides quest map links, default map choice, polygons, pins, tracked rows and stale selection',async t => {
-  const unconfirmed = {id:'chapter',kind:'story',name:'Unconfirmed chapter',objectives:[{id:'secret',description:'Unconfirmed shape'}]};
+  const unconfirmed = {id:'chapter',kind:'story',name:'Unconfirmed chapter',objectives:[{id:'secret',description:'Unconfirmed shape',storyStepRequirements:[]}]};
   const side = {id:'side',name:'Unconfirmed task',objectives:[{id:'hidden',description:'Unconfirmed pin'}]};
   const confirmed = {id:'known',name:'Confirmed task',objectives:[{id:'public',description:'Public pin'}]};
   const quests = [unconfirmed,side,confirmed];
@@ -75,11 +75,11 @@ test('the combined map shows extract conditions, floor positions and operator ch
   const map = {...blank,floors:[{id:'base',name:'Ground',image:'/base.svg'},{id:'down',name:'Garage',image:'/garage.svg'}],
     accessKeys:['entry'],accessKeysMinPlayerLevel:21,extracts:[
       {id:'garage',name:'Garage exit',faction:'pmc',x:25,y:40,floorIds:['down'],conditions:['Drop your backpack.'],switchRequired:true,keyIds:['door'],sourceUrl:'https://example.test/exit'},
-      {id:'car',name:'Vehicle',faction:'shared',x:52,y:20,floorIds:['base'],transfer:{itemId:'rub',count:5000}},
+      {id:'car',name:'Vehicle',faction:'shared',x:52,y:20,floorIds:['base'],transfer:{itemId:'5449016a4bdc2d6f028b456f',count:5000}},
       {id:'off',name:'Scav checkpoint',faction:'scav'},
       {id:'unknown',name:'Surveyed exit',faction:null}
     ],locks:[{id:'d',keyId:'door',lockType:'door',needsPower:true,x:52,y:20,floorIds:['base']}]};
-  const items = [{id:'entry',name:'Map entry card'},{id:'door',name:'Garage key'},{id:'rub',name:'Roubles'}];
+  const items = [{id:'entry',name:'Map entry card'},{id:'door',name:'Garage key'},{id:'5449016a4bdc2d6f028b456f',name:'Roubles'}];
   const app = await setup(t,[map],[],new Map(),'map=ground-zero&layer=extracts&faction=pmc',items);
   assert.ok(app.find('.qm-extract-directory').open,'An old extract link expands its directory');
   assert.equal(app.find('[data-qm-layer]'),null);
@@ -251,7 +251,7 @@ test('mode-specific extract panel resolves published Police Cordon payment, Fact
       app.navigate('map=customs&layer=extracts');
       assert.equal(Boolean(findByName('RUAF Roadblock')),mode === 'pve');
       assert.match(findByName('ZB-1013').textContent,/power in Warehouse 4/);
-      assert.match(findByName('ZB-1013').textContent,/Factory emergency exit key/);
+      assert.match(findByName('ZB-1013').textContent,/ZB-1013 key/i);
       app.navigate('map=ground-zero&layer=locks');
       assert.doesNotMatch(app.find('.qm-reference-list').textContent,/Locked trunk/);
       assert.ok(findByName('Police Cordon V-Ex'));
@@ -264,7 +264,7 @@ test('quest scopes filter pins, polygons, unplaced rows, and quest choices by th
     ['available','available'], ['running','active'], ['locked','blocked'], ['finished','completed'],
     ['lost','failed'], ['unresolved','needs-confirmation'], ['missing',null]
   ];
-  const quests = cases.map(([id]) => ({id,kind:'story',name:id,objectives:['pin','area','unplaced'].map(type => ({id:type,description:type}))}));
+  const quests = cases.map(([id]) => ({id,kind:'story',name:id,objectives:['pin','area','unplaced'].map(type => ({id:type,description:type,storyStepRequirements:[]}))}));
   const availability = new Map(cases.filter(([,status])=>status).map(([id,status])=>[id,{status}]));
   const map = {...blank,locations:quests.flatMap((q,i) => {
     const x = 5 + i * 10;
@@ -295,9 +295,9 @@ test('quest scopes filter pins, polygons, unplaced rows, and quest choices by th
   app.find('[data-qm-scope="playable"]').click();
   check('playable',['available','running']);
   app.find('[data-qm-scope="tracked"]').click();
-  check('tracked',['running','locked']);
+  check('tracked',['running']);
   app.find('[data-qm-scope="all"]').click();
-  check('all',['available','running','locked','finished','lost']);
+  check('all',['available','running']);
   app.navigate(saved);
   check('active',['running']);
   app.navigate('scope=unknown-scope');
@@ -359,7 +359,7 @@ test('the map key comparison recalculates per-character purchases, links to the 
   app.find('[data-qm-key-row="one"]').click();
   assert.match(app.find('.qm-key-detail').textContent,/Needs another key[\s\S]*Also needs Key two/);
   assert.match(app.find('.qm-key-detail').textContent,/PvE flea · Saved copy/);
-  assert.equal(app.find('.qm-key-detail .qm-ref-source').getAttribute('href'),'https://json.tarkov.dev/pve/items');
+  assert.equal(app.find('.qm-key-detail a[href*="json.tarkov.dev"]'),null);
   assert.equal(app.find('.qm-key-detail li a').getAttribute('href'),'#quests/side?quest=q');
   app.find('.qm-key-detail [data-qm-item]').click();
   assert.equal(app.opened(),'one');
@@ -378,4 +378,153 @@ test('the map key comparison recalculates per-character purchases, links to the 
   app.ctx.readOnly=true;
   app.render();
   assert.equal(app.find('[data-qm-own="one"]').disabled,true);
+});
+
+test('extract directory shares a map wiki once and keeps a unique exit guide beside its own conditions', async t => {
+  const wiki = 'https://escapefromtarkov.fandom.com/wiki/Customs';
+  const specific = 'https://tarkov-market.com/maps/customs?obj=0ca39f6d-aa57-6ec8-ada6-f235a6d19ea8';
+  const map = {...blank,id:'customs',slug:'customs',name:'Customs',extracts:[
+    {id:'a',name:'First reviewed exit',sourceUrl:wiki},
+    {id:'b',name:'Second reviewed exit',sourceUrl:wiki},
+    {id:'c',name:'Exit with a separate guide',sourceUrl:specific},
+  ]};
+  const {find} = await setup(t,[map],[],new Map(),'map=customs');
+  const dir = find('.qm-extract-directory');
+  const shared = dir.querySelectorAll('a[href="' + wiki + '"]');
+  assert.equal(shared.length,1);
+  assert.equal(shared[0].closest('.qm-reference'),null);
+  assert.match(shared[0].textContent,/Customs extraction guide/);
+  assert.match(dir.querySelector('a[href="' + specific + '"]').closest('.qm-reference').textContent,/Exit with a separate guide/);
+});
+
+test('marker details distinguish keyed objectives from surveyed doors and support pointer, keyboard, touch and shared points',async t => {
+  const pos = (questId,objectiveId,x,y) => ({questId,objectiveId,x,y,floorIds:['base']});
+  const map = {...blank,locations:[pos('q','door',10,20),pos('q','other',10,20),pos('q','choice',70,60),pos('q','free',30,20)],
+    locks:[{id:'survey',keyId:'kc',lockType:'door',needsPower:true,x:48,y:32,floorIds:['base']}]};
+  const items = [{id:'ka',name:'Key A'},{id:'kb',name:'Key B'},{id:'kc',name:'Archive key'},{id:'parcel',name:'Parcel'}];
+  const q = {id:'q',name:'Records',trader:'Therapist',neededKeys:[{map:map.name,itemIds:['kc']}],objectives:[
+    {id:'door',description:'Visit the archive',maps:[map.name],raid:{keyGroups:[['kc']]}},
+    {id:'other',description:'Collect a parcel',optional:true,itemNeeds:[{itemIds:['parcel'],count:2,foundInRaid:true}]},
+    {id:'choice',description:'Find the case',raid:{keyGroups:[['ka','kb']]}},
+    {id:'free',description:'Read the sign'},
+  ]};
+  const app = await setup(t,[map],[q],new Map([['q',{status:'active'}]]),'scope=active',items);
+  const win = app.body.ownerDocument.defaultView;
+  const panel = () => app.find('.qm-marker-preview'), copy = () => app.find('#qm-marker-copy');
+  function pointer(node,pointerType) { node.dispatchEvent(new win.PointerEvent('pointerover',{pointerType,bubbles:true})); }
+  function key(node,value) { node.dispatchEvent(new win.KeyboardEvent('keydown',{key:value,bubbles:true})); }
+  const cluster = app.find('[data-qm-pin="0"]'), oneOf = app.find('[data-qm-pin="2"]'), free = app.find('[data-qm-pin="3"]');
+  assert.match(cluster.getAttribute('aria-label'),/Some objectives require a key/);
+  assert.ok(oneOf.classList.contains('qm-keyed-pin'));
+  assert.ok(oneOf.querySelector('.qm-lock-chip'));
+  assert.ok(!free.classList.contains('qm-keyed-pin'),'A broad quest key cannot gate the sign');
+  const door = app.find('[data-qm-door="survey"]');
+  assert.deepEqual([door.style.left,door.style.top],['48%','32%']);
+  assert.deepEqual([cluster.style.left,cluster.style.top],['10%','20%']);
+  assert.ok(panel().hidden);
+  pointer(cluster,'mouse');
+  assert.equal(app.find('[data-qm-pin="0"]'),cluster);
+  assert.equal(app.find('.qm-picked'),null,'Hover must not change the selection');
+  assert.match(copy().textContent,/Shared location · 2 objectives/);
+  assert.match(copy().textContent,/Archive key/);
+  assert.match(copy().textContent,/2 × Parcel · Found in raid/);
+  assert.match(copy().textContent,/Optional/);
+  key(app.body,'Escape');
+  assert.ok(panel().hidden,'A hover preview is dismissible from outside the stage');
+  oneOf.focus();
+  assert.equal(oneOf.getAttribute('aria-describedby'),'qm-marker-copy');
+  assert.match(copy().textContent,/Key A or Key B/);
+  key(oneOf,'ArrowDown');
+  assert.equal(win.document.activeElement,copy());
+  key(copy(),'Escape');
+  assert.equal(win.document.activeElement,oneOf);
+  assert.ok(panel().hidden);
+  pointer(door,'touch');
+  assert.ok(panel().hidden);
+  door.click();
+  assert.equal(app.find('[data-qm-door="survey"]'),win.document.activeElement);
+  assert.match(copy().textContent,/Locked door[\s\S]+Archive key[\s\S]+Requires power/);
+  assert.match(app.find('.qm-door-picked').textContent,/Visit the archive/);
+  assert.doesNotMatch(app.find('.qm-door-picked').textContent,/Read the sign/);
+  app.find('[data-qm-pin="3"]').click();
+  assert.ok(!app.find('[data-qm-door]').classList.contains('is-selected'));
+  assert.match(app.find('.qm-picked').textContent,/Read the sign/);
+});
+
+test('marker reader gives standard, usable and conditional extract details for the selected operator',async t => {
+  const roubles = '5449016a4bdc2d6f028b456f';
+  const map = {...blank,extracts:[
+    {id:'ordinary',name:'Nakatani Basement Stairs',faction:'shared',floorIds:['base'],x:15,y:25},
+    {id:'car',name:'Police Cordon V-Ex',faction:'pmc',floorIds:['base'],x:40,y:20,transfer:{itemId:roubles,count:20000}},
+    {id:'note',name:'Secret exit',faction:'scav',floorIds:['base'],x:70,y:20,transfer:{itemId:'note',count:1}},
+  ]};
+  const app = await setup(t,[map],[],new Map(),'',[{id:roubles,name:'Roubles'},{id:'note',name:'Passage note'}]);
+  const pin = name => [...app.body.querySelectorAll('[data-qm-ref-pin]')].find(node => node.getAttribute('aria-label').includes(name));
+  const read = name => {pin(name).focus(); return app.find('#qm-marker-copy').textContent;};
+  assert.match(read('Nakatani'),/PMC and Scav[\s\S]+Standard extract[\s\S]*Shared exit/);
+  assert.doesNotMatch(read('Nakatani'),/Co-op required/);
+  assert.match(read('Police'),/PMC[\s\S]+Single use per raid[\s\S]+Base payment · 20,000 Roubles/);
+  assert.match(pin('Police').textContent,/1×/);
+  assert.match(read('Secret'),/Scav[\s\S]+Required item · 1 Passage note/);
+  assert.doesNotMatch(read('Secret'),/Base payment/);
+});
+
+test('the real Saving the Mole window remains an optional marker route while Golden Swag marks the objective and surveyed door separately',async t => {
+  const {readFile} = await import('node:fs/promises');
+  const {gunzipSync} = await import('node:zlib');
+  const atlas = JSON.parse(await readFile(new URL('../public/data/quest-maps.json',import.meta.url)));
+  const data = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot.json.gz',import.meta.url))));
+  const mole = data.quests.find(q => q.name === 'Saving the Mole');
+  const swag = data.quests.find(q => q.name === 'Golden Swag');
+  const quests = [mole,swag];
+  const app = await setup(t,atlas.maps,quests,new Map(quests.map(q => [q.id,{status:'active'}])),
+    'map=ground-zero&quest='+mole.id+'&scope=active&floor=2nd-floor',data.items);
+  const office = app.find('[data-qm-pin]');
+  office.focus();
+  assert.match(app.find('#qm-marker-copy').textContent,/Optional access[\s\S]+window/);
+  assert.equal(app.find('[data-qm-pin].qm-keyed-pin'),null);
+  assert.equal(app.find('[data-qm-door]'),null);
+  app.navigate('map=customs&quest='+swag.id+'&scope=active&floor=3rd-floor');
+  const point = app.find('[data-qm-pin].qm-keyed-pin');
+  assert.ok(point);
+  assert.match(point.getAttribute('aria-label'),/Keyed access/);
+  point.focus();
+  assert.match(app.find('#qm-marker-copy').textContent,/Dorm room 303 key/i);
+  assert.ok(app.find('[data-qm-door="315b55cd343d40c8f99d702cee2927bcf13f6220"]'));
+});
+
+test('loot-only rooms enter the purchase ranking, while quest ordering, both guides and ownership remain actionable',async t => {
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-05T05:30:00Z'));
+  const snapshot = JSON.parse(gunzipSync(await readFile(new URL('../public/data/snapshot.json.gz',import.meta.url))));
+  const atlas = JSON.parse(await readFile(new URL('../public/data/quest-maps.json',import.meta.url)));
+  const map = atlas.maps.find(m => m.name === 'Shoreline');
+  const west='5a13ef7e86f7741290491063', east='5a13f24186f77410e57c5626', substitute='5a13f35286f77413ef1436b0';
+  const quest={id:'q',name:'Resort visit',wikiUrl:'https://example.test/one-guide',objectives:['visit-a','visit-b'].map(id=>({
+    id,description:'Visit room '+id,maps:['Shoreline'],raid:{keyGroups:[[west]]},
+  }))};
+  const app=await setup(t,[map],[quest],new Map([[quest.id,{status:'active'}]]),'map=shoreline',snapshot.items);
+  Object.assign(app.ctx.data,{source:snapshot.source,fleaMarket:snapshot.fleaMarket});
+  Object.assign(app.ctx.state,{level:50,activeQuests:[quest.id]});
+  app.ctx.traderProgress=new Map(snapshot.items.flatMap(item=>item.sellOffers).map(offer=>[offer.traderId,{accessible:true}]));
+  app.ctx.update=patch=>{Object.assign(app.ctx.state,patch);app.render();};
+  app.render();
+  app.find('.qm-key-comparison > summary').click();
+  assert.equal(app.find('[data-qm-key-order]').value,'loot');
+  assert.equal(app.find('[data-qm-key-row]').dataset.qmKeyRow,east);
+  const target=id=>app.find('[data-qm-key-row="'+id+'"]');
+  assert.match(target(substitute).textContent,/cheaper key opens the same room/);
+  assert.match(target(east).textContent,/10 openings, 15 Jul 2026[\s\S]*Loot only/);
+  target(east).click();
+  assert.match(app.find('.qm-room-intel').textContent,/222 and 226[\s\S]*LEDX[\s\S]*464,184 average loot per opening/);
+  assert.ok(app.find('a[href="https://raidsignal.com/keys/double-room-e222226-pvp"]'));
+  const sort=app.find('[data-qm-key-order]');
+  sort.value='quests';
+  sort.dispatchEvent(new app.body.ownerDocument.defaultView.Event('change',{bubbles:true}));
+  assert.equal(app.find('[data-qm-key-row]').dataset.qmKeyRow,west);
+  target(west).click();
+  assert.equal(app.body.querySelectorAll('a[href="https://example.test/one-guide"]').length,1);
+  assert.equal(app.body.querySelectorAll('.qm-key-detail ul a[href="#quests/side?quest=q"]').length,2);
+  target(east).click();
+  app.find('[data-qm-own="'+east+'"]').click();
+  assert.match(target(substitute).textContent,/Same room as your owned key/);
 });

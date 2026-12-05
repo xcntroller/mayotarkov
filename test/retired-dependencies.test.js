@@ -46,8 +46,8 @@ for (const mode of ['regular','pve','seasonal']) {
     assert.equal(needs(prior).length,0);
   });
 
-  test(mode + ' keeps stale cash and crafting unlocks visible as unverified, independently of saved outcomes', () => {
-    const item = data.items.find(i => i.id === m67), offer = item.buyOffers.find(o => o.taskUnlock === spaTwo);
+  test(mode + ' retains a retired cash bookmark while showing its verified replacement and flags an unresolved craft', () => {
+    const item = data.items.find(i => i.id === m67), offer = item.buyOffers.find(o => o.unlockAlternatives?.some(p => p.taskUnlock === spaTwo));
     const craft = data.crafts.find(c => c.taskUnlock === '5b47876e86f7744d1c353205');
     assert.ok(offer && craft);
     const profile = {level:79,completedQuests:[spaTwo,craft.taskUnlock],activeQuests:[],watchlist:[]};
@@ -59,7 +59,8 @@ for (const mode of ['regular','pve','seasonal']) {
     assert.equal(plan.status,'needs-confirmation');
     assert.ok(plan.steps.some(row => /Verify the current offer with Peacekeeper/.test(row.label)));
     assert.ok(!plan.steps.some(row => row.questId === spaTwo));
-    assert.match(renderItem(ctx,m67),/Current unlock unverified/);
+    assert.match(renderItem(ctx,m67),/Complete Your Car Needs a Service/);
+    assert.match(renderItem(ctx,'66b09282ae030a24a5663815'),/Current unlock unverified/);
     assert.match(renderEconomy(ctx),/Current unlock unverified/);
   });
 }

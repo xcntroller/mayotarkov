@@ -1,7 +1,9 @@
-import { keyQuote, mapKeyValues } from './key-value.js';
+import { referenceUrl } from './source-links.js';
+import { extractIntel } from './map-intel.js';
+import { mapKeyValues } from './key-value.js';
 import { objectiveKeyEvidence } from './quest-access.js';
 import { questLink } from './quest-workspace.js';
-import { MODES, providerMode } from './modes.js';
+import { MODES } from './modes.js';
 
 const itemIndexes = new WeakMap();
 export function mapItems(items) {
@@ -60,13 +62,44 @@ const buckets = {now:'Now', later:'Later', partial:'Needs another key', covered:
 const rubles = new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 const stamp = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 
+const money = amount => '₽' + rubles.format(amount);
+const testDate = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+
+function roomSummary(room) {
+  if (!room) return '';
+  if (room.covered) return 'Same room as your owned key';
+  if (room.cheaper) return 'A cheaper key opens the same room';
+  if (room.missing.length) return 'Another key required';
+  if (room.test) return money(room.test.mean) + ' average loot · ' + room.test.openings + ' openings, ' + testDate.format(Date.parse(room.test.date));
+  if (room.example?.bid) return 'Possible ' + (room.example.item.shortName || room.example.item.name) + ' · ' + money(room.example.bid.price) + ' to trader' + (room.example.bid.gates.length ? ' · ' + room.example.bid.gates[0] : '');
+  return room.room.loot;
+}
+
+function roomDetail(ctx,room,items) {
+  if (!room) return '<p>Room loot has not been documented here.</p>';
+  const {room:evidence,example,test,other} = room;
+  const lines = [ctx.esc(evidence.loot)];
+  if (evidence.access === 'either') lines.push((room.covered ? 'Already accessible with ' : room.cheaper ? 'Lower cost per opening with ' : 'The same room also opens with ') + itemLink(ctx,items,other[0]) + '.');
+  if (evidence.access === 'all') {
+    lines.push('Both doors must be opened. ' + (room.missing.length ? 'Also bring ' : 'You already own ') + itemLink(ctx,items,other[0]) + '.');
+    if (room.cost) lines.push('Both full keys together cost about ' + money(room.cost) + ' per visit at the observed asks.');
+  }
+  if (evidence.note) lines.push(ctx.esc(evidence.note));
+  const result = test ? '<p><strong>' + money(test.mean) + ' average loot per opening</strong> across ' + test.openings
+    + ' recorded ' + ctx.esc(MODES[test.mode]) + ' openings. RaidSignal, ' + testDate.format(Date.parse(test.date))
+    + '. The sample uses prices from the test, before key and raid expenses.</p>' : '';
+  const bid = example?.bid;
+  const sale = example ? '<p>One possible find · ' + itemLink(ctx,items,example.item.id)
+    + (bid ? ' · ' + money(bid.price) + ' to ' + ctx.esc(bid.vendor) + (bid.gates.length ? ' · ' + ctx.esc(bid.gates.join(' · ')) : '') : ' · trader payout unavailable') + '.</p>' : '';
+  return '<div class="qm-room-intel"><strong>' + ctx.esc(evidence.name) + '</strong> <small>' + ctx.esc(evidence.map)
+    + '</small><p>' + lines.join(' ') + '</p>' + result + sale + '</div>';
+}
+
 function keyRow(ctx,row,items,view) {
-  const {item,owned,uses} = row;
-  const quote = keyQuote(ctx,item);
-  const amount = quote ? '₽' + rubles.format(quote.price) : 'Price unavailable';
+  const {item,owned,uses,quote,room} = row;
   const actions = owned ? 'Remove from owned keys' : 'Mark owned';
   const open = view.keyRow === item.id;
-  const value = row.now || row.later ? `${row.now} now · ${row.later} later` : 'Conditional or unconfirmed';
+  const value = row.now || row.later ? row.now + ' now · ' + row.later + ' later' : uses.length ? 'Conditional quest access' : 'Loot only';
   const details = uses.map(use => {
     const {quest,objective} = use;
     const params = quest.kind === 'event' ? {event:quest.eventId,quest:quest.id} : {quest:quest.id};
@@ -75,35 +108,45 @@ function keyRow(ctx,row,items,view) {
     const alternative = use.alternatives.length ? ' · Alternative to ' + use.alternatives.map(id => items.get(id)?.name || 'another key').join(' or ') : '';
     return `<li><span class="qm-key-stage">${buckets[use.category]}</span><div><a href="${ctx.esc(href)}">${ctx.esc(quest.name)}</a>
       ${objective ? '<span>' + ctx.esc(objective.description) + '</span>' : ''}
-      <small>${ctx.esc([...use.maps].join(' / ') + ' · ' + use.reason + alternative)}</small>
-      ${use.source?.startsWith('https://') ? '<a class="qm-ref-source" href="'+ctx.esc(use.source)+'" target="_blank" rel="noopener noreferrer">Access source</a>' : ''}</div></li>`;
+      <small>${ctx.esc([...use.maps].join(' / ') + ' · ' + use.reason + alternative)}</small></div></li>`;
   }).join('');
+  const sources = new Map(uses.map(use => [referenceUrl(use.source),'Access guide · ' + use.quest.name]));
+  if (room) sources.set(room.room.source,'Room loot guide');
+  if (room?.test) sources.set(room.test.url,'Recorded openings');
+  const links = [...sources].filter(([url]) => url && new URL(url).hostname !== 'json.tarkov.dev')
+    .map(([url,label]) => `<a class="qm-ref-source" href="${ctx.esc(url)}" target="_blank" rel="noopener noreferrer">${ctx.esc(label)}</a>`).join('');
   const date = Number.isFinite(quote?.at) ? stamp.format(quote.at) + ' UTC' : 'Scan time unavailable';
   const mode = ctx.mode || 'regular';
-  const info = quote ? `${MODES[mode]} flea · ${quote.quality} · ${date}${quote.gates.length ? ' · '+quote.gates.join(' · ') : ''}` : 'No eligible flea quote for this item in the selected mode';
+  const info = quote ? `${MODES[mode]} flea · ${quote.quality} · ${date}${quote.gates.length ? ' · '+quote.gates.join(' · ') : ''}` : 'Flea ask unavailable in ' + MODES[mode];
+  const charge = item.maxKeyUses ? item.maxKeyUses + (item.maxKeyUses === 1 ? ' use' : ' uses') + ' on a full key.' : 'Maximum key uses unreported.';
   return `<div class="qm-key-row"><button type="button" class="qm-key-summary" data-qm-key-row="${ctx.esc(item.id)}" aria-expanded="${open}">
-    <span><strong>${ctx.esc(item.name)}</strong><small>${ctx.esc(value)}${owned ? ' · Owned' : ''}</small></span><span class="qm-key-price"><b>${ctx.esc(amount)}</b>${quote ? '<small>' + ctx.esc(quote.gates[0] || quote.quality) + '</small>' : ''}</span>${ctx.icon('chevron-down',13)}</button>
-    ${open ? `<div class="qm-key-detail"><p>${ctx.esc(info)}. ${quote && row.now && !owned ? '₽' + rubles.format(Math.ceil(quote.price / row.now)) + ' per current objective. ' : ''}${quote ? 'Check remaining uses on the listing. <a class="qm-ref-source" href="https://json.tarkov.dev/'+providerMode(mode)+'/items" target="_blank" rel="noopener noreferrer">tarkov.dev price feed</a>' : ''}</p>
+    <span><strong>${ctx.esc(item.name)}</strong>${room ? '<span class="qm-key-loot">'+ctx.esc(roomSummary(room))+'</span>' : ''}<small>${ctx.esc(value)}${owned ? ' · Owned' : ''}</small></span>
+    <span class="qm-key-price"><b>${quote ? money(quote.price) : 'Price unavailable'}</b>${row.openingCost ? '<small>≈ '+money(row.openingCost)+'/use if full</small>' : ''}
+      ${quote ? '<small>' + ctx.esc(quote.gates[0] || quote.quality) + '</small>' : ''}</span>${ctx.icon('chevron-down',13)}</button>
+    ${open ? `<div class="qm-key-detail"><p>${ctx.esc(info)}. ${quote && row.now && !owned ? money(quote.price / row.now) + ' per current objective. ' : ''}${ctx.esc(charge)} ${quote ? 'Check the remaining uses on the listing.' : ''}</p>
       <div class="qm-key-actions"><button type="button" class="btn" data-qm-own="${ctx.esc(item.id)}" aria-pressed="${owned}"${ctx.readOnly || !ctx.update ? ' disabled' : ''}>${ctx.icon(owned ? 'check' : 'plus',13)} ${actions}</button>
-      ${ctx.openItem ? '<button type="button" class="qm-item" data-qm-item="'+ctx.esc(item.id)+'">Item details</button>' : ''}</div><ul>${details}</ul></div>` : ''}</div>`;
+      ${ctx.openItem ? '<button type="button" class="qm-item" data-qm-item="'+ctx.esc(item.id)+'">Item details</button>' : ''}</div>
+      ${roomDetail(ctx,room,items)}${details ? '<ul>'+details+'</ul>' : ''}${links ? '<div class="qm-key-guides">'+links+'</div>' : ''}</div>` : ''}</div>`;
 }
 
 export function keyComparison(ctx,model,maps,view) {
   let content = '';
   if (view.keysOpen) {
-    const values = mapKeyValues(ctx,maps,view.allKeyMaps ? null : model.map.name,model.items);
+    const order = view.keyOrder || 'loot';
+    const values = mapKeyValues(ctx,maps,view.allKeyMaps ? null : model.map.name,model.items,Date.now(),order);
     const shown = values.slice(0,view.keyLimit);
     const expanded = values.find(row => row.item.id === view.keyRow);
     if (expanded && !shown.includes(expanded)) shown.push(expanded);
-    content = `<div class="qm-key-content"><label>Compare keys for <select data-qm-key-scope><option value="map"${!view.allKeyMaps ? ' selected' : ''}>${ctx.esc(model.map.name)}</option><option value="all"${view.allKeyMaps ? ' selected' : ''}>All maps</option></select></label>
-      <p>Counts cover unfinished objectives behind each key. The current count includes quests you can accept. Check map entry, equipment and listing uses separately.</p>
-      ${shown.map(row => keyRow(ctx,row,model.items,view)).join('') || '<p>No objective access keys are documented for this character here.</p>'}
+    content = `<div class="qm-key-content"><div class="qm-key-filters"><label>Compare keys for <select data-qm-key-scope><option value="map"${!view.allKeyMaps ? ' selected' : ''}>${ctx.esc(model.map.name)}</option><option value="all"${view.allKeyMaps ? ' selected' : ''}>All maps</option></select></label>
+      <label>Rank by <select data-qm-key-order><option value="loot"${order === 'loot' ? ' selected' : ''}>Loot for the price</option><option value="quests"${order === 'quests' ? ' selected' : ''}>Quest access</option></select></label></div>
+      <p>${order === 'loot' ? 'Compare loot against the flea cost of one opening with a full key. Among comparable purchases, rooms with same-mode raid samples rank first. Other rooms use the trader value of one possible find. Drop rates are unknown.' : 'Keys that open your active or available objectives rank first, followed by keys for later tasks.'}</p>
+      ${shown.map(row => keyRow(ctx,row,model.items,view)).join('') || '<p>No room loot or quest keys documented for this character here.</p>'}
       ${shown.length < values.length ? '<button type="button" class="qm-quest-link" data-qm-more-keys>Show more keys ('+(values.length - shown.length)+' remaining)</button>' : ''}</div>`;
   }
   return `<details class="qm-key-comparison"${view.keysOpen ? ' open' : ''}><summary>${ctx.icon('key-round',17)}<strong>Which key is worth buying?</strong>${ctx.icon('chevron-down',14)}</summary>${content}</details>`;
 }
 
-const operatorNames = {pmc:'PMC', scav:'Scav', shared:'PMC and Scav'};
+export const operatorNames = {pmc:'PMC', scav:'Scav', shared:'PMC and Scav'};
 export const extractName = row => row.name || 'Unnamed extract';
 export function extractRows(map, faction) {
   return (map.extracts || []).filter(row => faction === 'all' || row.faction === faction || row.faction === 'shared')
@@ -121,15 +164,15 @@ export function markerOffset(point, slot, slots) {
   return `;--qm-other-x:${(radius * Math.cos(angle)).toFixed(2)}rem;--qm-other-y:${(radius * Math.sin(angle)).toFixed(2)}rem;--qm-leader-angle:${Math.round(angle * 180 / Math.PI + 180)}deg`;
 }
 
-function extractFacts(ctx, items, row) {
-  const lines = (row.conditions || []).map(ctx.esc);
-  if (row.keyIds?.length) lines.push('Access · ' + row.keyIds.map(id => itemLink(ctx,items,id)).join(', '));
-  if (row.switchRequired && !(row.conditions || []).some(text => /power|switch|activate|press the button/i.test(text))) {
+export function extractFacts(ctx, items, map, row, intel = extractIntel(map,row)) {
+  const lines = intel.conditions.map(ctx.esc);
+  if (row.switchRequired && !intel.conditions.some(text => /power|switch|activate|press the button/i.test(text))) {
     lines.push('A switch must be activated.');
   }
+  if (row.keyIds?.length) lines.push('Access · ' + row.keyIds.map(id => itemLink(ctx,items,id)).join(', '));
   if (row.transfer?.itemId) {
     const amount = Number.isFinite(row.transfer.count) ? row.transfer.count.toLocaleString('en-US') + ' ' : '';
-    lines.push('Base payment · ' + amount + itemLink(ctx,items,row.transfer.itemId) + (amount ? '' : ' (amount unreported)'));
+    lines.push((intel.transferKind === 'payment' ? 'Base payment · ' : 'Required item · ') + amount + itemLink(ctx,items,row.transfer.itemId) + (amount ? '' : ' (amount unreported)'));
   }
   if (!lines.length) lines.push('No special condition listed. Check availability in raid.');
   return `<ul class="qm-facts">${lines.map(text => `<li>${text}</li>`).join('')}</ul>`;
@@ -137,14 +180,25 @@ function extractFacts(ctx, items, row) {
 
 export function extractList(ctx, model, view, floorLabel) {
   const {map, items, extracts} = model;
+  const intelByExit = extracts.map(row => extractIntel(map,row));
+  const sources = extracts.map((row,i) => [...new Set([row.sourceUrl,intelByExit[i].sourceUrl].map(referenceUrl).filter(Boolean))]);
+  const uses = new Map();
+  for (const urls of sources) for (const url of urls) uses.set(url,(uses.get(url) || 0) + 1);
+  function guide(url, rowName) {
+    const host = new URL(url).hostname;
+    const label = rowName + (host === 'escapefromtarkov.fandom.com' ? ' · Wiki' : ' · ' + host);
+    return `<a class="qm-ref-source" href="${ctx.esc(url)}" target="_blank" rel="noopener noreferrer">${ctx.esc(label)} ${ctx.icon('external-link',11)}</a>`;
+  }
+  const common = [...uses].filter(([,n]) => n > 1).map(([url]) => guide(url,map.name + ' extraction guide'));
   const rows = extracts.map((row,index) => {
     const selected = row.id === view.extractId;
     const name = extractName(row);
     const category = operatorNames[row.faction] || 'Operator unreported';
+    const intel = intelByExit[index];
     return `<details class="qm-reference${selected ? ' is-selected' : ''}" data-qm-reference-row="${index}"${selected ? ' open' : ''}>
-      <summary><span><strong>${ctx.esc(name)}</strong><small>${ctx.esc(category)} · ${validPoint(row) ? ctx.esc(floorLabel(map,row)) : 'No published position'}</small></span>${ctx.icon('chevron-down',14)}</summary>
-      <div>${extractFacts(ctx,items,row)}${validPoint(row) ? `<button class="qm-quest-link" type="button" data-qm-locate="${index}" aria-label="${ctx.esc('Show ' + name + ' on map')}">${ctx.icon('map-pin',14)} Show on map</button>` : ''}
-      ${row.sourceUrl?.startsWith('https://') ? `<a class="qm-ref-source" href="${ctx.esc(row.sourceUrl)}" target="_blank" rel="noopener noreferrer">Conditions source ${ctx.icon('external-link',11)}</a>` : ''}</div>
+      <summary><span><strong>${ctx.esc(name)}</strong><small>${ctx.esc([category,...intel.labels].join(' · '))} · ${validPoint(row) ? ctx.esc(floorLabel(map,row)) : 'No published position'}</small></span>${ctx.icon('chevron-down',14)}</summary>
+      <div>${extractFacts(ctx,items,map,row,intel)}${validPoint(row) ? `<button class="qm-quest-link" type="button" data-qm-locate="${index}" aria-label="${ctx.esc('Show ' + name + ' on map')}">${ctx.icon('map-pin',14)} Show on map</button>` : ''}
+      ${sources[index].filter(url => uses.get(url) === 1).map(url => guide(url,name + ' guide')).join(' ')}</div>
     </details>`;
   }).join('');
   const unclassified = view.faction !== 'all' ? (map.extracts || []).filter(r => !operatorNames[r.faction]).length : 0;
@@ -154,7 +208,7 @@ export function extractList(ctx, model, view, floorLabel) {
   const open = view.extractsOpen ?? !model.visible.length;
   return `<details class="qm-extract-directory"${open ? ' open' : ''}><summary>${ctx.icon('arrow-up-right',17)}<strong>Extracts</strong><span>${extracts.length}</span>${ctx.icon('chevron-down',14)}</summary>
     ${extracts.length ? '<p class="qm-off-floor">Your in-raid extract list determines which exits you can use.</p>' : ''}
-    ${hiddenNote}<div class="qm-reference-list">${rows || `<div class="qm-empty"><p>${ctx.esc(empty)}</p></div>`}</div></details>`;
+    ${hiddenNote}<div class="qm-reference-list">${rows || `<div class="qm-empty"><p>${ctx.esc(empty)}</p></div>`}</div>${common.length ? '<p class="qm-off-floor">' + common.join(' · ') + '</p>' : ''}</details>`;
 }
 
 export function extractPins(ctx, model, view) {
@@ -173,6 +227,10 @@ export function extractPins(ctx, model, view) {
     const names = indices.map(i => pinLabel(extracts[i])).join(' / ');
     const title = 'Extract · ' + names;
     const offset = extractOffsets.get(anchor) || '';
-    return `<button type="button" class="qm-ref-pin qm-extracts-pin${offset ? ' is-coincident' : ''}${selectedIndex === undefined ? '' : ' is-selected'}" style="left:${row.x}%;top:${row.y}%${offset}" data-qm-ref-pin="${index}" aria-pressed="${selectedIndex !== undefined}" title="${ctx.esc(title)}" aria-label="${ctx.esc(title)}">${ctx.icon('arrow-up-right',14)}${indices.length > 1 ? `<small>${indices.length}</small>` : ''}</button>`;
+    const intel = extractIntel(model.map,selectedIndex === undefined ? row : extracts[selectedIndex]);
+    const singleUse = intel.traits.includes('single-use') && (selectedIndex !== undefined ||
+      indices.every(i => extractIntel(model.map,extracts[i]).traits.includes('single-use')));
+    const glyph = {paid:'coins',coop:'circle-user',activation:'zap',conditional:'list-checks'}[intel.type] || 'arrow-up-right';
+    return `<button type="button" class="qm-ref-pin qm-extracts-pin${offset ? ' is-coincident' : ''}${selectedIndex === undefined ? '' : ' is-selected'}" style="left:${row.x}%;top:${row.y}%${offset}" data-qm-ref-pin="${index}" data-qm-extract-members="${indices.join(' ')}" aria-pressed="${selectedIndex !== undefined}" aria-label="${ctx.esc(title)}" aria-description="${ctx.esc(intel.labels.join(' · '))}">${ctx.icon(glyph,14)}${singleUse ? '<span class="qm-once" aria-hidden="true">1×</span>' : ''}${indices.length > 1 ? `<small>${indices.length}</small>` : ''}</button>`;
   }).join('');
 }

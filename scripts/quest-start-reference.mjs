@@ -20,18 +20,19 @@ const reissuedTasks = new Map([
   ['6a764462e432ba0a190a7fe9', {slug:'ease-the-move', source:'https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move',
     note:'The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.'}],
 ]);
-// Current starter guide names these seven offers once the giver opens. The pinned 1.1.0
-// PvE journal corroborates their identities and section; a section alone cannot establish
-// a start gate. In particular, Health Care Privacy appears under Essential, not LL1.
+// The starter guide and the pinned PvE journal agree on these opening offers.
 const starterOffers = new Map([
   ['5fd9fad9c1ce6b1a3b486d00', 'Search Mission'], ['66b38c7bf85b8bf7250f9cb6', 'Rough Tarkov'],
   ['600302d73b897b11364cd161', 'All This Filth...'], ['5a0327ba86f77456b9154236', 'Fuel Shortage'],
   ['5a27bafb86f7741c73584017', 'Chemical Experiments'], ['675c1d6d59b0575973008fc7', 'Seizing the Initiative'],
-  ['5a68661a86f774500f48afb0', 'Health Care Privacy - Part 1'],
 ]);
 const help = '6752f6d83038f7df520c83e8';
 const subquest = (id, statuses = ['complete']) => ({ id, statuses });
 const manuallyReviewed = {
+  // The live journal requires three hand-ins. The mode-specific tracker pool
+  // supplies the distinct Therapist LL1 members eligible for that counter.
+  '5a68661a86f774500f48afb0': { slug:'health-care-privacy-part-1', loyalty:1,
+    completionQuota:{variableId:'6a4e4ab3ecd1145894d00990', value:3}, source:guideUrl('health-care-privacy-part-1') },
   '5d24b81486f77439c92d6ba8': { slug: 'acquaintance', requirement: subquest('5d2495a886f77425cd51e403'),
     source: 'https://tarkov.aquapado.com/guide/en/start/' },
   '63966faeea19ac7ed845db2c': { slug: 'information-source', requirement: subquest('625d700cc48e6c62a440fab5'),
@@ -108,6 +109,7 @@ function collect(mode, raw, trackerData, seasonId, observed) {
     const manual = manuallyReviewed[q.id];
     if (manual) {
       assert.equal(q.normalizedName, manual.slug);
+      if (manual.completionQuota) patch.completionQuota = manual.completionQuota;
       if (manual.requirement && !q.taskRequirements?.length) patch.requiredTask = { ...manual.requirement, source: manual.source };
       // These wiki checks have no independent seasonal verification. Keep the guidance separate there.
       if (manual.loyalty && mode !== 'seasonal') patch.traders = [{
@@ -130,7 +132,7 @@ function collect(mode, raw, trackerData, seasonId, observed) {
       assert.equal(shot.trader, traders.get(q.trader));
       assert.equal(shot.gameVersion, '1.1.0');
       assert.ok(!shot.lineSuspect && ['active', 'completed'].includes(shot.status));
-      assert.ok(shot.availableAtLoyalty === 1 || (shot.category === 'essential' && q.normalizedName === 'health-care-privacy-part-1'));
+      assert.equal(shot.availableAtLoyalty, 1);
       if (mode === 'seasonal') {
         addNote(patch, 'The starter guide lists this task once the trader opens. A seasonal offer has not been independently confirmed.', starterGuide);
       } else {

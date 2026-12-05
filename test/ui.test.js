@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { setQuestChoices } from './helpers/quest-filters.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
@@ -105,6 +106,7 @@ function browser(t, fetcher = fetchFixture, {deferSetup = true, configureWindow}
 const sideTasks = data => data.quests.filter(q => q.kind === 'side');
 
 function setQuestFilter(page, key, value) {
+  if (key !== 'sort') return setQuestChoices(page.window.document,key,value);
   const select = page.get(`[data-q-filter="${key}"]`);
   select.value = value;
   select.dispatchEvent(new page.window.Event('change', { bubbles: true }));
@@ -173,11 +175,11 @@ test('first visit requires faction and edition to save, and the saved choices sh
     return reloaded.get('.to-results-head [role="status"]').textContent;
   };
   assert.match(search(bear.name),/^2 tasks across/);
-  selectField(reloaded,'[data-to-filter="scope"]','unavailable');
+  setQuestChoices(reloaded.window.document,'scope','unavailable');
   assert.match(search(usec.name),/^1 task across/);
-  selectField(reloaded,'[data-to-filter="scope"]','remaining');
+  setQuestChoices(reloaded.window.document,'scope','remaining');
   assert.match(search(usec.name),/No matching tasks/);
-  selectField(reloaded,'[data-to-filter="scope"]','all');
+  setQuestChoices(reloaded.window.document,'scope','all');
   search('');
   const quality = regular.quests.find(q => q.name === 'Quality Standard');
   reloaded.window.location.hash = '#quests/side?quest=' + quality.id;
@@ -313,8 +315,8 @@ test('Jaeger stays browsable while Introduction controls his inferred loyalty le
     await window.happyDOM.waitUntilComplete();
   };
   const autoLabel = field => field.querySelector('option[value=""]').textContent;
-  assert.equal(get('[data-to-filter="scope"]').value,'all');
-  assert.equal(window.document.querySelector('[data-to-filter="scope"] option[value="roster"]'),null);
+  assert.equal(get('[data-qf-all="scope"]').getAttribute('aria-pressed'),'true');
+  assert.equal(window.document.querySelector('[data-qf-check="scope"][value="roster"]'),null);
   assert.ok(get('[data-to-trader="Jaeger"]'));
   let level = openTrader();
   assert.equal(level.value,'');
@@ -488,6 +490,46 @@ test('record a skill level and restore it from the serialized profile', async t 
     reset.get('[data-expand="Endurance"]').click();
   }
   assert.equal(reset.get('[data-skill-level="Endurance"]').value, '0');
+});
+
+test('editing a skill preserves its row and controls until the editor closes', async t => {
+  const page = await browser(t)('skills', {skillLevels: {}});
+  const search = page.get('[data-search]');
+  search.value = '';
+  search.dispatchEvent(new page.window.Event('input', {bubbles: true}));
+  page.get('[data-scope="all"]').click();
+  const ids = () => [...page.window.document.querySelectorAll('[data-expand]')].map(button => button.dataset.expand);
+  const initial = ids();
+  const id = initial[10];
+  const toggle = () => page.get(`[data-expand="${id}"]`);
+  toggle().click();
+  const plus = page.get(`[data-skill="${id}"][data-step="1"]`);
+  const field = page.get(`[data-skill-level="${id}"]`);
+  plus.focus();
+  plus.click();
+  plus.click();
+  assert.equal(page.profile().skillLevels[id], 2);
+  assert.deepEqual(ids(), initial);
+  assert.equal(page.window.document.activeElement, plus);
+  assert.ok(field.isConnected);
+  assert.equal(page.get('[data-scope="started"] span').textContent, '1');
+  toggle().click();
+  assert.equal(ids()[0], id);
+
+  page.get('[data-scope="started"]').click();
+  toggle().click();
+  const elite = page.get(`[data-skill-level="${id}"]`);
+  elite.value = '51';
+  elite.dispatchEvent(new page.window.Event('change', {bubbles:true}));
+  assert.equal(page.profile().skillLevels[id], 51);
+  assert.equal(page.get('[data-scope="elite"] span').textContent, '1');
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true');
+  toggle().click();
+  assert.deepEqual(ids(), []);
+  assert.equal(page.window.document.activeElement, page.get('[data-scope="started"]'));
+  page.get('[data-scope="elite"]').click();
+  assert.deepEqual(ids(), [id]);
+  page.get('[data-scope="all"]').click();
 });
 
 test('reopening item details produces one watchlist change per click', async t => {
@@ -1063,7 +1105,7 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   assert.equal(window.document.querySelector('[data-quest-tab="items"]'),null);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
   for (const [goal,tasks] of [['kappa',12],['kappa-options',29],['lightkeeper',9]]) {
-    filter('[data-to-filter="goal"]',goal);
+    setQuestChoices(window.document,'goal',goal);
     assert.match(get('.to-results-head [role="status"]').textContent,new RegExp('^'+tasks+' tasks'));
   }
   const group = get('[data-to-trader="Mechanic"]');
@@ -2026,4 +2068,79 @@ test('an unavailable Counteraction record can be cleared without changing anothe
   assert.deepEqual(record.trackedQuests,[q.id]);
   assert.match(corrected.get('.q-dossier-head').textContent,/Unavailable/);
   assert.equal(corrected.window.document.querySelector('[data-clear-unavailable],.q-dossier [data-active],.q-dossier [data-complete]'),null);
+});
+
+test('Side tasks combines active and available, keeps filters while browsing a dossier and offers the same quick choice in Storyline', async t => {
+  const {regular}=await gameDataByMode();
+  const shortage=regular.quests.find(q => q.slug === 'shortage' && q.kind === 'side');
+  const debut=regular.quests.find(q => q.slug === 'debut' && q.kind === 'side');
+  const tour=regular.quests.find(q => q.slug === 'tour' && q.kind === 'story');
+  // The Factory return and Mechanic hand-in during Tour open Prapor and his LL1 offer Debut.
+  const praporSteps=['69bd8255791d79ab057be056','6895daa6f935f3dbe1de0a9d'];
+  const page=await browser(t)('quests/side',{faction:'USEC',edition:'standard',level:12,
+    completedObjectives:{[tour.id]:praporSteps},activeQuests:[tour.id,shortage.id],trackedQuests:[shortage.id]});
+  const {get,window}=page, document=window.document;
+  assert.ok(document.querySelector('[data-qf-toolbar]'),document.querySelector('main')?.textContent);
+  get('[data-qf-preset="ready"]').click();
+  const statuses=()=>[...document.querySelectorAll('.q-row .q-status')].map(el => el.textContent.trim());
+  assert.equal(get(`[data-quest-select="${shortage.id}"] .q-status`).textContent.trim(),'Active');
+  assert.equal(get(`[data-quest-select="${debut.id}"] .q-status`).textContent.trim(),'Available');
+  assert.deepEqual(new Set(statuses()),new Set(['Active','Available']));
+  setQuestChoices(document,'scope','active','available','tracked');
+  assert.deepEqual(statuses(),['Active']);
+  get('[data-quest-select]').click();
+  assert.equal(get('.q-dossier h2').textContent,shortage.name);
+  get('[data-q-back]').click();
+  assert.equal(get('[data-qf-tracked]').checked,true);
+  assert.equal(get('[data-qf-preset="ready"]').getAttribute('aria-pressed'),'true');
+  setQuestChoices(document,'map','Customs','Woods');
+  assert.match(get('.q-empty').textContent,/No tasks match/);
+  get('[data-q-reset]').click();
+  assert.equal(get('[data-qf-reset]').hidden,true);
+  assert.equal(document.activeElement,get('.quests-page [data-search]'));
+  window.location.hash='quests/storyline';
+  await window.happyDOM.waitUntilComplete();
+  get('[data-qf-preset="ready"]').click();
+  assert.equal(document.querySelector('[data-qf-field="trader"]'),null);
+  assert.ok(statuses().length);
+  assert.ok(statuses().every(s => s === 'Active' || s === 'Available'));
+});
+
+test('Needed items persists shared Bolts for a Workbench upgrade and keeps PvP and PvE stock separate',async t => {
+  const route = 'needed-items?source=hideout&scope=next&station=' + workbenchId;
+  const load = browser(t);
+  const initial = await load(route,{name:'PMC',faction:'USEC',edition:'standard'});
+  function bolts(page) {
+    const row = [...page.window.document.querySelectorAll('[data-ni-expand]')].find(el => el.querySelector('strong')?.textContent === 'Bolts');
+    assert.ok(row,'The level-one Workbench needs Bolts');
+    if (row.getAttribute('aria-expanded') === 'false') row.click();
+    return page.get('[data-ni-stock]');
+  }
+  const id = bolts(initial).dataset.niStock;
+  initial.get('[data-ni-add="fir"]').click();
+  assert.deepEqual(initial.profile().materialStock[id],{total:1,fir:1});
+  const restored = await load(route,undefined,initial.window.localStorage);
+  assert.equal(bolts(restored).elements.namedItem('total').value,'1');
+  assert.equal(restored.get('.ni-record.is-open .ni-left').getAttribute('aria-label'),'Left to collect: 1');
+  selectMode(restored,'pve');
+  await waitForState(()=>restored.window.document.querySelector('.ni-page')?.dataset.niCharacter === profileKey+'.pve','PvE ledger loaded');
+  assert.equal(bolts(restored).elements.namedItem('total').value,'0');
+  restored.get('[data-ni-add="ordinary"]').click();
+  assert.deepEqual(JSON.parse(restored.window.localStorage.getItem(profileKey+'.pve')).materialStock[id],{total:1,fir:0});
+  assert.deepEqual(restored.profile().materialStock[id],{total:1,fir:1});
+});
+
+test('Sources & data exposes the selected mode’s catalogues and retains the map artwork attribution', async t => {
+  const page = await browser(t)('dashboard');
+  selectMode(page,'pve');
+  await waitForState(() => page.window.localStorage.getItem(modeKey) === 'pve'
+    && !page.get('[data-overlay="source"]').disabled,'PvE data loads');
+  page.get('[data-overlay="source"]').click();
+  const feeds = page.get('dialog[open] #source-feeds').closest('details');
+  const links = [...feeds.querySelectorAll('a')].map(a => a.href);
+  for (const feed of ['items','tasks','barters','crafts','hideout','maps']) {
+    assert.equal(links.filter(url => url === 'https://json.tarkov.dev/pve/' + feed).length,1);
+  }
+  assert.ok(!links.some(url => url.startsWith('https://json.tarkov.dev/regular/')));
+  assert.ok(page.get('#source-credits').closest('details').querySelector('a[href="/data/maps/CREDITS.txt"]'));
 });

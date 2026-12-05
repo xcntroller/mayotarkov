@@ -1,4 +1,5 @@
 import { hideoutShopping, normalizeHideoutShopping, shoppingBuildPatch, upgradeKey } from './hideout-shopping.js';
+import { materialStockFor, stockEditPatch } from './material-stock.js';
 import { MODES } from './modes.js';
 import { esc, formatMoney, icon } from './ui.js';
 
@@ -91,7 +92,7 @@ export function renderHideoutShopping(ctx) {
     <aside class="shop-budget"><h2>Shopping budget</h2><form data-shop-budget><label>Spending limit (₽)<input type="number" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" inputmode="numeric" name="budget" placeholder="Unset" value="${budget ?? ''}"${disabled(ctx.readOnly)}></label><button type="submit" class="btn"${disabled(ctx.readOnly)}>Save</button></form>
       <dl><div><dt>${partial ? 'Priced subtotal' : 'Missing-material estimate'}</dt><dd>${partial && !plan.quoted ? 'Unpriced' : formatMoney(plan.quoted)}</dd></div>
       <div><dt>Ready with stock</dt><dd>${ready}</dd></div>${budget !== null ? `<div><dt>Budget after affordable upgrades</dt><dd>${formatMoney(plan.budgetLeft)}</dd></div>` : ''}</dl>
-      <p class="shop-source">${esc(MODES[ctx.mode || ctx.data.source?.mode] || 'Current mode')} · <a href="https://tarkov.dev/api/" target="_blank" rel="noopener noreferrer">tarkov.dev quotes</a>${Number.isFinite(date) ? ' · '+esc(new Date(date).toISOString().slice(0,10)) : ' · Date unconfirmed'}</p>
+      <p class="shop-source">${esc(MODES[ctx.mode || ctx.data.source?.mode] || 'Current mode')} · tarkov.dev quotes${Number.isFinite(date) ? ' · '+esc(new Date(date).toISOString().slice(0,10)) : ' · Date unconfirmed'}</p>
       <details class="journal-disclosure"><summary>How the list is calculated</summary><p>Stock is entered manually. FiR copies go to FiR requirements first. Remaining copies and the spending budget follow pin order. Only upgrades with met prerequisites and fully priced missing items reserve budget.</p>
       <p>Each pin covers its selected level. Pin earlier levels separately. Recorded roubles are reserved for construction. Enter the additional amount available to spend as your budget.</p>
       <p>Quotes use this mode’s accessible offers. Foreign currency offers use their rouble equivalents. Actual quantities depend on listings and trader resets.</p></details></aside></div>
@@ -121,15 +122,25 @@ export function bindHideoutShopping(ctx,container) {
       ctx.update({hideoutPins:[...new Set([...(ctx.state.hideoutPins || []),key])]});
       container.querySelector('[data-shop-add] select')?.focus({preventScroll:true});
     } else if (form.matches('[data-shop-stock]')) {
-      const ordinary = form.elements.namedItem('ordinary').valueAsNumber, fir = form.elements.namedItem('fir').valueAsNumber;
-      const total = ordinary + fir;
-      if (![ordinary,fir,total].every(n => Number.isSafeInteger(n) && n >= 0)) return;
       const id = form.dataset.shopStock;
-      const materialStock = {...ctx.state.materialStock};
-      if (total) materialStock[id] = {total,fir}; else delete materialStock[id];
-      ctx.update({materialStock});
-      const next = [...container.querySelectorAll('[data-shop-stock]')].find(el => el.dataset.shopStock === id);
-      if (next) { next.closest('details').open = true; next.querySelector('button').focus({preventScroll:true}); }
+      const changes = {};
+      for (const name of ['ordinary','fir']) {
+        const input = form.elements.namedItem(name), value = input.valueAsNumber;
+        if (!Number.isSafeInteger(value) || value < 0) return;
+        if (value !== Number(input.defaultValue)) changes[name] = value;
+      }
+      const write = ctx.update(latest => {
+        const stored = materialStockFor(latest,id);
+        const ordinary = changes.ordinary ?? (stored.total - stored.fir), fir = changes.fir ?? stored.fir;
+        return stockEditPatch(latest,id,{total:ordinary + fir,fir});
+      });
+      const restore = () => {
+        const page = container.querySelector('.shop-page');
+        if (page?.dataset.shopScope !== root.dataset.shopScope) return;
+        const next = [...page.querySelectorAll('[data-shop-stock]')].find(el => el.dataset.shopStock === id);
+        if (next) { next.closest('details').open = true; next.querySelector('button').focus({preventScroll:true}); }
+      };
+      if (write?.then) write.then(restore); else restore();
     }
   });
   root.addEventListener('click',async event => {

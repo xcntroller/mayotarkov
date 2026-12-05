@@ -184,3 +184,37 @@ test('the final Terminal test with a card and the earlier shared test swipe have
   const earlier = story.chapters.find(q => q.id === endingGroup.chapterId).objectives.find(o => o.description === 'Swipe the keycard at the intercom reader' && o.id !== card.dataset.objective);
   assert.equal(step(earlier.id).disabled,false);
 });
+
+test('the dossier shows the next steps, explains what is missing and accepts a correction from the journal', t => {
+  const tour = story.chapters.find(q => q.slug === 'tour');
+  const { ctx, el, step } = dossier(t,{chapterId:tour.id},{activeQuests:[tour.id]});
+  const first = tour.objectives[0], second = tour.objectives[1];
+  const row = id => step(id).closest('li');
+  assert.match(row(first.id).textContent,/Available now/);
+  assert.match(row(second.id).textContent,/Waiting for.*Escape Ground Zero/);
+  step(first.id).click();
+  assert.match(row(second.id).textContent,/Available now/);
+  const card = tour.objectives.find(o => o.description === 'Obtain a keycard or access codes to enter the facility');
+  const selector = 'input[data-gate="story-step:' + tour.id + ':' + card.id + '"]';
+  assert.match(row(card.id).textContent,/Unconfirmed/);
+  el(selector).click();
+  assert.match(row(card.id).textContent,/Available now/);
+  assert.ok(ctx.state.confirmedGates.includes('story-step:' + tour.id + ':' + card.id));
+  el(selector).click();
+  assert.match(row(card.id).textContent,/Unconfirmed/);
+});
+
+test('The Ticket keeps its wiki, ending walkthroughs and step help together without repeated catalogue links', t => {
+  const { el } = dossier(t, endingGroup);
+  const dossierNode = el('.q-dossier');
+  const links = [...dossierNode.querySelectorAll('a[href^="https:"]')];
+  const wiki = reference.sources['the-ticket'];
+  assert.equal(links.filter(a => a.href === wiki).length,1);
+  assert.equal(dossierNode.querySelector('.q-links a[href="' + wiki + '"]').textContent,'Wiki reference');
+  const rules = el('.q-objective-section .q-choice-evidence');
+  assert.match(rules.textContent,/Parallel tasks/);
+  assert.equal(rules.querySelectorAll('a[href="' + reference.sources['ticket-guide'] + '"]').length,1);
+  assert.ok(rules.querySelector('a[href="' + reference.sources.endings + '"]'));
+  assert.equal(links.filter(a => a.hostname === 'json.tarkov.dev' || a.href.includes('/api/tarkov/editions')).length,0);
+  assert.equal(new Set(links.map(a => a.href)).size,links.length);
+});

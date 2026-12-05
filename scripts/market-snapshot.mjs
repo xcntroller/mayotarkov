@@ -3,7 +3,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { MARKET_SCHEMA, normalizeCrafts } from '../src/data.js';
-import { itemMarket, marketRules } from '../src/market-data.js';
+import { cashRewardIndex, itemMarket, marketRules } from '../src/market-data.js';
 import { discountCandidates, loadPriceHistory } from '../src/market-history.js';
 import { questStanding, traderProgressionData } from '../src/trader-data.js';
 import { MODES, providerMode, seasonSchedule, snapshotFile } from '../src/modes.js';
@@ -51,7 +51,7 @@ async function updateMarket(mode, localDir) {
     const modified = result.headers.get('last-modified');
     return {data:(await result.json()).data,fetchedAt:new Date().toISOString(),updatedAt:modified ? new Date(modified).toISOString() : null};
   }
-  const names = ['items','traders','traders_en','tasks','crafts','hideout','hideout_en', ...(mode === 'seasonal' ? ['season'] : [])];
+  const names = ['items','traders','traders_en','tasks','barters','crafts','hideout','hideout_en', ...(mode === 'seasonal' ? ['season'] : [])];
   const payloads = await Promise.all(names.map(feed));
   const input = Object.fromEntries(names.map((name,i) => [name, payloads[i].data]));
   if (mode === 'seasonal' && (!input.season?.id || input.season.id !== snapshot.source.season?.id)) {
@@ -60,10 +60,12 @@ async function updateMarket(mode, localDir) {
   if (mode === 'seasonal') snapshot.source.season = seasonSchedule({ ...snapshot.source.season, end: input.season.end });
   const traderNames = Object.fromEntries(Object.values(input.traders).map(row => [row.id,input.traders_en[row.name]]));
   snapshot.fleaMarket = marketRules(input.items.fleaMarket);
+  const access = cashRewardIndex(input.tasks.tasks,input.barters,mode);
   for (const item of snapshot.items) {
     const row = input.items.items[item.id];
     if (!row) throw new Error('Missing native item: ' + item.id);
-    Object.assign(item, itemMarket(row, traderNames, snapshot.fleaMarket, input.tasks.tasks), { basePrice: row.basePrice });
+    delete item.maxKeyUses;
+    Object.assign(item, itemMarket(row, traderNames, snapshot.fleaMarket, input.tasks.tasks, access), { basePrice: row.basePrice });
   }
   for (const quest of snapshot.quests) {
     const row = input.tasks.tasks[quest.id];

@@ -36,6 +36,11 @@ test('exported scanner prices and reserves belong to the selected character, and
   assert.equal(pack.profile.mode,'pve');
   assert.equal(pack.seasonEndsAt,null);
   assert.equal(pack.items.length,data.items.length);
+  const pistol=pack.items.find(item => item.id==='602a9740da11d6478d5a06dc');
+  const magazine=pack.items.find(item => item.id==='602286df23506e50807090c6');
+  assert.equal(pistol.shortName,magazine.shortName);
+  assert.ok(pistol.types.includes('gun'));
+  assert.ok(magazine.types.includes('mods'));
   const drill=pack.items.find(i=>i.name==='Electric drill');
   assert.equal(drill.stackMaxSize,1);
   assert.ok(drill.advice.reserve && drill.advice.sale.trader && drill.advice.sale.flea);

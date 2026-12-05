@@ -121,6 +121,9 @@ test('desk search, strategy selection, details, cash budget and item actions wor
   assert.equal(root.querySelectorAll('.st-signal').length,1);
   const expand=root.querySelector('[data-st-expand]'); expand.click(); assert.equal(expand.getAttribute('aria-expanded'),'true');
   assert.match(root.querySelector('.st-details').textContent,/4 days · 4 scans/);
+  assert.equal(root.querySelector('.st-details a[href$="/prices/sample"]').textContent.trim(),'Price history');
+  assert.equal(root.querySelector('.st-details a[href$="/regular/items"]'),null);
+
   root.querySelector('[data-st-item]').click();assert.equal(opened,'sample');
   const budget=root.querySelector('[data-st-budget]');budget.value='85000';budget.dispatchEvent(new win.Event('input',{bubbles:true}));
   assert.match(root.textContent,/No matching opportunities/);
@@ -231,7 +234,7 @@ test('Kord M67 preserves the temporary shop rules while its pre-finale quest gat
 test('unsolicited history updates preserve the focused quote action or toolbar, and focus the heading when a row disappears',async t=>{
   t.mock.method(Date,'now',()=>now);
   const win=new Window(),root=win.document.body;
-  for (const focus of ['expand','source','toolbar','removed']) {
+  for (const focus of ['expand','tier','toolbar','removed']) {
     const id='123456789012345678901234', ctx=character({mode:'pve',item:{id}});
     ctx.data.priceHistory={};
     const low=focus==='removed' ? 30000 : 100000;
@@ -244,7 +247,7 @@ test('unsolicited history updates preserve the focused quote action or toolbar, 
     bindStonks(ctx,root);
     const toggle=win.document.getElementById('st-expand-trader-'+id);
     toggle.click();
-    const previous=focus==='toolbar' ? root.querySelector('[data-st-search]') : focus==='source' ? win.document.getElementById('st-source-trader-'+id) : toggle;
+    const previous=focus==='toolbar' ? root.querySelector('[data-st-search]') : focus==='tier' ? win.document.getElementById('st-tier-'+id) : toggle;
     previous.focus();assert.equal(win.document.activeElement,previous);
     settle();await new Promise(resolve=>setImmediate(resolve));
     const active=win.document.activeElement;
@@ -267,4 +270,15 @@ test('active quests open start-stage purchases while unpublished reward stages s
   ctx.data.items[0].buyOffers[0].unlockStages = [];
   ctx.state.completedQuests=['intro'];
   assert.match(find(stonksAnalysis(ctx,now),'trader').gates[0],/Verify the in-game offer linked to Introduction/);
+});
+
+test('locked and trader-specific browsing retains profitable alternatives to an eligible cash quote',()=>{
+  const ctx=character({item:{buyOffers:[offer('Skier',5000,{level:4}),offer('Prapor',20000),offer('Skier',100,{restockAmount:0}),offer('Skier',200,{buyLimit:0})]}});
+  const base={strategy:'trader',sort:'rank',search:''};
+  const rows=stonksAnalysis(ctx,now).rows;
+  assert.equal(selectStonks(rows,{...base,access:'character'})[0].buy,20000);
+  assert.equal(selectStonks(rows,{...base,access:'locked'})[0].buy,5000);
+  assert.deepEqual(selectStonks(rows,{...base,access:'all',search:'Skier'})[0].gates,['Skier LL4']);
+  assert.deepEqual(selectStonks(rows,{...base,access:'unlocked',search:'Skier'}),[]);
+  assert.equal(selectStonks(rows,{...base,access:'all',budget:'10000'}).length,0);
 });

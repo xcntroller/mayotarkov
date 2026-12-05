@@ -1,4 +1,5 @@
-import { retiredUnlockNotice } from './market-data.js';
+import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
+import { questLink } from './quest-workspace.js';
 import { MODES, providerMode, KORD_FINALE_URL } from './modes.js';
 import { esc, formatMoney as money, icon, thumb } from './ui.js';
 import { enrichDiscountHistory } from './market-history.js';
@@ -15,7 +16,7 @@ const filtersByMode = new Map();
 
 function filtersFor(ctx) {
   const key = ctx.mode + '/' + (ctx.data.source?.season?.id || '');
-  if (!filtersByMode.has(key)) filtersByMode.set(key,{strategy:'all',access:'all',sort:'rank',search:'',budget:'',page:0});
+  if (!filtersByMode.has(key)) filtersByMode.set(key,{strategy:'all',access:'character',sort:'rank',search:'',budget:'',page:0});
   return filtersByMode.get(key);
 }
 
@@ -32,8 +33,7 @@ function quoteEvidence(row, ctx, market) {
   const {item, offer, benchmark} = row;
   const slug = providerMode(ctx.mode);
   const external = (url,label,id) => `<a id="st-${id}-${row.strategy}-${esc(item.id)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('external-link',12)}</a>`;
-  const source = external('https://json.tarkov.dev/'+slug+'/items','Item feed','source');
-  const history = benchmark ? ' · ' + external('https://json.tarkov.dev/'+slug+'/prices/'+encodeURIComponent(item.id),'Price history','history') : '';
+  const history = benchmark ? external('https://json.tarkov.dev/'+slug+'/prices/'+encodeURIComponent(item.id),'Price history','history') : '';
   let explanation = '';
   if (row.strategy === 'trader') {
     explanation = 'Buy from ' + offer.vendor + (nativeQuote(offer) ? ' for ' + nativeQuote(offer) + ' (' + money(row.buy) + ' equivalent)' : ' for ' + money(row.buy)) +
@@ -47,8 +47,24 @@ function quoteEvidence(row, ctx, market) {
     market.closed ? 'Season closed. Your character meets the quoted requirements' : 'Character meets recorded requirements';
   const cap = row.strategy === 'trader' ? (row.finaleQuote ? 'No purchase cap during the finale.' :
     (Number.isSafeInteger(offer.buyLimit) && offer.buyLimit > 0 ? 'Personal cap ' + whole.format(offer.buyLimit) + ' per restock.' : 'Personal cap unlisted.')) : '';
-  const unlock = row.strategy === 'trader' && !row.finaleQuote ? offer.vendor + ' LL' + offer.level +
-    (offer.taskUnlock ? ' · ' + (retiredUnlockNotice(offer.taskUnlock,ctx.data.source?.mode) || ctx.data.quests?.find(q => q.id === offer.taskUnlock)?.name || 'Quest unlock required') : '') : '';
+  let unlock = '';
+  if (row.strategy === 'trader' && !row.finaleQuote) {
+    const tier = Number.isInteger(offer.level) && offer.level >= 1 && offer.level <= 4;
+    const earned = ctx.traderProgress?.get(offer.traderId);
+    const tierName = tier ? offer.vendor + ' LL' + offer.level : offer.vendor + ' · loyalty unverified';
+    const tierPlan = questLink('unlock',{trader:offer.traderId,level:offer.level});
+    const levels = tier ? `<a id="st-tier-${esc(item.id)}" href="${esc(tierPlan)}">${esc(tierName)}</a>` : esc(tierName);
+    const current = Number.isInteger(earned?.level) ? ' · Character LL' + earned.level : '';
+    const paths = purchasePaths(offer).filter(path => !retiredUnlockNotice(path.taskUnlock,ctx.mode));
+    const links = paths.map(path => {
+      const q = ctx.data.quests?.find(q => q.id === path.taskUnlock);
+      if (!q) return 'Quest unlock unverified';
+      const params = {item:item.id,trader:offer.traderId,level:offer.level,quest:q.id};
+      const verb = offerQuestRule(path).action || 'Verify';
+      return `<a id="st-unlock-${esc(item.id)}-${esc(q.id)}" href="${esc(questLink('unlock',params))}">${esc(verb + ' ' + q.name)}</a>`;
+    });
+    unlock = `<p class="st-links">${levels}${current}</p>${links.length ? '<p class="st-links">' + links.join(' or ') + '</p>' : ''}`;
+  }
   const trend = Number.isFinite(item.change) ? (item.change > 0 ? '+' : '') + whole.format(item.change) + '% over 48h' : '';
   return `<div class="st-detail-body"><div><h4>Trade calculation</h4><p>${esc(explanation)}</p>
     <dl><div><dt>Listing fee</dt><dd>${row.strategy === 'vendor' ? 'No flea listing' : money(row.fee)}</dd></div>
@@ -58,9 +74,9 @@ function quoteEvidence(row, ctx, market) {
     <dl><div><dt>Latest lowest ask</dt><dd>${money(item.price)}</dd></div>
     ${item.averagePrice > 0 ? `<div><dt>24h mean ask</dt><dd>${money(item.averagePrice)}</dd></div>` : ''}
     ${benchmark ? `<div><dt>7d benchmark</dt><dd>${money(benchmark.target)}</dd></div><div><dt>History sample</dt><dd>${benchmark.days} days · ${benchmark.scans} scans</dd></div>` : ''}
-    ${trend ? `<div><dt>Price change</dt><dd>${esc(trend)}</dd></div>` : ''}</dl></div>
-    <div><h4>Character access</h4><p>${esc(access)}.</p>${unlock ? '<p>'+esc(unlock)+'.</p>' : ''}
-    ${cap ? '<p>'+esc(cap)+(market.closed ? '' : ' Check trader stock at purchase.')+'</p>' : ''}<p class="st-links">${source}${history}</p></div></div>`;
+    ${trend ? `<div><dt>Price change</dt><dd>${esc(trend)}</dd></div>` : ''}</dl>${history ? '<p class="st-links">' + history + '</p>' : ''}</div>
+    <div><h4>Character access</h4><p>${esc(access)}.</p>${unlock}
+    ${cap ? '<p>'+esc(cap)+(market.closed ? '' : ' Check trader stock at purchase.')+'</p>' : ''}</div></div>`;
 }
 
 function signalRow(row, ctx, market) {
@@ -76,9 +92,9 @@ function signalRow(row, ctx, market) {
     <div class="st-value"><span>${esc(buyFrom)}</span><strong>${money(row.buy)}</strong></div>
     <div class="st-value"><span>${esc(sellTo)}</span><strong>${money(row.sell)}</strong></div>
     <div class="st-value st-return ${row.actionable ? 'st-qualified' : ''}"><span>Net per unit</span><strong>+${money(row.margin)}</strong><small>${percent.format(row.roi)} ROI</small></div>
-    <div class="st-quality"><span class="st-scan ${row.actionable ? 'st-recent' : ''}">${row.speculative ? 'Speculative spread' : row.quality}</span><small>${row.quality === 'Recent scan' && row.gates.length ? esc(row.gates[0]) : esc(dateShort)}</small></div>
+    <div class="st-quality"><span class="st-scan ${row.actionable ? 'st-recent' : ''}">${row.gates.length ? 'Access required' : row.speculative ? 'Speculative spread' : row.quality}</span><small>${row.gates.length ? esc(row.quality + ' · ' + dateShort) : esc(dateShort)}</small></div>
     <button id="st-expand-${esc(key)}" class="st-expand" data-st-expand type="button" aria-expanded="false" aria-label="Quote details for ${esc(item.name)}" aria-controls="st-detail-${esc(key)}">${icon('chevron-down',18)}</button>
-    </div>${row.gates.length && row.quality !== 'Recent scan' ? `<div class="st-access">${icon('lock-keyhole',12)} ${esc(row.gates.join(' · '))}</div>` : ''}
+    </div> ${row.gates.length ? `<div class="st-access">${icon('lock-keyhole',12)} ${esc(row.gates.join(' · '))}</div>` : ''}
     ${row.speculative ? '<div class="st-access">Finale traders offered this stock to all characters without a purchase limit.</div>' : ''}
     <div class="st-details" id="st-detail-${esc(key)}" hidden>${quoteEvidence(row,ctx,market)}</div></article>`;
 }
@@ -96,6 +112,7 @@ function results(ctx, analysis, filters) {
   else if (!analysis.rows.length) empty = 'No comparable positive margins in this feed. A comparison needs a usable flea quote and a supported buy and sell price.';
   else if (filters.strategy === 'discount' && !analysis.totals.discount) empty = 'No sampled item clears both the historical discount and listing fee at its last observed ask.';
   return `<div class="st-result-heading"><h2 id="st-results-title" tabindex="-1">${filters.strategy === 'all' ? 'All opportunities' : strategies[filters.strategy].name}</h2><span aria-live="polite">${summary}</span></div>
+    ${filters.access === 'character' && selection.length && selection.every(row => row.gates.length) ? '<p class="st-notice">Your character has no unlocked matches. These trades show the access you still need.</p>' : ''}
     ${selection.length ? `<div class="st-list">${selection.map(row => signalRow(row,ctx,analysis.market)).join('')}</div>` :
     `<div class="st-empty">${icon('search',25)}<div><strong>No matching opportunities</strong><p>${empty}</p></div></div>`}
     ${pages > 1 ? `<nav class="st-pages" aria-label="Stonks results pages"><button class="btn" type="button" id="st-prev-page" data-st-page="-1" ${page === 0 ? 'disabled' : ''}>${icon('chevron-left',15)} Previous</button>
@@ -111,7 +128,7 @@ function marketControls(ctx, market) {
   const current = market.seasonalNoFlea === true ? 'on' : market.seasonalNoFlea === false ? 'off' : 'unknown';
   return `<div class="st-season"><label>Seasonal modifier <select data-st-modifier ${market.closed ? 'disabled' : ''}>
     ${choices({unknown:'Confirm flea access',off:'Flea market enabled',on:'No Flea Market selected'},current)}</select></label>
-    ${market.finaleActive ? '<span>Finale shop prices and LL4 access through 7 Dec, 12:00 UTC. <a href="'+KORD_FINALE_URL+'" target="_blank" rel="noopener noreferrer">Event details</a></span>' : ''}</div>`;
+    ${market.finaleActive ? '<span>Finale shop prices and LL4 access through 7 Dec, 12:00 UTC. Personality Vacuum lists a 20% trader surcharge. Check your shop price. <a href="'+KORD_FINALE_URL+'" target="_blank" rel="noopener noreferrer">Event details</a></span>' : ''}</div>`;
 }
 
 function analyze(ctx) {
@@ -139,14 +156,14 @@ export function renderStonks(ctx) {
     ${marketControls(ctx,market)}
     <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(analysis.rows.length)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>
-    <label>Access<select data-st-select="access">${choices({all:'All',actionable:'Recent + unlocked',unlocked:'Character unlocked'},filters.access)}</select></label>
+    <label>Access<select data-st-select="access">${choices({character:'My character',unlocked:'Unlocked only',actionable:'Recent + unlocked',locked:'Locked or unverified',all:'All'},filters.access)}</select></label>
     <label>Sort<select data-st-select="sort">${choices({rank:'Recommended',margin:'Highest net per unit',roi:'Highest ROI',cost:'Lowest buy price'},filters.sort)}</select></label><details class="st-budget" ${filters.budget ? 'open' : ''}><summary>Budget${filters.budget ? ' · '+money(Number(filters.budget)) : ''}</summary><label>Max buy + fee (₽)<input type="number" step="1" min="0" placeholder="Unlimited" data-st-budget value="${esc(filters.budget)}"></label></details></div>
     <div data-st-results>${results(ctx,analysis,filters)}</div>
     <details class="st-method"><summary>${icon('circle-help',15)} How margins are calculated</summary>
     <p>Values are per unit in roubles. Flea prices are observed asking prices. Compare the in-game listing and trader stock before buying. The recent filter requires provider data updated within 24 hours (live or retrieved into this browser within 15 minutes), a scan within 6 hours and at least two observed offers. Saved copies and thin markets are labeled.</p>
     <p>Trader resale uses the lowest of the latest ask, available 24h mean and historical benchmark. Flea discounts require an ask at least 10% below the lower of the benchmark and available 24h mean. The benchmark uses the lower quartile of daily median lowest asks over the preceding seven UTC dates, with at least three sampled dates and coverage in the last two. The trader cash-out compares an observed ask with a published rouble payout.</p>
     <p>Net = sale price − buy price − listing fee. ROI divides net by buy price plus fee. Fees use this mode’s rates and handbook price.${market.reduction ? ' Your recorded Intelligence Center and Hideout Management reduce the fee by '+percent.format(market.reduction)+'.' : ' The full listing fee applies.'} An unsold listing can still cost its posting fee. USD and EUR purchases use the provider’s rouble conversion. The desk excludes restricted items, presets and items whose condition or remaining uses affect value.</p>
-    <p class="st-links"><a href="https://tarkov.dev/api/" target="_blank" rel="noopener noreferrer">tarkov.dev API ${icon('external-link',12)}</a> · <a href="https://github.com/the-hideout/tarkov-api/blob/92f40c6ecc32dcfab67cb2ff9a00c864c54b79a3/resolvers/itemResolver.mjs#L177-L209" target="_blank" rel="noopener noreferrer">Fee formula ${icon('external-link',12)}</a></p></details></section>`;
+    <p class="st-links"><a href="https://github.com/the-hideout/tarkov-api/blob/92f40c6ecc32dcfab67cb2ff9a00c864c54b79a3/resolvers/itemResolver.mjs#L177-L209" target="_blank" rel="noopener noreferrer">Fee formula ${icon('external-link',12)}</a></p></details></section>`;
 }
 
 // Keep the inspected quote in place during both a history update and a full market refresh.

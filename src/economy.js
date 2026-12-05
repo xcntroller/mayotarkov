@@ -1,4 +1,4 @@
-import { retiredUnlockNotice } from './market-data.js';
+import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { bindKeepSell, renderKeepSell } from './keep-sell-view.js';
 
 const PAGE_SIZE = 24;
@@ -140,11 +140,19 @@ function catalog(ctx) {
 export function renderItem(ctx, id) {
   const item = ctx.data.items.find(i => i.id === id);
   if (!item) return empty('Item unavailable', 'This item is missing from the current data.');
+  const purchaseRequirement = offer => {
+    if (offer.unlockUnverified) return 'Quest requirement unverified';
+    const paths = purchasePaths(offer).filter(path => !retiredUnlockNotice(path.taskUnlock,ctx.mode || ctx.data.source?.mode));
+    return paths.map(path => {
+      const name = ctx.data.quests?.find(q => q.id === path.taskUnlock)?.name;
+      return name ? ctx.esc((offerQuestRule(path).action || 'Verify') + ' ' + name) : 'Quest unlock unverified';
+    }).join(' or ') || questUnlock(ctx,offer.taskUnlock);
+  };
   const offers = (list, title) => {
     const rows = (list || []).filter(o => !/flea/i.test(o.vendor) && positive(o.price));
     return `
       <section class="ec-offers"><h3>${title}</h3>${rows.length ? rows.map(o => `
-        <div><span>${ctx.esc(o.vendor)}${o.level ? ` <small>LL${ctx.esc(String(o.level))}</small>` : ''}${o.taskUnlock ? `<small class="ec-unlock">${questUnlock(ctx, o.taskUnlock)}</small>` : ''}</span><b class="mono">${money(ctx, o.price)}</b>
+        <div><span>${ctx.esc(o.vendor)}${o.level ? ` <small>LL${ctx.esc(String(o.level))}</small>` : ''}${o.taskUnlock || o.unlockUnverified ? `<small class="ec-unlock">${purchaseRequirement(o)}</small>` : ''}</span><b class="mono">${money(ctx, o.price)}</b>
         </div>`).join('') : '<p>No trader quotes available.</p>'}</section>`;
   };
   const url = `https://tarkov.dev/item/${encodeURIComponent(item.slug)}`;

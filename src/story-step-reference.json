@@ -1,0 +1,1379 @@
+{
+  "reviewed": "2026-12-05",
+  "chapters": {
+    "68cbd33676fe74b1e80bfd91": {
+      "name": "Tour",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/Tour",
+        "https://tarkovforge.com/story-guide/tour",
+        "https://tarkov.help/en/quest/tour"
+      ],
+      "rules": [
+        {
+          "stage": "Tutorial extraction",
+          "objectives": ["6895bc04162304804bdc056e"],
+          "after": []
+        },
+        {
+          "stage": "Initial Therapist contact",
+          "objectives": ["68c81d6e82b7593afaa638e0"],
+          "after": [["6895bc04162304804bdc056e"]]
+        },
+        {
+          "stage": "Therapist payment",
+          "objectives": ["68ccffb395ec3bc6eddfc3e3", "6895c24ec097ed522295a05d"],
+          "after": [["68c81d6e82b7593afaa638e0"]]
+        },
+        {
+          "stage": "Streets access and Ragman contact",
+          "objectives": ["68c6a8ea578cb34230742497", "68c15e129c0090b717977bd4"],
+          "after": [["6895c24ec097ed522295a05d"]]
+        },
+        {
+          "stage": "Interchange reconnaissance",
+          "objectives": ["69bd6bcb78ea678bd3d84907", "69bd75c3338353fb98d95b78"],
+          "after": [["68c15e129c0090b717977bd4"]]
+        },
+        {
+          "stage": "Report the reconnaissance",
+          "objectives": ["68cc123af7f4373ce2365213"],
+          "after": [["69bd6bcb78ea678bd3d84907", "69bd75c3338353fb98d95b78"]]
+        },
+        {
+          "stage": "Skier introduction",
+          "objectives": ["68c2c0907a45d1fc06b150a2"],
+          "after": [["68cc123af7f4373ce2365213"]]
+        },
+        {
+          "stage": "Customs reconnaissance and supplies",
+          "objectives": ["69bd7ff06c31a244742b1775", "69bd80ade532cba53e0ae707", "68cd000e66cfbf075021bbb4", "6895c4a6b9a96237b73e15a1"],
+          "after": [["68c2c0907a45d1fc06b150a2"]]
+        },
+        {
+          "stage": "Mechanic introduction",
+          "objectives": ["68c41dde2ddd4581cfc7531c"],
+          "after": [["69bd7ff06c31a244742b1775", "69bd80ade532cba53e0ae707"], ["6895c4a6b9a96237b73e15a1"]]
+        },
+        {
+          "stage": "Factory reconnaissance and weapons",
+          "objectives": ["69bd8255791d79ab057be056", "69bd8290da9b3f505b1baac9", "68cd03317ad9451d1d306448", "6895daa6f935f3dbe1de0a9d"],
+          "after": [["68c41dde2ddd4581cfc7531c"]]
+        },
+        {
+          "stage": "Woods assignment",
+          "objectives": ["68c427c12529fc8fe8d2ded6"],
+          "after": [["69bd8255791d79ab057be056", "69bd8290da9b3f505b1baac9"], ["6895daa6f935f3dbe1de0a9d"]]
+        },
+        {
+          "stage": "Woods reconnaissance and eliminations",
+          "objectives": ["68c42742aba9a345346af424", "69bd84d0e08ef0a8d3a85950", "69bd84e421fa07eadaa652b5"],
+          "after": [["68c427c12529fc8fe8d2ded6"]]
+        },
+        {
+          "stage": "Contact the port garrison",
+          "objectives": ["68c6a5ed545269faf1c4b157"],
+          "after": [["68c42742aba9a345346af424"], ["69bd84d0e08ef0a8d3a85950", "69bd84e421fa07eadaa652b5"]]
+        },
+        {
+          "stage": "Find the Terminal intercom",
+          "objectives": ["68dd032d41e6616f5303a146", "68de73eb5084448b61a168df"],
+          "after": [["68c6a5ed545269faf1c4b157"]]
+        },
+        {
+          "stage": "Port information",
+          "objectives": ["6903530e3e35f80b678161fc"],
+          "after": [["68de73eb5084448b61a168df"]]
+        },
+        {
+          "stage": "Shoreline reconnaissance and dogtags",
+          "objectives": ["69bd8757c588aa8f204f8ef8", "69bd87733dc0daa202d06cb9", "68cd008705dec39938e316d1", "6896020e3af3adc94b263d60"],
+          "after": [["6903530e3e35f80b678161fc"]]
+        },
+        {
+          "stage": "Reserve access",
+          "objectives": ["68c6a97215db207712d81624"],
+          "after": [["6896020e3af3adc94b263d60"], ["69bd8757c588aa8f204f8ef8", "69bd87733dc0daa202d06cb9"]]
+        },
+        {
+          "stage": "Pay for Lighthouse access",
+          "objectives": ["68cd005720baf6092be731c8", "6895d2d18f186d19d54d102c"],
+          "after": [["6903530e3e35f80b678161fc"]]
+        },
+        {
+          "stage": "Lighthouse access",
+          "objectives": ["68c6a969f7d6765264b9c44f"],
+          "after": [["6895d2d18f186d19d54d102c"]]
+        },
+        {
+          "stage": "Enter by transit",
+          "objectives": ["68c6afd2e48214ee402ccc2a", "68c7e87321acda56046a7f4f", "68c7e86ff945792cfd97edfe"],
+          "after": [["68c6aaba5deca7d908404c63"]]
+        },
+        {
+          "stage": "Investigate The Lab",
+          "objectives": ["68c6aa469b0217ce22d6fb0b", "68c6aa43498b4da977128b3c", "68c6aa4040bb6d7ff66c0abb"],
+          "after": [["68c6afd2e48214ee402ccc2a"]]
+        },
+        {
+          "stage": "Lab access",
+          "objectives": ["68c6b0a3cb1c5c519963e7af"],
+          "after": [["68c6aa469b0217ce22d6fb0b"], ["68c6aa43498b4da977128b3c"], ["68c6aa4040bb6d7ff66c0abb"]]
+        }
+      ]
+    },
+    "68cbcdc4c964ab83cc0c928e": {
+      "name": "Falling Skies",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/Falling_Skies",
+        "https://tarkovforge.com/story-guide/falling-skies",
+        "https://tarkov.help/en/quest/falling-skies"
+      ],
+      "rules": [
+        {
+          "stage": "Plane crash",
+          "objectives": ["68dfa85efdedf14d640a6ee2"],
+          "after": []
+        },
+        {
+          "stage": "Question the traders",
+          "objectives": ["68b83ecbe7204965a7265865", "68c01c6c954650cf2b48bbea", "68b5758c09b1506a5cd4e3a3", "68f3e4d558b556716299f8de"],
+          "after": [["68dfa85efdedf14d640a6ee2"]]
+        },
+        {
+          "stage": "Optional SUV information",
+          "objectives": ["678fa1b62f3482f90842ff2f"],
+          "after": [["68b5758c09b1506a5cd4e3a3"]]
+        },
+        {
+          "stage": "Prapor dialogue",
+          "objectives": ["68f3e55328d1ce80fa65af1e"],
+          "after": [["68dfa85efdedf14d640a6ee2"], ["68f3e4d558b556716299f8de"]]
+        },
+        {
+          "stage": "Wait for paid information",
+          "objectives": ["68c022c7b06f776945b14276"],
+          "after": [["678fa1b62f3482f90842ff2f"]]
+        },
+        {
+          "stage": "Receive the SUV location",
+          "objectives": ["68b6e156f2290057a11add08"],
+          "after": [["68c022c7b06f776945b14276"]]
+        },
+        {
+          "stage": "Search for the G-Wagon",
+          "objectives": ["678f6edd6b76b693d0f62654"],
+          "after": [["68c01c6c954650cf2b48bbea"]]
+        },
+        {
+          "stage": "Retrieve the SUV drive",
+          "objectives": ["678f6eae2ed26c2110cb9909"],
+          "after": [["678f6edd6b76b693d0f62654"]]
+        },
+        {
+          "stage": "Give the drive to Prapor",
+          "objectives": ["678f6ec00199b227bbf61473"],
+          "after": [["678f6eae2ed26c2110cb9909"]]
+        },
+        {
+          "stage": "Prapor investigates the drive",
+          "objectives": ["68bdb2dca55fc9decb4551a2"],
+          "after": [["678f6ec00199b227bbf61473"]]
+        },
+        {
+          "stage": "Recover recorder",
+          "objectives": ["678fa00a09dd512f7d493bd0"],
+          "after": [["68bdb2dca55fc9decb4551a2"]]
+        },
+        {
+          "stage": "Stash recorder",
+          "objectives": ["678fa01c06932e11d6741b80"],
+          "after": [["678fa00a09dd512f7d493bd0"]]
+        },
+        {
+          "stage": "Report to Prapor",
+          "objectives": ["68d5be85d12284307b081760"],
+          "after": [["678fa01c06932e11d6741b80"]]
+        },
+        {
+          "stage": "Supply the investigation",
+          "objectives": ["68b95c8cf26f696276119422", "678fa38cc5377951addd369f", "68b95cad7b5e2749d0f9bd46", "678fa3a6a65842dba9d420f8", "68b95cca591ec8a847687a27", "678fa3bd675748f2b6d98c7e"],
+          "after": [["68d5be85d12284307b081760"]]
+        },
+        {
+          "stage": "Wait for analysis",
+          "objectives": ["68bdb3b00deb8afba70216bf"],
+          "after": [["678fa38cc5377951addd369f"], ["678fa3a6a65842dba9d420f8"], ["678fa3bd675748f2b6d98c7e"]]
+        },
+        {
+          "stage": "Search the chairman’s house",
+          "objectives": ["68fd39472a6fa09d4555bdc8", "679cde2cf433587bbd608420"],
+          "after": [["68bdb3b00deb8afba70216bf"]]
+        },
+        {
+          "stage": "Submit the drive",
+          "objectives": ["679cde277d312130eefb88e7"],
+          "after": [["679cde2cf433587bbd608420"]]
+        },
+        {
+          "stage": "Submit the transcript",
+          "objectives": ["69017129b491f9fe2c6d2d8f"],
+          "after": [["68fd39472a6fa09d4555bdc8"]]
+        },
+        {
+          "stage": "Prapor analyses both documents",
+          "objectives": ["68cc07e96a6359b02109da1a"],
+          "after": [["679cde277d312130eefb88e7"], ["69017129b491f9fe2c6d2d8f"]]
+        },
+        {
+          "stage": "Recover the armored case and inspect clues",
+          "objectives": ["679cdee4ce3a208fee0ad65a", "68fbbc8ea9ece72415bf5223"],
+          "after": [["68cc07e96a6359b02109da1a"]]
+        },
+        {
+          "stage": "Decide case custody",
+          "objectives": ["679cdee4ce3a208fee0ad65b", "690177dcaaed5ef80cdcd1ef"],
+          "after": [["679cdee4ce3a208fee0ad65a"]]
+        }
+      ]
+    },
+    "68da36cf7cff54fc6109874a": {
+      "name": "Batya",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/Batya",
+        "https://tarkovforge.com/story-guide/batya",
+        "https://tarkov.help/en/quest/batya"
+      ],
+      "rules": [
+        {
+          "stage": "Investigate the traces of the BEAR squad",
+          "objectives": ["68dea804e88b45b0ecefa10d", "68cad2c2abcd16d97906a2d2"],
+          "after": []
+        },
+        {
+          "stage": "Question Jaeger about the patch",
+          "objectives": ["68d97067104f263eefaff823"],
+          "after": [["68cad2c2abcd16d97906a2d2"]]
+        },
+        {
+          "stage": "Find the Ryabina outpost",
+          "objectives": ["68cd75f985759834cdb8077e"],
+          "after": [["68d97067104f263eefaff823"]]
+        },
+        {
+          "stage": "Investigate Ryabina",
+          "objectives": ["68dbe472fc1cbb19989a792e", "68cad2e086e6f96ff175b95d"],
+          "after": [["68cd75f985759834cdb8077e"]]
+        },
+        {
+          "stage": "Investigate the Carousel outpost",
+          "objectives": ["68cd76423e506353c08a0b71"],
+          "after": [["68dbe472fc1cbb19989a792e"]]
+        },
+        {
+          "stage": "Retrieve the squad notes",
+          "objectives": ["68f9eed31dbc7a9f81001a49"],
+          "after": [["68cd76423e506353c08a0b71"]]
+        },
+        {
+          "stage": "Review the Carousel records and recover the squad effects",
+          "objectives": ["68cad2ddd5ccb3a7be444363", "68cad2e142b4aa16844f4544", "68f9eed31dbc7a9f81001a43", "68f9ef8a1dbc7a9f81001a92", "68f9ef8a1dbc7a9f81001a94", "68f9ef8a1dbc7a9f81001a98"],
+          "after": [["68cd76423e506353c08a0b71"]]
+        },
+        {
+          "stage": "Follow the squad evidence to Gnezdo",
+          "objectives": ["68cd423a99a8769285aa4a30"],
+          "after": [["68f9eed31dbc7a9f81001a49"]]
+        },
+        {
+          "stage": "Investigate the outpost",
+          "objectives": ["6915bb41efc107ce960110de", "6915bb41efc107ce960110e3", "6915bb41efc107ce960110e5"],
+          "after": [["68cd423a99a8769285aa4a30"]]
+        },
+        {
+          "stage": "Find the ambush",
+          "objectives": ["68cd71414bff4d23910fa1f7"],
+          "after": [["6915bb41efc107ce960110e3"]]
+        },
+        {
+          "stage": "Inspect the ambush site",
+          "objectives": ["68dbcd420aca9f0b68a4141a", "68cd72da971ca7fba504335a"],
+          "after": [["68cd71414bff4d23910fa1f7"]]
+        },
+        {
+          "stage": "Recover Moreman’s dogtag",
+          "objectives": ["68cad2d7ab591bad52125950"],
+          "after": [["68dbcd420aca9f0b68a4141a"]]
+        },
+        {
+          "stage": "Read Moreman’s phone",
+          "objectives": ["68f81b2cf92d7f60dac72678", "68f81b48593f060a56a0e786"],
+          "after": [["68cd72da971ca7fba504335a"]]
+        },
+        {
+          "stage": "Submit the squad collection",
+          "objectives": ["692468924fa2da123ec3f441", "692468bd1b012d5d716fd1f7", "692468bfc4613b982af2d8de", "692468c0d971a358ede70ad8", "692468c2fd540f50d7e5558a"],
+          "after": [["692eb9b4ad4cf9794040bc68"]]
+        },
+        {
+          "stage": "Meet the team through the radio",
+          "objectives": ["68d52f63e94e3689328fc3b0"],
+          "after": [["68cd75b551a1ee3476a9605c"]],
+          "unverified": "The radio needs the frequency and access code from the squad’s notes."
+        },
+        {
+          "stage": "Receive the request for the squad effects",
+          "objectives": ["692eb9b4ad4cf9794040bc68", "68fab1c73754850d130f5c64"],
+          "after": [["68d52f63e94e3689328fc3b0"]]
+        },
+        {
+          "stage": "Bring all the squad effects to Lightkeeper",
+          "objectives": ["69245fe39a65440680728ddb"],
+          "after": [["692468924fa2da123ec3f441"], ["692468bd1b012d5d716fd1f7"], ["692468bfc4613b982af2d8de"], ["692468c0d971a358ede70ad8"], ["692468c2fd540f50d7e5558a"]]
+        },
+        {
+          "stage": "Await Voevoda’s reply",
+          "objectives": ["68fad1e0f087f82f93824b35"],
+          "after": [["69245fe39a65440680728ddb"]]
+        },
+        {
+          "stage": "Meet Voevoda’s training requirements",
+          "objectives": ["68d9bad30abd4969c2005181", "68d9baf8d2d4717fd0369c4b", "68d9bb18684533741de6f4a8", "68d9bb3da9b281416f1d9607", "68d9bb9ad5c5839176775f2a", "68d9bbce89faeea65cedb507"],
+          "after": [["68fad1e0f087f82f93824b35"]]
+        },
+        {
+          "stage": "Contact Voevoda after training",
+          "objectives": ["68d9c053a87814d2dc35da82"],
+          "after": [["68d9bad30abd4969c2005181"], ["68d9baf8d2d4717fd0369c4b"], ["68d9bb18684533741de6f4a8"], ["68d9bb3da9b281416f1d9607"], ["68d9bb9ad5c5839176775f2a"], ["68d9bbce89faeea65cedb507"]]
+        },
+        {
+          "stage": "Investigate the traitors",
+          "objectives": ["68dbece16a1143e91934617f", "68dbed24038b894e38a30aa1", "68dbed28d01c49f4ed397cea", "68dbed2b5268b9d311f2d2d2"],
+          "after": [["68d9c053a87814d2dc35da82"]]
+        },
+        {
+          "stage": "Consult Prapor about the traitors",
+          "objectives": ["68dbff1b2281dcf3bf2ea214"],
+          "after": [["68dbece16a1143e91934617f"]]
+        },
+        {
+          "stage": "Investigate the cultist sites",
+          "objectives": ["68dbfc3fa283629c9270d9be", "68fac653495c7aedaef6cd69", "68dc05109075f2e13953ebec", "68dc0513d9f293e66c05c459", "690f8a20c616b5a85666d054"],
+          "after": [["68dbff1b2281dcf3bf2ea214"]]
+        },
+        {
+          "stage": "Discuss the General’s connections",
+          "objectives": ["68faaab4615a04b8ee0be802"],
+          "after": [["68dbfc3fa283629c9270d9be"]]
+        },
+        {
+          "stage": "Wait for the report",
+          "objectives": ["69125acb48ae3fe668fd2910"],
+          "after": [["68faaab4615a04b8ee0be802"]]
+        },
+        {
+          "stage": "Read Lightkeeper’s report",
+          "objectives": ["68facc4bd5527594cfda2849"],
+          "after": [["69125acb48ae3fe668fd2910"]]
+        }
+      ]
+    },
+    "6900927ab7d28358f80b9421": {
+      "name": "The Unheard",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/The_Unheard",
+        "https://tarkovforge.com/story-guide/the-unheard",
+        "https://tarkov.help/en/quest/the-unheard"
+      ],
+      "rules": [
+        {
+          "stage": "Investigate The Unheard",
+          "objectives": ["68ec51edb0e734a60d7544bd"],
+          "after": []
+        },
+        {
+          "stage": "Investigate TerraGroup’s activities",
+          "objectives": ["68ec56e7fdf6af65ee217461"],
+          "after": []
+        },
+        {
+          "stage": "Study the fuel clue",
+          "objectives": ["68ec571087d1dcf9407e2439"],
+          "after": [["68ec56e7fdf6af65ee217461"]]
+        },
+        {
+          "stage": "Investigate the transport on Factory",
+          "objectives": ["68ec579e6fee9c2b91240914"],
+          "after": [["68ec56e7fdf6af65ee217461"]]
+        },
+        {
+          "stage": "Search Rzhevsky’s vehicle",
+          "objectives": ["67e560b517db48126aa3489b"],
+          "after": [["68ec579e6fee9c2b91240914"]]
+        },
+        {
+          "stage": "Recover belongings and hard drive",
+          "objectives": ["690963f5722bb1c0bb8747ec", "68ec65ef83e462b8d58bd965"],
+          "after": [["67e560b517db48126aa3489b"]]
+        },
+        {
+          "stage": "Read the drive",
+          "objectives": ["68ec65d9ea92f36f080dca1f"],
+          "after": [["68ec65ef83e462b8d58bd965"]]
+        },
+        {
+          "stage": "Read the transcript",
+          "objectives": ["68ec65ba33a343f819b00bb5"],
+          "after": [["68ec65d9ea92f36f080dca1f"]]
+        },
+        {
+          "stage": "Locate the Blue Ice documents",
+          "objectives": ["68ec664b7c14902b2619508d", "68ec665bcd1c8c1d5fa37586"],
+          "after": [["68ec65ba33a343f819b00bb5"]]
+        },
+        {
+          "stage": "Investigate A.P. in The Lab",
+          "objectives": ["68ec674cb90b000b931f25c6"],
+          "after": [["68ec664b7c14902b2619508d"]]
+        },
+        {
+          "stage": "Study the lecture-room evidence",
+          "objectives": ["68ec672d4ef38889a15a14df", "68ec673ae7240106cfdb33ce"],
+          "after": [["68ec674cb90b000b931f25c6"]]
+        },
+        {
+          "stage": "Identify A.P.’s room",
+          "objectives": ["67e561c8975a2620b00b388f", "68ec687577b0c308f98a95d6"],
+          "after": [["68ec672d4ef38889a15a14df"], ["68ec673ae7240106cfdb33ce"]]
+        },
+        {
+          "stage": "Search the resort room",
+          "objectives": ["68ec68e1137e88d6f94cf1fa", "68ec690864eb5ad29037c8ca", "68ec69814fb1c1a2389383ce"],
+          "after": [["67e561c8975a2620b00b388f"]]
+        },
+        {
+          "stage": "Decrypt the resort drive",
+          "objectives": ["68ec69606665411e26746c35"],
+          "after": [["68ec690864eb5ad29037c8ca", "68ec69814fb1c1a2389383ce"]]
+        },
+        {
+          "stage": "Ask Mechanic to decrypt the drive",
+          "objectives": ["68feaf8caa7a8463b8e873a6"],
+          "after": [["68ec69606665411e26746c35"]]
+        },
+        {
+          "stage": "Pay Mechanic and deliver the drive",
+          "objectives": ["68feac1954fb4abc26e3cc22", "68ec69e3234c86444b09d2f2", "68ec6a093473fe8fe28b8543"],
+          "after": [["68feaf8caa7a8463b8e873a6"]]
+        },
+        {
+          "stage": "Await Elektronik",
+          "objectives": ["68eef29ea45d3ca8ff926f44"],
+          "after": [["68ec69e3234c86444b09d2f2"], ["68ec6a093473fe8fe28b8543"]]
+        },
+        {
+          "stage": "Prepare the keycard",
+          "objectives": ["68ef9d464d1064a1491ca10f"],
+          "after": [["68eef29ea45d3ca8ff926f44"]]
+        },
+        {
+          "stage": "Enter and search A.P.’s apartment",
+          "objectives": ["67e562960f167ed6145e0c93"],
+          "after": [["68ef9d464d1064a1491ca10f"]]
+        },
+        {
+          "stage": "Investigate the apartment",
+          "objectives": ["68efb271fd3876d3ce82595e"],
+          "after": [["67e562960f167ed6145e0c93"]]
+        },
+        {
+          "stage": "Enter A.P.’s hidden room",
+          "objectives": ["67e56349cefdf8b088f2edc9"],
+          "after": [["68ef9d464d1064a1491ca10f"], ["67e562960f167ed6145e0c93"]]
+        },
+        {
+          "stage": "Read the documentation",
+          "objectives": ["68efb30da8559201e9692841", "68efb3141b50f578fd8ce68e", "68efb34a34386cb7350e552a", "68efb3512b07b367450de5fc"],
+          "after": [["67e56349cefdf8b088f2edc9"]]
+        }
+      ]
+    },
+    "68e784b7fa3f1fa3770094ba": {
+      "name": "Blue Fire",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/Blue_Fire",
+        "https://tarkovforge.com/story-guide/blue-fire",
+        "https://tarkov.help/en/quest/blue-fire"
+      ],
+      "rules": [
+        {
+          "stage": "Discuss the EMP blast",
+          "objectives": ["68e79075869625375c90c382", "68e7909afdbe5686163f0808"],
+          "after": []
+        },
+        {
+          "stage": "Find the device fragment",
+          "objectives": ["67dbffc1b68b82b75762d7f9"],
+          "after": [["68e79075869625375c90c382"]]
+        },
+        {
+          "stage": "Give the fragment to Mechanic",
+          "objectives": ["67dbffd3805e26244091af8e"],
+          "after": [["67dbffc1b68b82b75762d7f9"]]
+        },
+        {
+          "stage": "Plant Mechanic’s device",
+          "objectives": ["67dc0086b21e6bd940578ced"],
+          "after": [["67dbffd3805e26244091af8e"]]
+        },
+        {
+          "stage": "Decide fragment custody",
+          "objectives": ["67dc00dfbb13159031c752a6", "690014682dda730f8911daf0"],
+          "after": [["67dc0086b21e6bd940578ced"]]
+        },
+        {
+          "stage": "Find the Item 1156 lead",
+          "objectives": ["68e8d7b563fa6ade0f6327e5"],
+          "after": [["67dc00dfbb13159031c752a6", "690014682dda730f8911daf0"]]
+        },
+        {
+          "stage": "Investigate the post office and car",
+          "objectives": ["68e8d86c4164b921197ef0af", "68e8d8c79a957773413b115f"],
+          "after": [["68e8d7b563fa6ade0f6327e5"]]
+        },
+        {
+          "stage": "Recover the blueprint",
+          "objectives": ["68e8da01fdb6719b81d22ab9"],
+          "after": [["68e8d8c79a957773413b115f"]]
+        }
+      ]
+    },
+    "6903d779fdfc4078740a4bd0": {
+      "name": "They Are Already Here",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/They_Are_Already_Here",
+        "https://tarkovforge.com/story-guide/they-are-already-here",
+        "https://tarkov.help/en/quest/they-are-already-here"
+      ],
+      "rules": [
+        {
+          "stage": "Investigate the Eye of the World",
+          "objectives": ["68e79e9c013734664b218cb3", "68bc19ad0be47ffe301db8a0"],
+          "after": []
+        },
+        {
+          "stage": "Identify the victim",
+          "objectives": ["68e2f12bed4961f3b619381d"],
+          "after": [["68bc19ad0be47ffe301db8a0"]]
+        },
+        {
+          "stage": "Investigate the apartment",
+          "objectives": ["68bc344f639c10be50558d6a", "68bc4228fb3735a6fc5897dc"],
+          "after": [["68e2f12bed4961f3b619381d"]]
+        },
+        {
+          "stage": "Search the apartment",
+          "objectives": ["68e2f412da3da7800550bcca", "68e2f41bf02c52291042a3aa", "68e2f43f658e1944967717d6"],
+          "after": [["68bc344f639c10be50558d6a"]]
+        },
+        {
+          "stage": "Discuss the Eye of the World",
+          "objectives": ["68bc47ec6de448aac12c22e9", "68fe53f12b2bbb7f94334484"],
+          "after": [["68e2f412da3da7800550bcca"]]
+        },
+        {
+          "stage": "Find the Cultist Priest",
+          "objectives": ["68589307a77e480f775134e1"],
+          "after": [["68bc47ec6de448aac12c22e9"]]
+        },
+        {
+          "stage": "Learn about the Eye of the World",
+          "objectives": ["68e3b6156e7f1964549c75d4"],
+          "after": [["68589307a77e480f775134e1"]]
+        },
+        {
+          "stage": "Investigate the three marked locations",
+          "objectives": ["68bc4e7c6152f6fbaa4f1201", "68bc683e2e2cb4ecf0c534e8", "68bc6bb66bdc2ed0e15d1762"],
+          "after": [["68e3b6156e7f1964549c75d4"]]
+        },
+        {
+          "stage": "Inspect the Sordi tower",
+          "objectives": ["68e3bb8a6e6d760057339232"],
+          "after": [["68bc4e7c6152f6fbaa4f1201"]]
+        },
+        {
+          "stage": "Repair the Sordi tower",
+          "objectives": ["68bc5954ea85c1ca2df2c19c"],
+          "after": [["68e3bb8a6e6d760057339232"]]
+        },
+        {
+          "stage": "Inspect the Woods cultist house",
+          "objectives": ["68e3bbd3c0923a97a98a163c"],
+          "after": [["68bc683e2e2cb4ecf0c534e8"]]
+        },
+        {
+          "stage": "Search the chalet",
+          "objectives": ["68bc6cda0fd9f69c1c860815", "68bc6cee5d6a14b608a68e4e", "68e3cfb56d2dff9ad6b618a4", "68bc6e5e79239e9ac6b14897"],
+          "after": [["68bc6bb66bdc2ed0e15d1762"]]
+        },
+        {
+          "stage": "Consult Mechanic about the station",
+          "objectives": ["68bc6fe3131e42073d622dc1"],
+          "after": [["68bc5954ea85c1ca2df2c19c"], ["68e3bbd3c0923a97a98a163c"], ["68bc6e5e79239e9ac6b14897"]]
+        },
+        {
+          "stage": "Recover the pass",
+          "objectives": ["690413d50750895a590a3bc0"],
+          "after": [["68bc6fe3131e42073d622dc1"]]
+        },
+        {
+          "stage": "Restore the keycard",
+          "objectives": ["690413d50750895a590a3bbf"],
+          "after": [["690413d50750895a590a3bc0"]]
+        },
+        {
+          "stage": "Access the KORD facility",
+          "objectives": ["68bc7db61eac78aabb22522c"],
+          "after": [["690413d50750895a590a3bbf"]]
+        },
+        {
+          "stage": "Prepare the station flash drive",
+          "objectives": ["690b27c818894cbda1b19399"],
+          "after": [["690413d50750895a590a3bbf"]]
+        },
+        {
+          "stage": "Restore the station power",
+          "objectives": ["68e67b3b562f8478deb450af"],
+          "after": [["68bc7db61eac78aabb22522c"]]
+        },
+        {
+          "stage": "Turn on cooling",
+          "objectives": ["68bea19153b3d0eb64d2003a"],
+          "after": [["68e67b3b562f8478deb450af"]]
+        },
+        {
+          "stage": "Install the flash drive",
+          "objectives": ["68e57f11020d1274f717efaf"],
+          "after": [["68bea19153b3d0eb64d2003a"], ["690b27c818894cbda1b19399"]]
+        },
+        {
+          "stage": "Extract after installing the drive",
+          "objectives": ["68bc7f690038ec4d99ec7a77"],
+          "after": [["68e57f11020d1274f717efaf"]]
+        },
+        {
+          "stage": "Return to the ARRS station",
+          "objectives": ["6914d59b1bd36f988e0d95be", "6932f2bc6527b555a335e292", "68e5976a0a045554d26a7d8c"],
+          "after": [["68bc7f690038ec4d99ec7a77"]]
+        },
+        {
+          "stage": "Extract with the flash drive",
+          "objectives": ["691509592ce11cbec81adf13"],
+          "after": [["6914d59b1bd36f988e0d95be"]]
+        },
+        {
+          "stage": "Deliver the data",
+          "objectives": ["68bc802a6df67927e13893a7"],
+          "after": [["6914d59b1bd36f988e0d95be", "6932f2bc6527b555a335e292"]]
+        },
+        {
+          "stage": "Find the backup settings",
+          "objectives": ["690420e9f34c0074532b1aa2", "690a144cb3bb1e6f6cb9b95d"],
+          "after": [["68e5976a0a045554d26a7d8c"]]
+        },
+        {
+          "stage": "Reset before removing the drive",
+          "objectives": ["690a15748850c7c2ccc34e38"],
+          "after": [["690420e9f34c0074532b1aa2"]]
+        },
+        {
+          "stage": "Read the specifications",
+          "objectives": ["69041d636437f226275b55a0"],
+          "after": [["690a15748850c7c2ccc34e38"]]
+        }
+      ]
+    },
+    "69052e18e680c2d3e3034d3a": {
+      "name": "Accidental Witness",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/Accidental_Witness",
+        "https://tarkovforge.com/story-guide/accidental-witness",
+        "https://tarkov.help/en/quest/accidental-witness"
+      ],
+      "rules": [
+        {
+          "stage": "Identify Kozlov’s home and read his door note",
+          "objectives": ["68f0f7d9a3fa68269236e047", "68f0f88d1684e5a7eecbac40"],
+          "after": []
+        },
+        {
+          "stage": "Investigate Kozlov’s room",
+          "objectives": ["68f10c6d450cc4e461d7d95b", "68f0ff6bb0c5f1c1e59ee772", "68f1003a16005381985a06e5", "68f10ca30e1534718d91279f"],
+          "after": [["68f0f88d1684e5a7eecbac40"]]
+        },
+        {
+          "stage": "Ask about Anastasia",
+          "objectives": ["68f115c333e89b83374fe8c9"],
+          "after": [["68f10c6d450cc4e461d7d95b"]]
+        },
+        {
+          "stage": "Find and access the accomplice’s apartment",
+          "objectives": ["68f117d2c52671056c769396", "68f118992b0bc88a2b4f1f61"],
+          "after": [["68f115c333e89b83374fe8c9"]]
+        },
+        {
+          "stage": "Inspect the apartment and read the documents",
+          "objectives": ["68f1191a5344aa2765f03322", "6907e6e7dfe4440eca8e7c4b", "68f11ad800eefa59290cede0"],
+          "after": [["68f117d2c52671056c769396"]]
+        },
+        {
+          "stage": "Extract with the information",
+          "objectives": ["68f11af4fdaaf4ef0473e514"],
+          "after": [["68f11ad800eefa59290cede0"]]
+        },
+        {
+          "stage": "Report to Skier",
+          "objectives": ["68f3b826eece50a3d96ebb71"],
+          "after": [["68f11af4fdaaf4ef0473e514"]]
+        },
+        {
+          "stage": "Speak to Ragman",
+          "objectives": ["68f3c0757ce65108fed2f60d"],
+          "after": [["68f3b826eece50a3d96ebb71"]]
+        },
+        {
+          "stage": "Find Anastasia’s apartment",
+          "objectives": ["68f3c0bd71c8131919a831b9"],
+          "after": [["68f3c0757ce65108fed2f60d"]]
+        },
+        {
+          "stage": "Inspect the entrance",
+          "objectives": ["68f3c10b376fa4425ce02422", "68f3c0fa5c45556144c8ae24"],
+          "after": [["68f3c0bd71c8131919a831b9"]]
+        },
+        {
+          "stage": "Find Pasha",
+          "objectives": ["68f3c1a2c82e41734e534113", "68f3c1cc71168ddd4c1889bc"],
+          "after": [["68f3c10b376fa4425ce02422"]]
+        },
+        {
+          "stage": "Report the ambush",
+          "objectives": ["68f3c383821de27bfba5655d"],
+          "after": [["68f3c1cc71168ddd4c1889bc"]]
+        },
+        {
+          "stage": "Find Reshala’s stash and key",
+          "objectives": ["68f3c3b9840a2e65ebc7fee1", "68f3c51a829dc8fbee1f3651", "68f3c46286136e291b3decea"],
+          "after": [["68f3c383821de27bfba5655d"]]
+        },
+        {
+          "stage": "Investigate Reshala’s bunkhouse",
+          "objectives": ["68f3c48fd6712209faa7b385"],
+          "after": [["68f3c3b9840a2e65ebc7fee1"]]
+        },
+        {
+          "stage": "Recover Pasha’s possessions and the notes",
+          "objectives": ["68f3c4a12ae2a7bb9c6a7c8a", "6907f9955766c2f7c917f84e"],
+          "after": [["68f3c48fd6712209faa7b385"]]
+        },
+        {
+          "stage": "Locate Kozlov’s hideout",
+          "objectives": ["68f3c5703dba2961fcf0fa76"],
+          "after": [["6907f9955766c2f7c917f84e"]]
+        },
+        {
+          "stage": "Recover Kozlov’s evidence",
+          "objectives": ["68f3c5983d4d0d0bb462815c"],
+          "after": [["68f3c5703dba2961fcf0fa76"]]
+        }
+      ]
+    },
+    "68e3a35002661eb2d30ce387": {
+      "name": "The Labyrinth",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/The_Labyrinth_(story_chapter)",
+        "https://tarkovforge.com/story-guide/the-labyrinth",
+        "https://tarkov.help/en/quest/the-labyrinth"
+      ],
+      "rules": [
+        {
+          "stage": "Ask the traders about the facility",
+          "objectives": ["68e3aa759490da153915d7bb", "68e3aa7c8d0dd19dc845cbcc"],
+          "after": []
+        },
+        {
+          "stage": "Await Jaeger’s keycards",
+          "objectives": ["68e4cf9b9faf030025469bef"],
+          "after": [["68e3aa759490da153915d7bb"]]
+        },
+        {
+          "stage": "Investigate the BEAR squad",
+          "objectives": ["694a79ac3b98590cfb8423b0"],
+          "after": [["68e4cf9b9faf030025469bef"]]
+        },
+        {
+          "stage": "Locate the underground transit",
+          "objectives": ["68e4dc6ce8f4a928b9c97683"],
+          "after": [["68e4cf9b9faf030025469bef"]]
+        },
+        {
+          "stage": "Enter the facility",
+          "objectives": ["6907cf0a8bade80b86f79c5d"],
+          "after": [["68e4dc6ce8f4a928b9c97683"]]
+        },
+        {
+          "stage": "Investigate the squad in the Labyrinth",
+          "objectives": ["68e4e3eca3ce127ce890ec2f", "68e4e506dbb7abb1bc047018", "68e4e5235f8c749cfca48679", "68e4e546688ec98b13d6350a", "68ffe508dcb52296aa8a4006", "68e4e8b45fae2c907a1c4343"],
+          "after": [["6907cf0a8bade80b86f79c5d"]]
+        },
+        {
+          "stage": "Listen to the tape",
+          "objectives": ["68e4e97ed2c83e861e65119c"],
+          "after": [["68e4e8b45fae2c907a1c4343"]]
+        },
+        {
+          "stage": "Deliver the tape",
+          "objectives": ["68ffe3c1a2925d6e5d85cc40"],
+          "after": [["68e4e97ed2c83e861e65119c"]]
+        },
+        {
+          "stage": "Recover the research report",
+          "objectives": ["68ffd68b52fa44fe7cb35762"],
+          "after": [["68ffe3c1a2925d6e5d85cc40"]]
+        },
+        {
+          "stage": "Read the research report",
+          "objectives": ["68ffd719b3d6b70b0d469760"],
+          "after": [["68ffd68b52fa44fe7cb35762"]]
+        }
+      ]
+    },
+    "68da33fe00868edcb6025ac4": {
+      "name": "The Ticket",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/The_Ticket",
+        "https://tarkovforge.com/story-guide/the-ticket",
+        "https://tarkov.help/en/quest/the-ticket"
+      ],
+      "rules": [
+        {
+          "stage": "Contact Kerman",
+          "objectives": ["68d921de0d2f39698f6562c1"],
+          "after": []
+        },
+        {
+          "stage": "Await Kerman",
+          "objectives": ["68e1a87e4c6b5f9e825bf3a0"],
+          "after": [["68d921de0d2f39698f6562c1"]]
+        },
+        {
+          "stage": "Consult Prapor",
+          "objectives": ["68d9290c4d67043271847892"],
+          "after": [["68e1a87e4c6b5f9e825bf3a0"]]
+        },
+        {
+          "stage": "Consult Kerman",
+          "objectives": ["68d9319732ca4fa98b0ca90f"],
+          "after": [["68d9290c4d67043271847892"]]
+        },
+        {
+          "stage": "Investigate Prapor’s camp",
+          "objectives": ["67bc700fbbf2563b14c50abc", "68d9a1a4b21940c70508506e"],
+          "after": [["68d9319732ca4fa98b0ca90f"]]
+        },
+        {
+          "stage": "Report the camp evidence",
+          "objectives": ["68f4de9df50153689f033322"],
+          "after": [["68d9a1a4b21940c70508506e"]]
+        },
+        {
+          "stage": "Consult Lightkeeper about the case",
+          "objectives": ["68dabd4ad16134208310ad64", "692eb8a5997e309c890d4ac1", "68f4dc0c8ea1b5f183d9c25b"],
+          "after": [["68f4de9df50153689f033322"]]
+        },
+        {
+          "stage": "Obtain the blue folders",
+          "objectives": ["67bc79d9d5807d6fa5b18466"],
+          "after": [["68dabd4ad16134208310ad64"]]
+        },
+        {
+          "stage": "Give the folders to Lightkeeper",
+          "objectives": ["67bc79ed0e70fe1ee20ca3eb"],
+          "after": [["67bc79d9d5807d6fa5b18466"]]
+        },
+        {
+          "stage": "Carry out the ULTRA assignment",
+          "objectives": ["67bc7aeb828af7a5f180b291", "67bc7afbff2e9e386993ea66"],
+          "after": [["67bc79ed0e70fe1ee20ca3eb"]]
+        },
+        {
+          "stage": "Recover the case from Lightkeeper",
+          "objectives": ["68dacb518adba673600f2536", "68e1d036248463ac81787373"],
+          "after": [["67bc7aeb828af7a5f180b291"], ["67bc7afbff2e9e386993ea66"]]
+        },
+        {
+          "stage": "Consult Mechanic about opening the case",
+          "objectives": ["68dad4ef477377b3e04d718d"],
+          "after": [],
+          "afterChoice": {"chapterId": "68cbcdc4c964ab83cc0c928e", "groupId": "falling-skies-case", "options": {"keep-case": [["68d9319732ca4fa98b0ca90f"]], "give-prapor": [["68e1d036248463ac81787373"]]}}
+        },
+        {
+          "stage": "Prepare the lab visit",
+          "objectives": ["67bc886390e71643f037a60f", "68e2eb399f73b1a93ded4c47"],
+          "after": [["68dad4ef477377b3e04d718d"]]
+        },
+        {
+          "stage": "Obtain the signal jammer",
+          "objectives": ["67bc885febc1b9a2446146c2"],
+          "after": [["68dad4ef477377b3e04d718d"]]
+        },
+        {
+          "stage": "Report the signal jammer",
+          "objectives": ["68e2eb699fdd17b8c4065264"],
+          "after": [["67bc885febc1b9a2446146c2"]]
+        },
+        {
+          "stage": "Use the jammer",
+          "objectives": ["68e2eb7fd393583cd94c4ea0"],
+          "after": [["67bc885febc1b9a2446146c2"], ["68e2eb699fdd17b8c4065264"]]
+        },
+        {
+          "stage": "Open the case",
+          "objectives": ["68e2d8d52a2449612b06ac9d"],
+          "after": [["68e2eb7fd393583cd94c4ea0"]]
+        },
+        {
+          "stage": "Read the case contents",
+          "objectives": ["68e2ecfeb88d405a420774f8", "68fbdbae729bd58bc80974f4"],
+          "after": [["68e2d8d52a2449612b06ac9d"]]
+        },
+        {
+          "stage": "Contact Kerman about the card",
+          "objectives": ["68dc2693e3ba78b216aa93bd"],
+          "after": [["68e2ecfeb88d405a420774f8"], ["68fbdbae729bd58bc80974f4"]]
+        },
+        {
+          "stage": "Decide whether to accept Kerman’s offer",
+          "objectives": ["68e2e61ba1f1d0daa8d25101"],
+          "after": [["68dc2693e3ba78b216aa93bd"]]
+        },
+        {
+          "stage": "Prepare the blank RFID card",
+          "objectives": ["68efcba85c7ddd51e1857a01", "68e3ce5660b161e1202ef2f0"],
+          "after": [["68e2e61ba1f1d0daa8d25101"]]
+        },
+        {
+          "stage": "Activate the RFID card",
+          "objectives": ["67bc943b38c9039da6e5a284"],
+          "after": [["68efcba85c7ddd51e1857a01"]]
+        },
+        {
+          "stage": "Investigate the master pass",
+          "objectives": ["67bc9970a23671dbdd023d3a", "68fe06facd232a319b476a78", "68e3ef1765d7acb61e859da1", "68e3ef54ba6e16b054dc7b42"],
+          "after": [["68efcba85c7ddd51e1857a01"]]
+        },
+        {
+          "stage": "Use the master pass",
+          "objectives": ["67bc9a1bee1bde80279ca7d4"],
+          "after": [["67bc9970a23671dbdd023d3a"]]
+        },
+        {
+          "stage": "Enter Kruglov’s office",
+          "objectives": ["690632405116d2a683efeac6"],
+          "after": [["67bc9a1bee1bde80279ca7d4"]]
+        },
+        {
+          "stage": "Request the alternative RFID device",
+          "objectives": ["68fcc20ed1efc371307d4e47"],
+          "after": [["690632405116d2a683efeac6"]]
+        },
+        {
+          "stage": "Wait for Mechanic’s reply",
+          "objectives": ["68e6a6b0a2fae0a7a812325d"],
+          "after": [["68e6a2cdfed9106cf6c920d2"]]
+        },
+        {
+          "stage": "Pay Elektronik",
+          "objectives": ["67bc9f527b52304e9e27ee5a", "68e6aa67ad4bcfc1a03333c9", "68e6a79bd472a1082654749c"],
+          "after": [["68e6a6b0a2fae0a7a812325d"]]
+        },
+        {
+          "stage": "Collect the RFID device",
+          "objectives": ["67bca0d332f7486973bcabbb"],
+          "after": [["67bc9f527b52304e9e27ee5a"]]
+        },
+        {
+          "stage": "Activate the keycard with the device",
+          "objectives": ["67bca11cf4b9a801e92f1958"],
+          "after": [["67bca0d332f7486973bcabbb"]]
+        },
+        {
+          "stage": "Test the intercom reader",
+          "objectives": ["68e6b9b1ecabcb4c973b2cf4"],
+          "after": [["67bdafe5be7a35664013f1ad"]]
+        },
+        {
+          "stage": "Speak to Kerman after the test",
+          "objectives": ["68eff999afc78b8a37fb6584"],
+          "after": [["68e6b9b1ecabcb4c973b2cf4"]]
+        },
+        {
+          "stage": "Decide whether to gather evidence",
+          "objectives": ["691e693540966bb93bd1d6a6"],
+          "after": [["68eff999afc78b8a37fb6584"]]
+        },
+        {
+          "stage": "Prepare and deliver the evidence",
+          "objectives": ["68f0cfd10cac71bba872ec3e", "68f018886f7970e2c2cb4db7", "68f0154a0066922971815219"],
+          "after": [["691e693540966bb93bd1d6a6"]]
+        },
+        {
+          "stage": "Confirm the full delivery",
+          "objectives": ["68f27802133262374f6aa07e"],
+          "after": [["68f0154a0066922971815219"]]
+        },
+        {
+          "stage": "Await Kerman’s contact",
+          "objectives": ["68e90a73a3d110355b03e3a4"],
+          "after": [["68f27802133262374f6aa07e"]]
+        },
+        {
+          "stage": "Contact Fence",
+          "objectives": ["68ead7cf17dfeaf7227a5a66"],
+          "after": [["68e90a73a3d110355b03e3a4"]]
+        },
+        {
+          "stage": "Fence’s assignments",
+          "objectives": ["68f107ca9efb74c9cf93f699", "68f6c3264d2db3fea5ea145b", "69247e3953de0941eff6df58", "szepiz:wiki-the-ticket-1s27h1l", "6924820dbf8cf5498b05dac2", "szepiz:wiki-the-ticket-1snh2j9", "68eadb1dd5f0fec15aecfa7d"],
+          "after": [["68ead7cf17dfeaf7227a5a66"]]
+        },
+        {
+          "stage": "Report the completed assignment to Fence",
+          "objectives": ["68f6c4c66b0d110ab742a742"],
+          "after": [["68f6c3264d2db3fea5ea145b"], ["69247e3953de0941eff6df58", "szepiz:wiki-the-ticket-1s27h1l"], ["6924820dbf8cf5498b05dac2", "szepiz:wiki-the-ticket-1snh2j9"], ["68eadb1dd5f0fec15aecfa7d"]]
+        },
+        {
+          "stage": "Enter the Terminal",
+          "objectives": ["67bdf90c8da8324b09e0c223"],
+          "after": [["67bdf920f72ddfffed2b9b8d"]],
+          "unverified": "The final entrance also requires the credential for your ending. Confirm that the Terminal is open in your in-game journal."
+        },
+        {
+          "stage": "Pass the security check",
+          "objectives": ["68f7eadf2379685b4546303d"],
+          "after": [["67bdf90c8da8324b09e0c223"]]
+        },
+        {
+          "stage": "Recover the container and locate the armory",
+          "objectives": ["6907a63ebec93c14a8a51212", "68f7eb6f5e145413afa3ab19", "68f7ebabf77d9bba8fd60fae"],
+          "after": [["68f7eadf2379685b4546303d"]]
+        },
+        {
+          "stage": "Locate the service passage keycard",
+          "objectives": ["68f7ec206cb96fcd5e730c2a"],
+          "after": [["68f7eadf2379685b4546303d"]]
+        },
+        {
+          "stage": "Unlock the service passage",
+          "objectives": ["68f7ebcab907501e487e44eb"],
+          "after": [["68f7ec206cb96fcd5e730c2a"]]
+        },
+        {
+          "stage": "Find the fuel depot",
+          "objectives": ["68f7ef835b65e040bc7a1317", "68f7edbd3a999dffc6a47b09"],
+          "after": [["68f7ebcab907501e487e44eb"]]
+        },
+        {
+          "stage": "Enter the fuel depot",
+          "objectives": ["68f7ee1009c8143e31f2feaa"],
+          "after": [["68f7edbd3a999dffc6a47b09"]]
+        },
+        {
+          "stage": "Reach the pumping station",
+          "objectives": ["68f7eeb4fc3c24f0eb31ab8f"],
+          "after": [["68f7ee1009c8143e31f2feaa"]]
+        },
+        {
+          "stage": "Drain the pumping station",
+          "objectives": ["68f7ef09497ab3db747c4832"],
+          "after": [["68f7eeb4fc3c24f0eb31ab8f"]]
+        },
+        {
+          "stage": "Reach the pier",
+          "objectives": ["68f7ef9e854da39746cb452b", "6907abc1f29bc685319134b3"],
+          "after": [["68f7ef09497ab3db747c4832"]]
+        },
+        {
+          "stage": "Inspect the pumping station equipment",
+          "objectives": ["68f8babc010865c5d0e0ae19", "68f8bac80d780029e9a1e4bb"],
+          "after": [["68f7eeb4fc3c24f0eb31ab8f"]]
+        },
+        {
+          "stage": "Escape from the pier",
+          "objectives": ["68f7eb1280b4d1114f1acb5e"],
+          "after": [["6907abc1f29bc685319134b3"]]
+        }
+      ]
+    },
+    "69d38381cea4b428690ea1d9": {
+      "name": "Boreas",
+      "sources": [
+        "https://escapefromtarkov.fandom.com/wiki/Boreas",
+        "https://tarkovforge.com/story-guide/boreas",
+        "https://tarkov.help/en/quest/boreas"
+      ],
+      "rules": [
+        {
+          "stage": "Discuss the poster or distress signal",
+          "objectives": ["69a05f6893647652e0182471", "69aae6524f48cb483e735bba"],
+          "after": []
+        },
+        {
+          "stage": "Find the cellular equipment",
+          "objectives": ["69e7706fa8d4414fc6625f92"],
+          "after": [["69a05f6893647652e0182471", "69aae6524f48cb483e735bba"]]
+        },
+        {
+          "stage": "Repair the cellular equipment",
+          "objectives": ["69e7713495d0cd5e8bea7be6"],
+          "after": [["69e7706fa8d4414fc6625f92"]]
+        },
+        {
+          "stage": "Report the repair",
+          "objectives": ["69a9bc08babf5c053607fefc"],
+          "after": [["69e7713495d0cd5e8bea7be6"]]
+        },
+        {
+          "stage": "Find Paradigm Shipping documentation",
+          "objectives": ["69aaf8f00bd9f1f0803617c6"],
+          "after": [["69a9bc08babf5c053607fefc"]]
+        },
+        {
+          "stage": "Report the documents to Mechanic",
+          "objectives": ["69aaf0bd45c4183bf79bcb31"],
+          "after": [["69aaf8f00bd9f1f0803617c6"]]
+        },
+        {
+          "stage": "Ask Prapor about transport",
+          "objectives": ["69aafc47f9577876ac3cf7e2"],
+          "after": [["69aaf0bd45c4183bf79bcb31"]]
+        },
+        {
+          "stage": "Find Prapor’s AMG-10 fluid",
+          "objectives": ["69b2b139114270cbf48bcff4"],
+          "after": [["69aafc47f9577876ac3cf7e2"]],
+          "unverified": "Prapor may first request additional work based on the earlier case decision."
+        },
+        {
+          "stage": "Give AMG-10 to Prapor",
+          "objectives": ["69b2b143b6449f7050b302ed"],
+          "after": [["69b2b139114270cbf48bcff4"]]
+        },
+        {
+          "stage": "Arrange transport with the BTR driver",
+          "objectives": ["69b04db832f7814b4b7df1f3"],
+          "after": [["69b2b143b6449f7050b302ed"]]
+        },
+        {
+          "stage": "Report transport arrangements",
+          "objectives": ["69b41c86118b43d3e0f5adb2"],
+          "after": [["69b418d182d12863d121cdc3", "69b2e0b13587211017eb7730"]]
+        },
+        {
+          "stage": "Return to the hideout or take the smugglers assignment",
+          "objectives": ["69b41af35e0e9ae61396da9d", "69b2d6f684c22c8abf711981"],
+          "after": [["69b04db832f7814b4b7df1f3"]]
+        },
+        {
+          "stage": "Revisit the driver",
+          "objectives": ["69b418d182d12863d121cdc3"],
+          "after": [["69b41af35e0e9ae61396da9d"]]
+        },
+        {
+          "stage": "Report the kills to the driver",
+          "objectives": ["69b2e0b13587211017eb7730"],
+          "after": [["69b2d6f684c22c8abf711981"]]
+        },
+        {
+          "stage": "Prepare the first crossing and board",
+          "objectives": ["69ba8d651b499fbada0cd5ae", "69e7871c5088efad039bac2a", "69e787cf1a8e0d067c803580", "69e788391986fc5462bc3975"],
+          "after": [["69b41c86118b43d3e0f5adb2", "69b418d182d12863d121cdc3", "69b2e0b13587211017eb7730"]]
+        },
+        {
+          "stage": "Arrive at the icebreaker",
+          "objectives": ["69ba8dcbd7922704ff3ed3e2"],
+          "after": [["69ba8d651b499fbada0cd5ae"]]
+        },
+        {
+          "stage": "Investigate the icebreaker and reach its engine room",
+          "objectives": ["69d4f17c837544d785bbd4ac", "69ba8dfa4d29dbfc39cac747", "69ba8edc64dd474d456ab839"],
+          "after": [["69ba8dcbd7922704ff3ed3e2"]]
+        },
+        {
+          "stage": "Find the entrance to the superstructure",
+          "objectives": ["69ba8ef59b8dfa643e494308"],
+          "after": [["69ba8dfa4d29dbfc39cac747"]]
+        },
+        {
+          "stage": "Ask about explosives",
+          "objectives": ["69ba958a2b1917db221bce57"],
+          "after": [["69ba8ef59b8dfa643e494308"]]
+        },
+        {
+          "stage": "Discuss explosives with Prapor",
+          "objectives": ["69baa3e897561a821460fa47"],
+          "after": [["69ba958a2b1917db221bce57"]]
+        },
+        {
+          "stage": "Prepare the SZ-1 and second boarding",
+          "objectives": ["69baae00923698875e7b2941", "69bab56d31d685e0bb03223d", "69e7888de4ffa7159fc3ec35", "69e788a5aa6ebbdbf9fad1ef", "69e788b7e93cda1fa49d1ccb"],
+          "after": [["69baa3e897561a821460fa47"]]
+        },
+        {
+          "stage": "Reach the engine room roof",
+          "objectives": ["69bab4f68c85b53b8e473911", "69bab5121a15490f84594dcb", "69bab557f31c7fb31a72591e"],
+          "after": [["69baae00923698875e7b2941"]]
+        },
+        {
+          "stage": "Breach the roof door",
+          "objectives": ["69bab5811e7544b19ccd5e90"],
+          "after": [["69bab557f31c7fb31a72591e"], ["69bab56d31d685e0bb03223d"]]
+        },
+        {
+          "stage": "Enter the superstructure",
+          "objectives": ["69bab59e8e59c8f34c271c22"],
+          "after": [["69bab5811e7544b19ccd5e90"]]
+        },
+        {
+          "stage": "Investigate the living quarters and upper access",
+          "objectives": ["69bab5cf10bf4e3de250480e", "69bab5d9a808cc922348458b", "69c6abd4808c26f357532e2a"],
+          "after": [["69bab59e8e59c8f34c271c22"]]
+        },
+        {
+          "stage": "Ask about the second half of the code",
+          "objectives": ["69babaf27ce5c2b328d6bb2e"],
+          "after": [["69c6abd4808c26f357532e2a"]]
+        },
+        {
+          "stage": "Plant the network hacking device",
+          "objectives": ["69bbd7d580a1ca5ec83a0da5"],
+          "after": [["69babaf27ce5c2b328d6bb2e"]]
+        },
+        {
+          "stage": "Report the Lab deployment",
+          "objectives": ["69bbd8105270cff3a16f1bd1"],
+          "after": [["69bbd7d580a1ca5ec83a0da5"]]
+        },
+        {
+          "stage": "Return to the icebreaker",
+          "objectives": ["69bbfae89ce356593c0e2f39", "69e78b09e728378a9d0f4925", "69e78b1409ffeb5a0cbffff3", "69e78d7ef8dd94707ac6d011", "69ea705f75a115dbfb489516"],
+          "after": [["69bbd8105270cff3a16f1bd1"]]
+        },
+        {
+          "stage": "Reach the locked upper decks",
+          "objectives": ["69bbfae89ce356593c0e2f41", "69bbfd92150877f45d94dbe1", "69bbfae89ce356593c0e2f47", "69bbfae89ce356593c0e2f4c"],
+          "after": [["69bbfae89ce356593c0e2f39"]]
+        },
+        {
+          "stage": "Use the upper deck code",
+          "objectives": ["69bbfae89ce356593c0e2f4f"],
+          "after": [["69bbfae89ce356593c0e2f4c"]]
+        },
+        {
+          "stage": "Explore the upper decks",
+          "objectives": ["69ca4bdb8d19de47752aaacb", "69bbfd1f4a8e7c1bc4896ea2", "69bbfe4c4d7ec6c347262823", "69bbfe7abb85b612104189c4", "69bbfe997ac0792bddc9e8f8", "69ea74c990de7d2e5eb02907", "6a088c7a92e688af6eff80df"],
+          "after": [["69bbfae89ce356593c0e2f4f"]]
+        },
+        {
+          "stage": "Find the C-1 card on the bridge",
+          "objectives": ["69bc0278fe211e2c70fe4a6c"],
+          "after": [["69bbfeb12980c03df915aa69"]]
+        },
+        {
+          "stage": "Access compartment C-1",
+          "objectives": ["69bbfe405997a15939caf7c4"],
+          "after": [["69bbfd1f4a8e7c1bc4896ea2"], ["69bc0278fe211e2c70fe4a6c"]]
+        },
+        {
+          "stage": "Thaw the bridge hatch",
+          "objectives": ["69bbfeb12980c03df915aa69"],
+          "after": [["69bbfe997ac0792bddc9e8f8"]]
+        },
+        {
+          "stage": "Search compartment C-1",
+          "objectives": ["69bc102d23d5c5d97d6bdf42", "69bc101598f575dac79155a7", "69bc101d3367f489d59e77ca"],
+          "after": [["69bbfe405997a15939caf7c4"]]
+        },
+        {
+          "stage": "Have Mechanic decode the drives",
+          "objectives": ["69bc0b6069651f9af0993d2c"],
+          "after": [["69bc102d23d5c5d97d6bdf42"], ["69bc101598f575dac79155a7"], ["69bc101d3367f489d59e77ca"]]
+        },
+        {
+          "stage": "Obtain the Ultralink modules",
+          "objectives": ["69bc1365df7ea56ae5b7ec73"],
+          "after": [["69bc0b6069651f9af0993d2c"]]
+        },
+        {
+          "stage": "Hand the modules to Mechanic",
+          "objectives": ["69bc1373ceb4678a2e393625"],
+          "after": [["69bc1365df7ea56ae5b7ec73"]]
+        },
+        {
+          "stage": "Find the captain on the bridge",
+          "objectives": ["69c15087c6efee6666c3b4a9"],
+          "after": [["69bbfeb12980c03df915aa69"]]
+        },
+        {
+          "stage": "Speak to the scientist about the captain",
+          "objectives": ["69ca6719ce155703cfb50cd7"],
+          "after": [["69c15087c6efee6666c3b4a9"]]
+        },
+        {
+          "stage": "Request the scientist’s evacuation",
+          "objectives": ["69c15629f0bcb66897521c5f"],
+          "after": [["69ca6719ce155703cfb50cd7"]]
+        },
+        {
+          "stage": "Assist the smugglers",
+          "objectives": ["6a1076bf019c012984cd2f14"],
+          "after": [["69c15629f0bcb66897521c5f"]]
+        },
+        {
+          "stage": "Report back to the BTR driver",
+          "objectives": ["6a1051db5338d166e444483b"],
+          "after": [["6a1076bf019c012984cd2f14"]]
+        },
+        {
+          "stage": "Obtain the final supplies",
+          "objectives": ["69c15a0fb61d78c89b5fe307", "69c15642d2d74180f90e78bb", "69c159db45b0d4bd6f227777", "69c159ef9fa4c0e8f7d74a8e"],
+          "after": [["6a1051db5338d166e444483b"]]
+        },
+        {
+          "stage": "Deliver the armor",
+          "objectives": ["69c1586cffdda1085a41cded"],
+          "after": [["69c159db45b0d4bd6f227777"]]
+        },
+        {
+          "stage": "Deliver the plates",
+          "objectives": ["69c158cd9e33113cb865839b"],
+          "after": [["69c159ef9fa4c0e8f7d74a8e"]]
+        },
+        {
+          "stage": "Deliver the respirators",
+          "objectives": ["69c159ad1ba493f9f60a66fb"],
+          "after": [["69c15a0fb61d78c89b5fe307"]]
+        },
+        {
+          "stage": "Ask the BTR driver what is next",
+          "objectives": ["69c25db20ae364365b933df5"],
+          "after": [["69c1586cffdda1085a41cded"], ["69c158cd9e33113cb865839b"], ["69c159ad1ba493f9f60a66fb"]]
+        },
+        {
+          "stage": "Report back to the driver",
+          "objectives": ["6a05e06bd8462d56fffb5a31"],
+          "after": [["69c25db20ae364365b933df5"]]
+        }
+      ]
+    }
+  }
+}

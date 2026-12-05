@@ -16,8 +16,8 @@ test('join identifies verified straight and alternative pools without promoting 
   for (const [mode, snapshot] of Object.entries(snapshots)) {
     const data = withQuestStartReference(snapshot);
     const all = data.quests.flatMap(q => q.gates.other).filter(req => req.type === 'globalVariable');
-    assert.equal(all.length, 168);
-    assert.equal(all.filter(req => req.counter?.type === 'distinctTaskCompletions').length, 143);
+    assert.equal(all.length, 169);
+    assert.equal(all.filter(req => req.counter?.type === 'distinctTaskCompletions').length, 144);
     assert.equal(all.filter(req => req.counter?.type === 'taskGroupCompletions').length, 18);
     assert.equal(all.filter(req => req.taskPool?.verification === 'unresolved' && !req.counter && req.knownCreditIds?.length).length, 7);
     assert.equal(data.questStartSource.mode, mode);
@@ -75,4 +75,16 @@ test('changed native task conditions win over a stale reference', () => {
   assert.deepEqual(data.quests[1].requirements, replaced.requirements);
   assert.equal(data.quests[2].startReference.conflicts.length, 0);
   assert.ok(!data.quests[2].startReference.notes.some(n => n.text.includes('46')));
+});
+
+test('Health Care Privacy uses a newer native Therapist quota once without reverting its threshold', () => {
+  const snapshot = snapshots.regular;
+  const quest = bySlug(snapshot,'health-care-privacy-part-1');
+  const native = {id:'published-health-care-quota', type:'globalVariable', variableId:'6a4e4ab3ecd1145894d00990', compare:'>=', value:4};
+  const data = withQuestStartReference({...snapshot, quests:[{...quest, gates:{...quest.gates,other:[native]}}]});
+  const [condition] = data.quests[0].gates.other;
+  assert.equal(data.quests[0].gates.other.length,1);
+  assert.equal(condition.id,native.id);
+  assert.equal(condition.value,4);
+  assert.equal(condition.counter.type,'distinctTaskCompletions');
 });

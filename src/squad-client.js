@@ -267,10 +267,10 @@ export function createSquadClient({
     if (!cleanName(name,60)) throw new Error('Enter a squad name.');
     if (roomChanging) return;
     roomChanging=true;
+    const epoch=ownerEpoch;
     try {
       if (reading) await reading;
-      const epoch=ownerEpoch;
-      if (!hostStatus(current() || ctx).authenticated) return;
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
       const result=await api('/squad/room','POST',{name:name.trim()});
       if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
       if (!invitePattern.test(result.token) || !cleanName(result.name,60) || !memberPattern.test(result.revision)) throw new Error('The host returned an invalid invitation.');
@@ -285,10 +285,10 @@ export function createSquadClient({
   async function revokeRoomInvite(ctx) {
     if (!hostStatus(ctx).authenticated || roomChanging) return;
     roomChanging=true;
+    const epoch=ownerEpoch;
     try {
       if (reading) await reading;
-      const epoch=ownerEpoch;
-      if (!hostStatus(current() || ctx).authenticated) return;
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
       await api('/squad/room/invite','DELETE');
       if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
       roomLink=''; roomRevision=null;

@@ -1,3 +1,4 @@
+import { normalizeMaterialStock } from './material-stock.js';
 import { hideoutProgress } from './hideout-progress.js';
 import { KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
 import { fleaGates, marketState, traderGates, validOffer } from './stonks-strategies.js';
@@ -15,12 +16,7 @@ export function normalizeHideoutShopping(raw = {}) {
     const [id,level,...extra] = key.split('/');
     if (validId(id) && /^[1-9]\d*$/.test(level) && Number.isSafeInteger(Number(level)) && !extra.length) pins.add(key);
   }
-  const materialStock = {};
-  for (const [id,row] of Object.entries(raw?.materialStock || {})) {
-    if (validId(id) && integer(row?.total) && row.total > 0 && integer(row.fir) && row.fir <= row.total) {
-      materialStock[id] = { total:row.total, fir:row.fir };
-    }
-  }
+  const materialStock = normalizeMaterialStock(raw?.materialStock);
   return { hideoutPins:[...pins], materialStock, hideoutBudget:integer(raw?.hideoutBudget) ? raw.hideoutBudget : null };
 }
 

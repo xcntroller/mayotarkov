@@ -16,7 +16,7 @@ function setup(t,readOnly=false) {
     data:{source:{mode:'regular'},quests:[],skills:[],items:[{id:'bolt',name:'Bolts'}],hideoutStations:[{id:'bench',name:'Workbench',slug:'bench',levels},
       {id:'med',name:'Medstation',slug:'med',levels:levels.slice(0,1)}]},
     esc,formatMoney,icon,hideoutParams:new URLSearchParams({station:'bench',level:'2'}),
-    update(patch) { Object.assign(ctx.state,patch); render(); }};
+    update(patch) { Object.assign(ctx.state,typeof patch === 'function' ? patch(ctx.state) : patch); render(); }};
   function render() {container.innerHTML=renderHideout(ctx); bindHideout(ctx,container);}
   function visit(params) {ctx.hideoutParams=new URLSearchParams(params); render();}
   function submit(form) {form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));}
@@ -84,4 +84,16 @@ test('read-only pages keep the saved targets and inventory inspectable without e
   const form=get('[data-shop-stock]');
   form.elements.namedItem('ordinary').value='0'; submit(form);
   assert.equal(ctx.state.materialStock.bolt.total,4);
+});
+
+test('editing one origin in Hideout shopping preserves newer Needed items stock in the other origin', t => {
+  const {ctx,visit,get,submit}=setup(t);
+  ctx.state.hideoutPins=['bench/1'];
+  ctx.state.materialStock={bolt:{total:3,fir:1}};
+  visit({view:'shopping'});
+  const form=get('[data-shop-stock="bolt"]');
+  form.elements.namedItem('ordinary').value='4';
+  ctx.state.materialStock={bolt:{total:5,fir:3},wire:{total:8,fir:1}};
+  submit(form);
+  assert.deepEqual(ctx.state.materialStock,{bolt:{total:7,fir:3},wire:{total:8,fir:1}});
 });

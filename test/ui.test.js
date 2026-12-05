@@ -2067,3 +2067,27 @@ test('an unavailable Counteraction record can be cleared without changing anothe
   assert.match(corrected.get('.q-dossier-head').textContent,/Unavailable/);
   assert.equal(corrected.window.document.querySelector('[data-clear-unavailable],.q-dossier [data-active],.q-dossier [data-complete]'),null);
 });
+
+test('Needed items persists shared Bolts for a Workbench upgrade and keeps PvP and PvE stock separate',async t => {
+  const route = 'needed-items?source=hideout&scope=next&station=' + workbenchId;
+  const load = browser(t);
+  const initial = await load(route,{name:'PMC',faction:'USEC',edition:'standard'});
+  function bolts(page) {
+    const row = [...page.window.document.querySelectorAll('[data-ni-expand]')].find(el => el.querySelector('strong')?.textContent === 'Bolts');
+    assert.ok(row,'The level-one Workbench needs Bolts');
+    if (row.getAttribute('aria-expanded') === 'false') row.click();
+    return page.get('[data-ni-stock]');
+  }
+  const id = bolts(initial).dataset.niStock;
+  initial.get('[data-ni-add="fir"]').click();
+  assert.deepEqual(initial.profile().materialStock[id],{total:1,fir:1});
+  const restored = await load(route,undefined,initial.window.localStorage);
+  assert.equal(bolts(restored).elements.namedItem('total').value,'1');
+  assert.equal(restored.get('.ni-record.is-open .ni-left').getAttribute('aria-label'),'Left to collect: 1');
+  selectMode(restored,'pve');
+  await waitForState(()=>restored.window.document.querySelector('.ni-page')?.dataset.niCharacter === profileKey+'.pve','PvE ledger loaded');
+  assert.equal(bolts(restored).elements.namedItem('total').value,'0');
+  restored.get('[data-ni-add="ordinary"]').click();
+  assert.deepEqual(JSON.parse(restored.window.localStorage.getItem(profileKey+'.pve')).materialStock[id],{total:1,fir:0});
+  assert.deepEqual(restored.profile().materialStock[id],{total:1,fir:1});
+});

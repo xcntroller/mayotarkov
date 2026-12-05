@@ -1,4 +1,5 @@
 import { hideoutShopping, normalizeHideoutShopping, shoppingBuildPatch, upgradeKey } from './hideout-shopping.js';
+import { materialStockFor, stockEditPatch } from './material-stock.js';
 import { MODES } from './modes.js';
 import { esc, formatMoney, icon } from './ui.js';
 
@@ -121,15 +122,25 @@ export function bindHideoutShopping(ctx,container) {
       ctx.update({hideoutPins:[...new Set([...(ctx.state.hideoutPins || []),key])]});
       container.querySelector('[data-shop-add] select')?.focus({preventScroll:true});
     } else if (form.matches('[data-shop-stock]')) {
-      const ordinary = form.elements.namedItem('ordinary').valueAsNumber, fir = form.elements.namedItem('fir').valueAsNumber;
-      const total = ordinary + fir;
-      if (![ordinary,fir,total].every(n => Number.isSafeInteger(n) && n >= 0)) return;
       const id = form.dataset.shopStock;
-      const materialStock = {...ctx.state.materialStock};
-      if (total) materialStock[id] = {total,fir}; else delete materialStock[id];
-      ctx.update({materialStock});
-      const next = [...container.querySelectorAll('[data-shop-stock]')].find(el => el.dataset.shopStock === id);
-      if (next) { next.closest('details').open = true; next.querySelector('button').focus({preventScroll:true}); }
+      const changes = {};
+      for (const name of ['ordinary','fir']) {
+        const input = form.elements.namedItem(name), value = input.valueAsNumber;
+        if (!Number.isSafeInteger(value) || value < 0) return;
+        if (value !== Number(input.defaultValue)) changes[name] = value;
+      }
+      const write = ctx.update(latest => {
+        const stored = materialStockFor(latest,id);
+        const ordinary = changes.ordinary ?? (stored.total - stored.fir), fir = changes.fir ?? stored.fir;
+        return stockEditPatch(latest,id,{total:ordinary + fir,fir});
+      });
+      const restore = () => {
+        const page = container.querySelector('.shop-page');
+        if (page?.dataset.shopScope !== root.dataset.shopScope) return;
+        const next = [...page.querySelectorAll('[data-shop-stock]')].find(el => el.dataset.shopStock === id);
+        if (next) { next.closest('details').open = true; next.querySelector('button').focus({preventScroll:true}); }
+      };
+      if (write?.then) write.then(restore); else restore();
     }
   });
   root.addEventListener('click',async event => {

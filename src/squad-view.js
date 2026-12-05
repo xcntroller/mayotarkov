@@ -1,5 +1,6 @@
 import {esc} from './ui.js';
 import {MODES} from './modes.js';
+import {squadProgressOnly} from './squad-preparation.js';
 import {parseSquadSnapshot,SQUAD_MAX_FRIENDS,SQUAD_SNAPSHOT_BYTES} from './squad-progress.js';
 
 const modeName = snapshot => MODES[snapshot.mode] || snapshot.mode;
@@ -43,15 +44,15 @@ function comparisonMarkup(ctx, summary, people) {
   </div>`;
 }
 function hostedTools(state,ctx) {
-  if (state.owner) return `<section class="squad-section"><div class="squad-heading"><h3>Invite friends</h3><button type="button" data-squad-refresh class="btn">Refresh progress</button></div>
-    <p class="squad-note">Invite friends to this journal address. They keep a local character and share only the selected character’s alias, task counts, available tasks and raid options. An invitation cannot open the owner journal.</p>
-    <form data-squad-invite class="squad-actions">
-      <label>Friend name <input name="name" type="text" maxlength="40" required></label>
-      <button type="submit" class="btn primary">Create invitation</button>
+  if (state.owner) return `<section class="squad-section"><div class="squad-heading"><h3>${esc(state.roomName || 'Create a squad')}</h3><button type="button" data-squad-refresh class="btn">Refresh progress</button></div>
+    <p class="squad-note">Share one invite link with your friends. They join from their own browser and choose which character to share.</p>
+    <form data-squad-room class="squad-actions">
+      <label>Squad name <input name="name" type="text" maxlength="60" required value="${esc(state.roomName || '')}"></label>
+      <button type="submit" class="btn primary">${state.roomName ? 'Create new invite link' : 'Create squad'}</button>
     </form>
-    ${state.inviteCode?`<div class="squad-invitation"><label>Invitation code <input type="text" readonly data-squad-code value="${esc(state.inviteCode)}"></label>
-    <div class="squad-actions"><button type="button" class="btn" data-squad-copy-code>Copy code</button><button type="button" class="btn" data-squad-dismiss-code>Hide code</button></div>
-    <p class="squad-note">Send it privately with the journal address. Revoke the invitation to remove access and its saved progress. The code is only shown when created.</p></div>`:''}
+    ${state.roomLink ? `<div class="squad-invitation"><label>Squad invite link <input type="text" readonly data-squad-code value="${esc(state.roomLink)}"></label>
+    <div class="squad-actions"><button type="button" class="btn" data-squad-copy-code>Copy invite link</button><button type="button" class="btn" data-squad-revoke-link>Revoke invite link</button></div>
+    <p class="squad-note">Anyone with this link can request to join this squad. Send it privately. The link is shown when created. Creating another revokes the previous link. Revoke it when removing a friend who should not rejoin.</p></div>` : state.roomName ? '<button type="button" class="btn" data-squad-revoke-link>Revoke existing invite link</button>' : ''}
   </section>`;
   if (!state.hosted) return '';
   if (state.sharing) {
@@ -60,7 +61,8 @@ function hostedTools(state,ctx) {
     return `<section class="squad-section"><h3>Sharing your progress</h3>
       <p class="squad-note">Shared as <b>${esc(sharing.name)}</b> · ${esc(MODES[mode] || mode)}${season?' · Seasonal character':''}</p>
       <p>${!sharing.compatible?'Open the character you shared to resume updates.':ctx.readOnly?'This archived character does not send updates.':sharing.paused?'Automatic updates paused.':'Automatic updates enabled while this journal is open.'}</p>
-      <p class="squad-note">${sharing.receivedAt?'Last confirmed update '+timestamp(sharing.receivedAt):'Awaiting a confirmed update.'} Pausing retains the last host copy. Leaving removes it and revokes this code.</p>
+      <label class="squad-consent"><input type="checkbox" data-squad-preparation${sharing.preparation?' checked':''}> Share raid requirements and my recorded keyring with the squad owner</label>
+      <p class="squad-note">${sharing.receivedAt?'Last confirmed update '+timestamp(sharing.receivedAt):'Awaiting a confirmed update.'} Changes to preparation take effect on the next update. Pausing retains the last host copy. Leaving removes it and revokes this member credential.</p>
       <div class="squad-actions">
         <button type="button" class="btn" data-squad-pause${sharing.paused && (!sharing.compatible || ctx.readOnly)?' disabled':''}>${sharing.paused?'Resume':'Pause'}</button>
         <button type="button" class="btn" data-squad-leave>Leave squad</button>
@@ -68,11 +70,12 @@ function hostedTools(state,ctx) {
   }
   if (ctx.readOnly) return '<p class="squad-note">Switch to an active character to share its progress.</p>';
   return `<section class="squad-section"><h3>Join a hosted squad</h3>
-    <p class="squad-note">Use the invitation from this host. Keep tracking your character on this browser. While sharing is enabled the host owner receives the selected character’s alias, task counts, available tasks and raid options, including updates as your progress changes. The host owner can revoke access.</p>
+    <p class="squad-note">${state.pendingInvite ? 'Your invitation is ready. Choose an alias and confirm sharing to join.' : 'Open an invitation link from your squad owner.'} Keep tracking your character on this browser. While sharing is enabled the host owner receives the selected character’s alias, task counts, available tasks and raid options, including updates as your progress changes. The host owner can revoke access.</p>
     <form data-squad-join class="squad-form">
       <label>Your squad name <input type="text" name="name" maxlength="40" required autocomplete="off"></label>
-      <label>Invitation code <input type="password" name="code" required maxlength="43" autocomplete="off"></label>
+      ${state.pendingInvite ? '' : '<details><summary>Have an older invitation code?</summary><label>Invitation code <input type="password" name="code" required maxlength="43" autocomplete="off"></label></details>'}
       <label class="squad-consent"><input type="checkbox" name="consent" required> I agree to automatically share this character’s progress.</label>
+      <label class="squad-consent"><input type="checkbox" name="preparation"> Include raid preparation and my recorded keyring</label>
       <button class="btn primary" type="submit">Join and share progress</button>
     </form></section>`;
 }
@@ -99,6 +102,7 @@ export function renderSquad(ctx) {
       <p class="squad-note">Exchange a progress snapshot if friends use a different host or an offline journal. A snapshot includes only the chosen alias, game mode, season, task counts, available tasks and raid options. Importing again with the same alias and character mode or season updates that friend.</p>
       <form data-squad-copy class="squad-actions">
         <label>Your squad name <input name="name" type="text" maxlength="40" required autocomplete="off"></label>
+        <label><input type="checkbox" name="preparation"> Include raid preparation and my recorded keyring</label>
         <button type="submit" class="btn">Copy progress</button>
       </form>
       <div data-squad-copy-fallback hidden>
@@ -134,7 +138,7 @@ export function bindSquad(ctx,container) {
   };
   root.addEventListener('submit',async event=>{
     const form=event.target;
-    if (!form.matches('[data-squad-copy],[data-squad-import],[data-squad-invite],[data-squad-join]')) return;
+    if (!form.matches('[data-squad-copy],[data-squad-import],[data-squad-room],[data-squad-invite],[data-squad-join]')) return;
     event.preventDefault();
     if (!form.checkValidity()) return;
     const button=form.querySelector('button[type="submit"]');
@@ -144,18 +148,23 @@ export function bindSquad(ctx,container) {
         const snapshot=service.snapshot(ctx);
         if (!snapshot) throw new Error('Progress is unavailable for this character.');
         const name=form.elements.namedItem('name').value.trim();
-        const shared=parseSquadSnapshot({...snapshot,name});
+        const shared=parseSquadSnapshot({...((form.elements.preparation.checked) ? snapshot : squadProgressOnly(snapshot)),name});
         await copy(JSON.stringify(shared),get('[data-squad-copy-fallback] textarea'));
       } else if (form.matches('[data-squad-import]')) {
         service.importProgress(ctx,form.elements.progress.value);
         form.reset();
+      } else if (form.matches('[data-squad-room]')) {
+        await service.createRoom(ctx,form.elements.namedItem('name').value);
       } else if (form.matches('[data-squad-invite]')) {
         await service.invite(ctx,form.elements.namedItem('name').value);
       } else {
         if (!form.elements.consent.checked) return;
-        const code=form.elements.code.value;
-        form.elements.code.value='';
-        await service.join(ctx,form.elements.namedItem('name').value,code);
+        if (service.state(ctx).pendingInvite) await service.joinRoom(ctx,form.elements.namedItem('name').value,form.elements.preparation.checked);
+        else {
+          const code=form.elements.code.value;
+          form.elements.code.value='';
+          await service.join(ctx,form.elements.namedItem('name').value,code,form.elements.preparation.checked);
+        }
       }
       // The app leaves focused forms intact during background updates. Explicit
       // submissions repaint their result, including newly created invitations.
@@ -169,6 +178,11 @@ export function bindSquad(ctx,container) {
     finally { button.disabled=false; }
   });
   root.addEventListener('change',event=>{
+    const preparation=event.target.closest('[data-squad-preparation]');
+    if (preparation) {
+      void service.setPreparation(ctx,preparation.checked);
+      return;
+    }
     const input=event.target.closest('[data-squad-member]');
     if (!input) return;
     if (!service.select(ctx,input.dataset.squadMember,input.checked)) input.checked=!input.checked;
@@ -185,6 +199,7 @@ export function bindSquad(ctx,container) {
         const field=get('[data-squad-code]');
         await copy(field.value,field);
       } else if (button.hasAttribute('data-squad-dismiss-code')) service.dismissInvite();
+      else if (button.hasAttribute('data-squad-revoke-link')) await service.revokeRoomInvite(ctx);
       else if (button.hasAttribute('data-squad-remove')) {
         const id=button.dataset.squadRemove;
         if (button.hasAttribute('data-local')) service.removeLocal(ctx,id);

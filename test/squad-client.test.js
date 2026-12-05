@@ -28,7 +28,16 @@ function fixture(hosted=false,authenticated=false) {
     api:async (path,method='GET',body)=>{
       requests.push({path,method,body});
       if (path==='/status') return f.remoteStatus || f.status;
-      if (path==='/squad/members' && method==='GET') return {members:f.members || []};
+      if (path==='/squad/members' && method==='GET') {
+        if (f.memberRead) await f.memberRead;
+        return {members:f.members || [],roomName:f.roomName || null,roomRevision:f.roomRevision || null};
+      }
+      if (path==='/squad/room' && method==='POST') {
+        f.roomName=body.name; f.roomRevision=memberId;
+        return {name:body.name,token:invite,revision:memberId};
+      }
+      if (path==='/squad/room/invite' && method==='DELETE') { f.roomRevision=null; return {ok:true}; }
+      if (path==='/squad/join' && method==='POST') return {id:memberId,receivedAt:time};
       if (path==='/squad/members' && method==='POST') {
         const row={id:memberId,name:body.name,snapshot:null,receivedAt:null};
         f.members=[...(f.members || []),row];
@@ -220,4 +229,63 @@ test('the host session check failing does not publish guest data',async()=>{
   await client.join(f.ctx,'Guest',invite);
   assert.equal(f.writes.length,0);
   assert.match(client.state(f.ctx).message,/retry/);
+});
+
+test('older opt-in shares progress only until the guest explicitly enables preparation',async()=>{
+  const f=fixture(true,false), client=f.client();
+  f.ctx={...f.ctx,state:{...f.ctx.state,ownedKeys:['key']},data:{...f.ctx.data,items:[{id:'key',name:'Key',types:['keys']} ]}};
+  await client.join(f.ctx,'Guest',invite);
+  assert.equal(f.writes[0].snapshot.version,1);
+  assert.equal(f.writes[0].snapshot.keyring,undefined);
+  f.advance(30_000);
+  await client.setPreparation(f.ctx,true);
+  assert.equal(f.writes.at(-1).snapshot.version,2);
+  assert.deepEqual(f.writes.at(-1).snapshot.keyring,['key']);
+  f.advance(30_000);
+  await client.setPreparation(f.ctx,false);
+  assert.equal(f.writes.at(-1).snapshot.version,1);
+  assert.equal(f.writes.at(-1).snapshot.keyring,undefined);
+});
+
+test('a named room link supports automatic join and a refreshed owner sees link revocation',async t=>{
+  const install=(key,value)=>{
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key]);
+  };
+  install('location',{origin:'https://mayotarkov.test',hash:''});
+  install('history',{state:null,replaceState(_state,_title,hash){location.hash=hash;}});
+  const owner=fixture(true,true), client=owner.client();
+  await client.createRoom(owner.ctx,'Raid friends');
+  const link=client.state(owner.ctx).roomLink;
+  assert.equal(link,'https://mayotarkov.test/#squad?join='+invite);
+  owner.roomRevision=null;
+  await client.refresh(owner.ctx,true);
+  assert.equal(client.state(owner.ctx).roomLink,'');
+  const guest=fixture(true,false), friend=guest.client();
+  location.hash=new URL(link).hash;
+  assert.equal(friend.state(guest.ctx).pendingInvite,true);
+  assert.equal(location.hash,'#squad');
+  await friend.joinRoom(guest.ctx,'A friend');
+  const join=guest.requests.find(req=>req.path==='/squad/join');
+  assert.equal(join.body.invite,invite);
+  assert.notEqual(join.body.token,invite);
+  assert.equal(join.body.token.length,43);
+  assert.equal(join.body.snapshot.version,1);
+  assert.equal(friend.state(guest.ctx).sharing.name,'A friend');
+  assert.ok(![...guest.map.values()].some(value=>value.includes(invite)));
+});
+
+test('an owner link mutation queued behind refresh cannot cross an owner sign-out',async()=>{
+  const f=fixture(true,true), client=f.client();
+  let release;
+  f.memberRead=new Promise(resolve=>release=resolve);
+  const reading=client.refresh(f.ctx,true);
+  const mutation=client.createRoom(f.ctx,'Old action');
+  f.status={hosted:true,authenticated:false};
+  client.tick(f.ctx);
+  f.status={hosted:true,authenticated:true};
+  release();
+  await Promise.all([reading,mutation]);
+  assert.ok(!f.requests.some(req=>req.path==='/squad/room'));
 });

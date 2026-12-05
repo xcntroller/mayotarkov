@@ -125,3 +125,13 @@
 .sw-clock-slots b { font-family:var(--mono); }
 .sw-clock-fit>span { color:var(--green); }
 .sw-clock-slots small,.sw-clock-note { color:var(--muted); font-size:.8rem; }
+
+.sw-squad-preparation { margin-top:.25rem; }
+.sw-squad-preparation h4 { margin:.75rem 0 .35rem; color:var(--text); }
+.sw-squad-preparation p { margin:.45rem 0; }
+.sw-squad-preparation li { overflow-wrap:anywhere; }
+.sw-squad-preparation li small { display:block; }
+.sw-squad-person { border-top:1px solid var(--line); margin-top:.8rem; }
+.sw-squad-preparation [data-squad-prep-body]>button { display:inline-flex; width:auto; border:1px solid var(--line); padding:.5rem .8rem; }
+.sw-squad-preparation [data-squad-prep-status] { margin-left:.75rem; }
+.sw-squad-preparation textarea { display:block; width:100%; box-sizing:border-box; color:var(--text); background:var(--bg); border:1px solid var(--line); padding:.5rem; font:inherit; }

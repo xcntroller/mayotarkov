@@ -1,6 +1,7 @@
 import {hostRequest} from './hosted-profile.js';
 import {makeSquadSnapshot, parseSquadSnapshot, compareSquad} from './squad-progress.js';
 import {cachedAtlas, loadMaps} from './maps.js';
+import {squadProgressOnly} from './squad-preparation.js';
 
 const localKey = 'mayotarkov.squad-local.v1';
 const shareKey = 'mayotarkov.squad-sharing.v1';
@@ -36,8 +37,8 @@ export function createSquadClient({
   api=hostRequest, publish=publishRequest, now=Date.now, atlas=loadMaps
 }={}) {
   let local={members:[],selection:{}}, share=null;
-  let hostedMembers=[], ownerMessage='', shareMessage='', notice='';
-  let reading=null, sending=null, lastFetch=-Infinity, lastSend=-Infinity, ownerEpoch=0;
+  let hostedMembers=[], ownerMessage='', shareMessage='', notice='', roomName=null, roomRevision=null, roomLink='', pendingInvite='';
+  let roomChanging=false, reading=null, sending=null, lastFetch=-Infinity, lastSend=-Infinity, ownerEpoch=0;
   let inviteCode='', lastPublished='', lastReceipt=0, lastSuccess=0, forcedPause='';
   let cache;
   const atlasAttempted=new Set();
@@ -61,7 +62,7 @@ export function createSquadClient({
       }
       const saved=JSON.parse(storage()?.getItem(shareKey) || 'null');
       if (saved && cleanName(saved.name) && invitePattern.test(saved.token) && validScope(saved.scope)) {
-        share={name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true};
+        share={name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true,preparation:saved.preparation===true,...(invitePattern.test(saved.roomInvite || '') && {roomInvite:saved.roomInvite})};
       }
     } catch { storageWarning='Squad settings are unavailable in this browser.'; }
   }
@@ -94,7 +95,7 @@ export function createSquadClient({
     try {
       const saved=JSON.parse(storage().getItem(shareKey) || 'null');
       const before=share?.token;
-      share=saved && cleanName(saved.name) && invitePattern.test(saved.token) && validScope(saved.scope) ? {name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true} : null;
+      share=saved && cleanName(saved.name) && invitePattern.test(saved.token) && validScope(saved.scope) ? {name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true,preparation:saved.preparation===true,...(invitePattern.test(saved.roomInvite || '') && {roomInvite:saved.roomInvite})} : null;
       if (share?.token!==before) { lastPublished=''; lastReceipt=0; lastSuccess=0; lastSend=-Infinity; }
       if (share?.token===forcedPause && share) share={...share,paused:true};
     } catch {
@@ -119,7 +120,7 @@ export function createSquadClient({
     }
     if (cache?.data===ctx.data && cache?.state===ctx.state && cache.scope===scope && cache.atlas===loaded && cache.readOnly===Boolean(ctx.readOnly) && time-cache.at<30_000) return cache.value;
     let value=null;
-    try { value=makeSquadSnapshot(ctx,'You',time); } catch { /* Oversized or unavailable catalogues are safe to browse. */ }
+    try { value=makeSquadSnapshot(ctx,'You',time,true); } catch { /* Oversized or unavailable catalogues are safe to browse. */ }
     cache={data:ctx.data,state:ctx.state,scope,atlas:loaded,readOnly:Boolean(ctx.readOnly),at:time,value};
     return value;
   }
@@ -132,7 +133,17 @@ export function createSquadClient({
       return {...row,compatible,selected:compatible && picks.has(row.id)};
     });
   }
+  function captureInvite() {
+    const hash=globalThis.location?.hash || '';
+    const code=/^#squad\?join=([A-Za-z0-9_-]{43})$/.exec(hash)?.[1];
+    if (!code) return;
+    pendingInvite=code;
+    // Fragments are never sent to the server; also remove the token from the
+    // displayed location once the local browser has captured it for consent.
+    globalThis.history?.replaceState(globalThis.history.state,'','#squad');
+  }
   function state(ctx) {
+    captureInvite();
     const h=hostStatus(ctx);
     const owner=h.authenticated===true;
     const rows=members(ctx);
@@ -141,8 +152,8 @@ export function createSquadClient({
       members:rows, selected:rows.filter(row=>row.selected).map(row=>row.snapshot),
       message:[notice,owner ? ownerMessage : shareMessage, storageWarning].filter(Boolean).join(' '),
       hosted:h.hosted===true, owner,
-      sharing:!owner && share ? {name:share.name,scope:share.scope,paused:share.paused,compatible:sameCharacter,receivedAt:lastReceipt || null} : null,
-      inviteCode:owner ? inviteCode : ''
+      sharing:!owner && share ? {name:share.name,scope:share.scope,paused:share.paused,preparation:share.preparation===true,compatible:sameCharacter,receivedAt:lastReceipt || null} : null,
+      inviteCode:owner ? inviteCode : '', roomName:owner ? roomName : null, roomLink:owner ? roomLink : '', pendingInvite:!owner && Boolean(pendingInvite)
     };
   }
   function summarize(ctx) {
@@ -204,27 +215,33 @@ export function createSquadClient({
     });
   }
   function forgetOwner() {
-    if (!hostedMembers.length && !ownerMessage && !inviteCode && !reading && lastFetch===-Infinity) return;
+    if (!hostedMembers.length && !ownerMessage && !inviteCode && !roomName && !roomLink && !reading && lastFetch===-Infinity) return;
     ownerEpoch++;
     reading=null;
     hostedMembers=[];
     ownerMessage='';
     inviteCode='';
+    roomName=null; roomRevision=null; roomLink='';
     lastFetch=-Infinity;
     changed();
   }
   async function refresh(ctx, force=false) {
     if (!hostStatus(ctx).authenticated) { forgetOwner(); return; }
+    if (roomChanging) return;
     if (reading) return reading;
     if (!force && now()-lastFetch<15_000) return;
     lastFetch=now();
     const epoch=ownerEpoch;
     reading=(async()=>{
-      let before=JSON.stringify([hostedMembers,ownerMessage]);
+      let before=JSON.stringify([hostedMembers,ownerMessage,roomName,roomRevision,roomLink]);
       try {
         const response=await api('/squad/members');
         if (epoch!==ownerEpoch || !hostStatus(current ? current() : ctx).authenticated) return;
         hostedMembers=normalizeHostRows(response.members);
+        roomName=cleanName(response.roomName,60) || null;
+        const revision=memberPattern.test(response.roomRevision || '') ? response.roomRevision : null;
+        if (revision!==roomRevision) roomLink='';
+        roomRevision=revision;
         ownerMessage='';
         // Drop revoked hosted selections; keep other game-mode selections.
         const valid=new Set([...hostedMembers,...local.members].map(row=>row.id));
@@ -233,17 +250,52 @@ export function createSquadClient({
         if (epoch!==ownerEpoch) return;
         if (error.status===401 || error.status===403) {
           hostedMembers=[];
-          inviteCode='';
+          inviteCode=''; roomName=null; roomRevision=null; roomLink='';
         }
         ownerMessage='Could not refresh hosted squad progress.';
       } finally {
         if (epoch===ownerEpoch) {
           reading=null;
-          if (before!==JSON.stringify([hostedMembers,ownerMessage])) changed();
+          if (before!==JSON.stringify([hostedMembers,ownerMessage,roomName,roomRevision,roomLink])) changed();
         }
       }
     })();
     return reading;
+  }
+  async function createRoom(ctx,name) {
+    if (!hostStatus(ctx).authenticated) throw new Error('Sign in as the host owner to create a squad.');
+    if (!cleanName(name,60)) throw new Error('Enter a squad name.');
+    if (roomChanging) return;
+    roomChanging=true;
+    const epoch=ownerEpoch;
+    try {
+      if (reading) await reading;
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
+      const result=await api('/squad/room','POST',{name:name.trim()});
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
+      if (!invitePattern.test(result.token) || !cleanName(result.name,60) || !memberPattern.test(result.revision)) throw new Error('The host returned an invalid invitation.');
+      roomName=result.name;
+      roomRevision=result.revision;
+      roomLink=globalThis.location.origin+'/#squad?join='+result.token;
+      notice='Invitation link created. Send it privately to your friends.';
+      changed();
+    } finally { roomChanging=false; }
+    await refresh(ctx,true);
+  }
+  async function revokeRoomInvite(ctx) {
+    if (!hostStatus(ctx).authenticated || roomChanging) return;
+    roomChanging=true;
+    const epoch=ownerEpoch;
+    try {
+      if (reading) await reading;
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
+      await api('/squad/room/invite','DELETE');
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
+      roomLink=''; roomRevision=null;
+      notice='Invitation link revoked. Existing squad members remain.';
+      changed();
+    } finally { roomChanging=false; }
+    await refresh(ctx,true);
   }
   async function invite(ctx,name) {
     if (!hostStatus(ctx).authenticated) throw new Error('Sign in as host owner to invite friends.');
@@ -302,7 +354,7 @@ export function createSquadClient({
       if (!shareMessage) { shareMessage='Progress is unavailable for this character catalogue.'; changed(); }
       return false;
     }
-    const candidate={...base,name:binding.name};
+    const candidate={...(binding.preparation ? base : squadProgressOnly(base)),name:binding.name};
     const signature=JSON.stringify({...candidate,updatedAt:0});
     if (!force && signature===lastPublished && time-lastSuccess<5*60_000) return true;
     lastSend=time;
@@ -318,8 +370,17 @@ export function createSquadClient({
         if (share?.token!==binding.token || !eligible(latest,share)) return false;
         const latestBase=snapshot(latest);
         if (!latestBase) throw new Error('Progress unavailable');
-        const progress=parseSquadSnapshot({...latestBase,name:binding.name},now());
-        const result=await publish(binding.token,'PUT',progress);
+        const progress=parseSquadSnapshot({...((share.preparation===true) ? latestBase : squadProgressOnly(latestBase)),name:binding.name,updatedAt:now()},now());
+        const roomInvite=share.roomInvite;
+        const result=roomInvite ? await api('/squad/join','POST',{invite:roomInvite,token:share.token,snapshot:progress}) : await publish(binding.token,'PUT',progress);
+        if (roomInvite && share?.token===binding.token) {
+          reloadShare();
+          if (share?.token===binding.token) {
+            const {roomInvite:_,...joined}=share;
+            if (saveShare(joined)) share=joined;
+            pendingInvite='';
+          }
+        }
         if (share?.token!==binding.token) return false;
         lastPublished=JSON.stringify({...progress,updatedAt:0});
         lastSuccess=time;
@@ -347,12 +408,21 @@ export function createSquadClient({
     })();
     return sending;
   }
-  async function join(ctx,name,token) {
+  function newMemberToken() {
+    const bytes=globalThis.crypto.getRandomValues(new Uint8Array(32));
+    return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  }
+  async function joinRoom(ctx,name,includePreparation=false) {
+    captureInvite();
+    if (!pendingInvite) throw new Error('Open the squad invitation link first.');
+    return join(ctx,name,newMemberToken(),includePreparation,pendingInvite);
+  }
+  async function join(ctx,name,token,includePreparation=false,roomInvite='') {
     reloadShare();
     const alias=cleanName(name);
     if (!alias || typeof token!=='string' || !invitePattern.test(token.trim())) throw new Error('Enter a name and a valid invitation code.');
     if (share) throw new Error('Leave your existing squad invitation before joining another.');
-    const binding={name:alias,token:token.trim(),scope:scopeOf(ctx),paused:false};
+    const binding={name:alias,token:token.trim(),scope:scopeOf(ctx),paused:false,preparation:includePreparation===true,...(invitePattern.test(roomInvite) && {roomInvite})};
     if (!validScope(binding.scope) || !eligible(ctx,binding)) throw new Error('Use an active character on the host while signed out of the owner account.');
     share=binding;
     forcedPause='';
@@ -366,6 +436,20 @@ export function createSquadClient({
       saveShare(null);
       changed();
     }
+  }
+  async function setPreparation(ctx, enabled) {
+    reloadShare();
+    if (!share || hostStatus(ctx).authenticated || share.preparation===enabled) return false;
+    const next={...share,preparation:enabled===true};
+    if (!saveShare(next)) { changed(); return false; }
+    share=next;
+    notice='Preparation sharing preference updated.';
+    changed();
+    if (sending) await sending;
+    reloadShare();
+    const latest=current() || ctx;
+    if (eligible(latest,share)) await send(latest,share,true);
+    return true;
   }
   function pause(ctx) {
     reloadShare();
@@ -415,6 +499,6 @@ export function createSquadClient({
     if (previous!==JSON.stringify(share)) changed();
     if (eligible(ctx,share)) void send(ctx,share);
   }
-  return {state,snapshot,summarize,select,importProgress,removeLocal,refresh,invite,revoke,join,pause,leave,tick,pauseForOwner,
+  return {state,snapshot,summarize,select,importProgress,removeLocal,refresh,createRoom,revokeRoomInvite,invite,revoke,join,joinRoom,setPreparation,pause,leave,tick,pauseForOwner,
     dismissInvite(){ inviteCode=''; changed(); }};
 }

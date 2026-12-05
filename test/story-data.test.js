@@ -6,6 +6,7 @@ import { MODES, snapshotFile } from '../src/modes.js';
 import { loadData, refreshData } from '../src/data.js';
 import { questAvailability } from '../src/availability.js';
 import { withTaskCatalog } from '../src/task-catalog.js';
+import { retiredQuestIds } from '../src/quest-retirements.js';
 import reference from '../src/story-chapters.json' with { type: 'json' };
 
 const snapshots = {};
@@ -21,7 +22,8 @@ test('every supported mode combines the chapter catalogue with its own side task
     const story = merged.quests.filter(q => q.kind === 'story');
     const side = merged.quests.filter(q => q.kind === 'side');
     assert.equal(story.length, reference.chapters.length);
-    assert.deepEqual(side.filter(q => !q.supplement).map(q => q.id), snapshot.quests.map(q => q.id));
+    const currentNative = snapshot.quests.filter(q => !retiredQuestIds(mode).has(q.id));
+    assert.deepEqual(side.filter(q => !q.supplement).map(q => q.id), currentNative.map(q => q.id));
     assert.equal(new Set(merged.quests.map(q => q.id)).size, merged.quests.length);
     assert.equal(merged.storySource, reference.source);
     assert.equal(snapshot.quests[0].kind, undefined);

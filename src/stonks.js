@@ -1,3 +1,4 @@
+import { retiredUnlockNotice } from './market-data.js';
 import { MODES, providerMode, KORD_FINALE_URL } from './modes.js';
 import { esc, formatMoney as money, icon, thumb } from './ui.js';
 import { enrichDiscountHistory } from './market-history.js';
@@ -47,7 +48,7 @@ function quoteEvidence(row, ctx, market) {
   const cap = row.strategy === 'trader' ? (row.finaleQuote ? 'No purchase cap during the finale.' :
     (Number.isSafeInteger(offer.buyLimit) && offer.buyLimit > 0 ? 'Personal cap ' + whole.format(offer.buyLimit) + ' per restock.' : 'Personal cap unlisted.')) : '';
   const unlock = row.strategy === 'trader' && !row.finaleQuote ? offer.vendor + ' LL' + offer.level +
-    (offer.taskUnlock ? ' · ' + (ctx.data.quests?.find(q => q.id === offer.taskUnlock)?.name || 'Quest unlock required') : '') : '';
+    (offer.taskUnlock ? ' · ' + (retiredUnlockNotice(offer.taskUnlock,ctx.data.source?.mode) || ctx.data.quests?.find(q => q.id === offer.taskUnlock)?.name || 'Quest unlock required') : '') : '';
   const trend = Number.isFinite(item.change) ? (item.change > 0 ? '+' : '') + whole.format(item.change) + '% over 48h' : '';
   return `<div class="st-detail-body"><div><h4>Trade calculation</h4><p>${esc(explanation)}</p>
     <dl><div><dt>Listing fee</dt><dd>${row.strategy === 'vendor' ? 'No flea listing' : money(row.fee)}</dd></div>

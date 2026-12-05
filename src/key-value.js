@@ -1,3 +1,4 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { currentQuest } from './event-catalog.js';
 import { editionObjectiveWaiver } from './editions.js';
 import { questScopes } from './needed-items.js';
@@ -6,7 +7,7 @@ import { recordedQuestStates } from './quest-milestones.js';
 import { objectiveDone } from './quests.js';
 import { fleaGates, marketState, quoteStatus } from './stonks-strategies.js';
 
-function timing(quest, objective, result, scope, checked) {
+function timing(quest, objective, result, scope, checked, locked) {
   if (scope || !result || result.status === 'needs-confirmation' || result.reasons?.some(r => r.state === 'unknown') && result.status !== 'active') {
     return ['uncertain',scope || 'Quest availability needs confirmation'];
   }
@@ -18,7 +19,7 @@ function timing(quest, objective, result, scope, checked) {
     if (Array.isArray(objective.raidPrerequisiteIds)) {
       if (!objective.raidPrerequisiteIds.every(id => checked.has(id))) return ['later','An earlier chapter step is still open'];
     } else {
-      const first = quest.objectives.find(o => o.type !== 'section' && !o.optional && !checked.has(o.id));
+      const first = quest.objectives.find(o => o.type !== 'section' && !o.optional && !checked.has(o.id) && !locked.has(o.id));
       if (quest.branching || quest.referenceCoverage?.partial) return ['uncertain','Confirm the current chapter step'];
       if (first !== objective) return ['later','An earlier chapter step is still open'];
     }
@@ -38,7 +39,7 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now()) {
   const {data,state} = ctx, owned = new Set(state.ownedKeys || []);
   const statuses = recordedQuestStates(state);
   const quests = (data.quests || []).filter(q => currentQuest(q,data,now));
-  const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular');
+  const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular',data.storySeasonVerified);
   const mapNames = new Set(maps.map(m => m.name));
   const assigned = new Map();
   for (const map of maps) {
@@ -65,8 +66,12 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now()) {
       q.gates?.modes?.length && !q.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode)) continue;
     const checked = new Set(state.completedObjectives?.[q.id] || []);
     const described = new Map();
+    const locked = new Set();
     for (const o of q.objectives || []) {
-      if (editionObjectiveWaiver(state,q.id,o.id)) checked.add(o.id);
+      if (q.kind === 'story' && storyObjectiveRoute(state,q.id,o).locked) {
+        locked.add(o.id);
+        checked.delete(o.id);
+      } else if (editionObjectiveWaiver(state,q.id,o.id)) checked.add(o.id);
     }
     for (const o of q.objectives || []) {
       const names = o.maps?.length ? o.maps : assigned.get(q.id + '/' + o.id) || [];
@@ -78,8 +83,8 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now()) {
         const used = described.get(name);
         if (correction?.remove) used.add(correction.remove);
         for (const group of [...groups,...options]) for (const id of group.itemIds) used.add(id);
-        if (checked.has(o.id) || objectiveDone(state,q.id,o,q.kind)) continue;
-        const [stage,why] = ctx.readOnly ? ['uncertain','Archived character'] : timing(q,o,result,scope,checked);
+        if (locked.has(o.id) || checked.has(o.id) || objectiveDone(state,q.id,o,q.kind)) continue;
+        const [stage,why] = ctx.readOnly ? ['uncertain','Archived character'] : timing(q,o,result,scope,checked,locked);
         const multipleLayouts = new Set([...names].map(questMapLayout)).size > 1;
         for (const group of groups) for (const id of group.itemIds) {
           const alternatives = group.itemIds.filter(other => other !== id);

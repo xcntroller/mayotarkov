@@ -1,3 +1,4 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { esc } from './ui.js';
 import { planUnlock, unlockLink } from './unlock-goals.js';
 import { goalTags } from './quest-labels.js';
@@ -80,12 +81,18 @@ function collect(ctx, includeAvailable) {
     if (status !== 'active' && !(includeAvailable && status === 'available')) continue;
     if (status === 'active' && (q.hasRaidFailureConditions || q.hasRaidFailureConditions === null)) activeFailures.push(q);
     const checked = new Set(ctx.state.completedObjectives?.[q.id] || []);
+    let objectives = q.objectives || [];
     if (q.kind === 'story') {
-      for (const objective of q.objectives || []) {
+      objectives = objectives.filter(o => {
+        if (!storyObjectiveRoute(ctx.state,q.id,o).locked) return true;
+        checked.delete(o.id);
+        return false;
+      });
+      for (const objective of objectives) {
         if (editionObjectiveWaiver(ctx.state, q.id, objective.id)) checked.add(objective.id);
       }
     }
-    const required = (q.objectives || []).filter(o => !o.optional && o.type !== 'section' && !checked.has(o.id));
+    const required = objectives.filter(o => !o.optional && o.type !== 'section' && !checked.has(o.id));
     for (const o of required) {
       if (!o.id || (q.kind !== 'story' && o.type && !sideActions.has(o.type))) continue;
       const maps = mapChoices(o, ctx.state.level, ordinaryMaps);
@@ -392,7 +399,8 @@ export function sweepSupplies(plan, state = {}, items = new Map()) {
       if (correction?.remove) attributed.add(correction.remove);
       for (const group of [...groups,...options]) {
         group.itemIds.forEach(id => attributed.add(id));
-        if (objective.optional && !done.includes(objective.id) && objective.maps?.includes(plan.map)) {
+        if (objective.optional && !done.includes(objective.id) && objective.maps?.includes(plan.map)
+          && !(quest.kind === 'story' && storyObjectiveRoute(state,quest.id,objective).locked)) {
           addKey(optional,group.itemIds,quest,group.note || group.condition || 'Optional objective · ' + objective.description,group.sourceUrl || correction?.source);
         }
       }

@@ -854,10 +854,50 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
   assert.equal(page.writes.mock.callCount(), writes);
 });
 
-test('the journal counts the current catalogue and counts required tasks on previously completed quests', async t => {
+test('side completion checks optional steps on reload, and older completion records can be reopened one step at a time', async t => {
+  const {regular} = await gameDataByMode();
+  const quest = sideTasks(regular).find(q => q.name === 'Saving the Mole');
+  const optional = quest.objectives.find(step => step.optional);
+  assert.ok(optional);
+  const load = browser(t), route = 'quests/side?quest=' + quest.id;
+  const step = id => `input[data-quest="${quest.id}"][data-objective="${id}"]`;
+  const button = `[data-complete="${quest.id}"]`;
+  const expected = quest.objectives.map(o => o.id);
+  const allChecked = view => expected.every(id => view.get(step(id)).checked);
+  const page = await load(route);
+  page.get(button).click();
+  assert.ok(allChecked(page));
+  assert.deepEqual(new Set(page.profile().completedObjectives[quest.id]),new Set(expected));
+  const restored = await load(route,undefined,page.window.localStorage);
+  assert.ok(allChecked(restored));
+  assert.equal(restored.get('.q-objective-section progress').value,expected.length);
+
+  const legacy = {completedQuests:[quest.id],questCompletedAt:{[quest.id]:100},
+    questLogReceipts:{[quest.id]:{time:100,status:'completed',owned:true}}};
+  const old = await load(route,legacy);
+  assert.ok(allChecked(old));
+  old.get(step(optional.id)).click();
+  const corrected = old.profile();
+  assert.ok(corrected.activeQuests.includes(quest.id));
+  assert.ok(corrected.trackedQuests.includes(quest.id));
+  assert.ok(!corrected.completedQuests.includes(quest.id));
+  assert.equal(corrected.questCompletedAt[quest.id],undefined);
+  assert.equal(corrected.questLogReceipts[quest.id].owned,false);
+  assert.deepEqual(new Set(corrected.completedObjectives[quest.id]),new Set(expected.filter(id => id !== optional.id)));
+  const reread = await load(route,undefined,old.window.localStorage);
+  for (const id of expected) assert.equal(reread.get(step(id)).checked,id !== optional.id);
+
+  const sparse = await load(route,{...legacy,completedObjectives:{[quest.id]:['older-objective']}});
+  sparse.get(button).click();
+  assert.ok(sparse.profile().activeQuests.includes(quest.id));
+  assert.ok(allChecked(sparse));
+  assert.deepEqual(new Set(sparse.profile().completedObjectives[quest.id]),new Set([...expected,'older-objective']));
+});
+
+test('the journal counts every current side objective on previously completed quests', async t => {
   const { regular } = await gameDataByMode();
-  const finished = regular.quests.find(quest => quest.objectives.some(obj => obj.optional) && quest.objectives.some(obj => !obj.optional));
-  const partial = regular.quests.find(quest => quest.id !== finished.id && quest.objectives.length);
+  const finished = sideTasks(regular).find(quest => quest.objectives.some(obj => obj.optional) && quest.objectives.some(obj => !obj.optional));
+  const partial = sideTasks(regular).find(quest => quest.id !== finished.id && quest.objectives.length);
   const known = partial.objectives[0].id;
   const page = await browser(t)('dashboard', {
     completedQuests: [finished.id, 'retired-id'],
@@ -867,7 +907,7 @@ test('the journal counts the current catalogue and counts required tasks on prev
     .find(el => el.textContent === label).nextElementSibling.textContent.trim();
   assert.equal(stat('Side tasks completed'), `1 / ${sideTasks(regular).length.toLocaleString('en-US')}`);
   const subtasks = sideTasks(regular).reduce((count, quest) => count + quest.objectives.length, 0);
-  assert.equal(stat('Side subtasks done'), `${finished.objectives.filter(obj => !obj.optional).length + 1} / ${subtasks.toLocaleString('en-US')}`);
+  assert.equal(stat('Side subtasks done'), `${finished.objectives.length + 1} / ${subtasks.toLocaleString('en-US')}`);
   assert.ok(Number(stat('Available side tasks')) > 0);
 });
 
@@ -1665,4 +1705,221 @@ test('a dossier unlock goal survives reload, prioritizes its prerequisite in Swe
   await waitForState(() => saved.window.document.querySelector('[data-unpin-unlock]'),'PvP restores its saved goal');
   saved.get('[data-unpin-unlock]').click();
   assert.equal(saved.profile().unlockGoal,null);
+});
+
+test('Storyline opens in availability order and keeps chapter order within each status', async t => {
+  const chapters = storyReference.chapters;
+  const byName = name => chapters.find(chapter => chapter.name === name).id;
+  const tour = byName('Tour'), ticket = byName('The Ticket'), boreas = byName('Boreas');
+  const page = await browser(t)('quests/storyline', {
+    name:'Operator',edition:'standard',faction:'USEC',
+    activeQuests:[boreas], completedQuests:[byName('Batya')], trackedQuests:[ticket],
+  });
+  const rows = () => [...page.window.document.querySelectorAll('.q-list [data-quest-select]')];
+  assert.equal(page.get('[data-q-filter="sort"]').value,'availability');
+  assert.equal(rows()[0].dataset.questSelect,boreas);
+  assert.equal(rows()[1].dataset.questSelect,tour);
+  assert.equal(rows().at(-1).dataset.questSelect,byName('Batya'));
+  const statuses = ['Active','Available','Locked','Needs confirmation','Failed','Completed'];
+  const order = rows().map(row => statuses.indexOf(row.querySelector('.q-status').textContent.trim()));
+  assert.ok(order.every(rank => rank >= 0));
+  assert.deepEqual(order,[...order].sort((a,b) => a-b));
+  const orderInChapter = new Map(chapters.map((q,i) => [q.id,i]));
+  for (let i=1;i<order.length;i++) if (order[i-1] === order[i]) {
+    assert.ok(orderInChapter.get(rows()[i-1].dataset.questSelect) < orderInChapter.get(rows()[i].dataset.questSelect));
+  }
+  setQuestFilter(page,'sort','chapter');
+  assert.deepEqual(rows().map(row => row.dataset.questSelect),chapters.map(q => q.id));
+  setQuestFilter(page,'sort','availability');
+  page.get('[data-quest-select="'+boreas+'"]').click();
+  page.get('[data-complete="'+boreas+'"]').click();
+  assert.equal(rows()[0].dataset.questSelect,tour);
+  assert.equal(rows().at(-1).dataset.questSelect,boreas);
+  assert.equal(page.get('.q-dossier h2').textContent,'Boreas');
+});
+
+test('Falling Skies keeps the shared pickup when correcting a route and restores each character’s choice',async t => {
+  const load = browser(t);
+  const chapter = '68cbcdc4c964ab83cc0c928e';
+  const route = 'quests/storyline?quest=' + chapter;
+  const pickup = '679cdee4ce3a208fee0ad65a', handover = '679cdee4ce3a208fee0ad65b', keep = '690177dcaaed5ef80cdcd1ef';
+  const option = id => '[data-story-choice="falling-skies-case"][value="'+id+'"]';
+  const step = id => '[data-objective="'+id+'"]';
+  const page = await load(route,{name:'Operator',edition:'standard',faction:'USEC',activeQuests:[chapter]});
+  page.get(step(pickup)).click();
+  page.get(option('keep-case')).click();
+  assert.ok(page.get(step(keep)).checked);
+  assert.ok(page.get(step(handover)).disabled);
+  assert.deepEqual(new Set(page.profile().completedObjectives[chapter]),new Set([pickup,keep]));
+
+  const restored = await load(route,undefined,page.window.localStorage);
+  assert.ok(restored.get(option('keep-case')).checked);
+  assert.ok(restored.get(step(keep)).checked);
+  restored.get(option('give-prapor')).click();
+  restored.get('[data-story-confirm-box]:not([hidden]) [data-story-cancel]').click();
+  assert.ok(restored.get(step(keep)).checked);
+  restored.get(option('give-prapor')).click();
+  restored.get('[data-story-confirm-box]:not([hidden]) [data-story-confirm]').click();
+  assert.ok(restored.get(step(handover)).checked);
+  assert.ok(restored.get(step(keep)).disabled);
+  assert.equal(restored.get(step(keep)).checked,false);
+  assert.deepEqual(new Set(restored.profile().completedObjectives[chapter]),new Set([pickup,handover]));
+
+  selectMode(restored,'pve');
+  await waitForState(()=>restored.window.document.title.includes('PvE') && restored.window.document.querySelector('[data-quest-select="'+chapter+'"]'),'PvE Storyline loaded');
+  restored.get('[data-quest-select="'+chapter+'"]').click();
+  assert.equal(restored.get(option('give-prapor')).checked,false);
+  assert.equal(restored.get(step(pickup)).checked,false);
+  selectMode(restored,'regular');
+  await waitForState(()=>restored.window.document.title.includes('PvP') && restored.window.document.querySelector('[data-quest-select="'+chapter+'"]'),'PvP Storyline loaded');
+  restored.get('[data-quest-select="'+chapter+'"]').click();
+  assert.ok(restored.get(option('give-prapor')).checked);
+});
+
+test('an older journal with both case outcomes preserves its evidence until the player resolves it', async t => {
+  const chapter = '68cbcdc4c964ab83cc0c928e';
+  const pickup = '679cdee4ce3a208fee0ad65a', give = '679cdee4ce3a208fee0ad65b', keep = '690177dcaaed5ef80cdcd1ef';
+  const page = await browser(t)('quests/storyline?quest=' + chapter, {
+    name:'Operator',edition:'standard',faction:'USEC',activeQuests:[chapter],completedObjectives:{[chapter]:[pickup,give,keep]},
+  });
+  const group = '[data-story-group="falling-skies-case"]';
+  assert.match(page.get(group).textContent,/conflict/i);
+  assert.equal(page.window.document.querySelector(group+' input[type=radio]:checked'),null);
+  const old = page.profile().completedObjectives[chapter];
+  assert.deepEqual(new Set(old),new Set([pickup,give,keep]));
+  page.get(group+' [value="keep-case"]').click();
+  const confirm = page.get(group+' [data-story-confirm-box]:not([hidden])');
+  assert.match(confirm.textContent,/Hand over the armored case to Prapor/);
+  assert.deepEqual(page.profile().completedObjectives[chapter],old);
+  confirm.querySelector('[data-story-confirm]').click();
+  assert.ok(page.get(group+' [value="keep-case"]').checked);
+  assert.deepEqual(new Set(page.profile().completedObjectives[chapter]),new Set([pickup,keep]));
+});
+
+test('the side catalogue and global search distinguish retired offers from their current replacements in each mode', async t => {
+  const page = await browser(t)('quests/side', {
+    faction:'USEC',edition:'standard',trackedQuests:['5c0be5fc86f774467a116593'],completedQuests:['639135b04ed9512be67647d7'],
+  });
+  const doc = page.window.document;
+  const replacements = [
+    ['64f5aac4b63b74469b6c14c2','Glory to CPSU'],
+    ['5a03153686f77442d90e2171','One-Way Ticket'],
+    ['5a0327ba86f77456b9154236','Fuel Shortage'],
+    ['5a03296886f774569778596a','I Need More Power'],
+    ['5a0449d586f77474e66227b7','Master Key'],
+    ['5a27bafb86f7741c73584017','Chemical Experiments'],
+    ['5bc4836986f7740c0152911c','The Tarkov Shooter - Part 5'],
+  ];
+  for (const mode of modes) {
+    if (mode !== 'regular') {
+      selectMode(page,mode);
+      await waitForState(() => doc.querySelector('.q-filters') && page.window.localStorage.getItem(modeKey) === mode,mode + ' side tasks loaded');
+    }
+    setQuestFilter(page,'scope','all');
+    for (const retired of ['Private Clinic','Spa Tour','Rite of Passage','Glory to CPSU - Part']) {
+      searchQuests(page,retired);
+      assert.equal(doc.querySelectorAll('[data-quest-select]').length,0,mode + ' catalogue: ' + retired);
+      globalSearch(page,retired);
+      assert.equal(doc.querySelectorAll('dialog [data-kind="Quest"]').length,0,mode + ' global search: ' + retired);
+      page.get('dialog [data-dismiss]').click();
+    }
+    for (const [id,name] of replacements) {
+      searchQuests(page,name);
+      assert.deepEqual([...doc.querySelectorAll('[data-quest-select]')].map(button => button.dataset.questSelect),[id],mode + ': ' + name);
+    }
+    globalSearch(page,'Glory to CPSU');
+    const results = [...doc.querySelectorAll('dialog [data-kind="Quest"]')];
+    assert.deepEqual(results.map(button => button.dataset.result),[replacements[0][0]]);
+    results[0].click();
+    await page.window.happyDOM.waitUntilComplete();
+    assert.equal(page.get('.q-dossier h2').textContent,'Glory to CPSU');
+    assert.equal(page.window.location.hash,'#quests/side?quest=' + replacements[0][0]);
+  }
+});
+
+test('a retired side dossier bookmark remains identifiable across reload and links back to current offers', async t => {
+  const old = '639135b04ed9512be67647d7', current = '64f5aac4b63b74469b6c14c2';
+  const load = browser(t);
+  const page = await load('quests/side?quest=' + current);
+  assert.equal(page.get('.q-dossier h2').textContent,'Glory to CPSU');
+  const route = 'quests/side?quest=' + old;
+  page.window.location.hash = route;
+  await page.window.happyDOM.waitUntilComplete();
+  assert.equal(page.window.location.hash,'#' + route);
+  assert.ok(page.get('[data-retired-quest]'));
+  assert.equal(page.window.document.querySelector('.q-dossier'),null);
+  page.get('[data-retired-quest] a[href="#quests/side"]').click();
+  await page.window.happyDOM.waitUntilComplete();
+  assert.equal(page.get('.q-workspace').classList.contains('shows-dossier'),false,'Browse returns to the mobile index even when another dossier was open');
+  page.window.location.hash = route;
+  await page.window.happyDOM.waitUntilComplete();
+
+  const reloaded = await load(route,undefined,page.window.localStorage);
+  assert.equal(reloaded.window.location.hash,'#' + route);
+  const notice = reloaded.get('[data-retired-quest]');
+  assert.equal(notice.getAttribute('role'),'status');
+  assert.match(notice.textContent,/retired|no longer offered/i);
+  assert.equal(reloaded.window.document.querySelector('.q-dossier'),null);
+  const back = notice.querySelector('a[href="#quests/side"]');
+  assert.ok(back);
+  back.click();
+  await reloaded.window.happyDOM.waitUntilComplete();
+  assert.equal(reloaded.window.location.hash,'#quests/side');
+  assert.ok(reloaded.get('.q-list'));
+  reloaded.window.location.hash = '#quests/side?quest=unknown-listed-nowhere';
+  await reloaded.window.happyDOM.waitUntilComplete();
+  assert.equal(reloaded.window.location.hash,'#quests/side');
+  assert.equal(reloaded.window.document.querySelector('[data-retired-quest]'),null);
+});
+
+test('two tabs reopening a legacy completed side quest retain each manual checklist correction', async t => {
+  const {regular}=await gameDataByMode();
+  const quest=sideTasks(regular).find(q=>q.name==='Saving the Mole');
+  const [a,b]=quest.objectives.filter(o=>o.optional).map(o=>o.id);
+  assert.ok(a && b);
+  const saved={name:'Before',faction:'USEC',edition:'standard',completedQuests:[quest.id],completedObjectives:{[quest.id]:['older-step']}};
+  const route='quests/side?quest='+quest.id, step=id=>'[data-objective="'+id+'"]';
+  const load=browser(t), first=await load(route,saved);
+  first.get(step(a)).click();
+  const afterFirst={...first.profile(),name:'Changed elsewhere'};
+  const expected=['older-step',...quest.objectives.map(o=>o.id).filter(id=>id!==a)];
+
+  const other=await load(route,saved);
+  other.window.localStorage.setItem(profileKey,JSON.stringify(afterFirst));
+  other.get(step(b)).click();
+  const afterBoth=other.profile();
+  assert.deepEqual(new Set(afterBoth.completedObjectives[quest.id]),new Set(expected.filter(id=>id!==b)));
+  assert.equal(afterBoth.name,'Changed elsewhere');
+  assert.equal(other.get(step(a)).checked,false);
+  assert.equal(other.get(step(b)).checked,false);
+  assert.ok(afterBoth.activeQuests.includes(quest.id));
+
+  const reopen=await load(route,saved);
+  reopen.window.localStorage.setItem(profileKey,JSON.stringify(afterBoth));
+  reopen.get('[data-complete="'+quest.id+'"]').click();
+  assert.deepEqual(reopen.profile().completedObjectives,afterBoth.completedObjectives);
+  assert.ok(reopen.profile().activeQuests.includes(quest.id));
+});
+
+test('a stale correction to an active side quest reopens its newer imported completion', async t => {
+  const {regular}=await gameDataByMode();
+  const quest=sideTasks(regular).find(q=>q.name==='Saving the Mole');
+  const optional=quest.objectives.find(o=>o.optional).id;
+  const saved={name:'Operator',edition:'standard',faction:'USEC',activeQuests:[quest.id],completedObjectives:{[quest.id]:[optional]}};
+  const page=await browser(t)('quests/side?quest='+quest.id,saved);
+  const receipt={time:100,status:'completed',owned:true};
+  page.window.localStorage.setItem(profileKey,JSON.stringify({...saved,activeQuests:[],completedQuests:[quest.id],
+    completedObjectives:{[quest.id]:['older-step']},questCompletedAt:{[quest.id]:100},trackedQuests:[],
+    questLogReceipts:{[quest.id]:receipt,unrelated:{...receipt,time:150}}}));
+  const selector='[data-objective="'+optional+'"]';
+  page.get(selector).click();
+  const next=page.profile();
+  assert.equal(page.get(selector).checked,false);
+  assert.deepEqual(new Set(next.completedObjectives[quest.id]),new Set(['older-step',...quest.objectives.map(o=>o.id).filter(id=>id!==optional)]));
+  assert.ok(next.activeQuests.includes(quest.id));
+  assert.ok(next.trackedQuests.includes(quest.id));
+  assert.ok(!next.completedQuests.includes(quest.id));
+  assert.equal(next.questCompletedAt[quest.id],undefined);
+  assert.deepEqual(next.questLogReceipts[quest.id],{...receipt,owned:false});
+  assert.deepEqual(next.questLogReceipts.unrelated,{...receipt,time:150});
 });

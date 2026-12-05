@@ -87,6 +87,22 @@ test('legacy measured standing is calibrated against already-recorded quests, th
   assert.equal(read({...later,traderStanding:{},traderStandingAtQuestDelta:{},edition:'unheard'}),0.8);
 });
 
+test('retiring a side quest preserves earned standing, calibrated readings and prior trader contact', () => {
+  const former = task('retired',[reward(jaeger,0.03)],{trader:'Jaeger',traderId:jaeger});
+  const before = {...data,quests:[...data.quests, former]};
+  const after = {...data,retiredQuestHistory:{[former.id]:former}};
+  const profile = {...blank,completedQuests:[former.id]};
+  const measured = initializeTraderCalibrations(before,{...profile,traderStanding:{[jaeger]:0.23}});
+  assert.equal(current(profile,jaeger,after).standing.value,current(profile,jaeger,before).standing.value);
+  assert.equal(current(measured,jaeger,after).standing.value,0.23);
+  const accepted = current({...blank,activeQuests:[former.id]},jaeger,after);
+  assert.equal(accepted.accessible,true);
+  assert.equal(accepted.automaticQuestId,undefined);
+  assert.equal(accepted.standing.value,0);
+  assert.equal(current({...blank,failedQuests:[former.id]},jaeger,after).accessible,false);
+  assert.equal(current(blank,jaeger,after).accessible,false);
+});
+
 test('recorded loyalty stays as entered on migration, and can rise only when a new higher tier is earned', () => {
   const all = {...blank,completedQuests:['first','second'],traderLevels:{[therapist]:1}};
   const oldLower = initializeTraderCalibrations(data,all);

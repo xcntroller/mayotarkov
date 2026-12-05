@@ -201,8 +201,9 @@ test('Falling Skies distinguishes edition waivers from recorded chapter steps wh
   ctx.state.edition = 'standard';
   ctx.openQuest(chapter.id);
   const progress = () => get('.q-objective-section progress');
+  const sharedCount = chapter.objectives.length - 2; // The two custody alternatives enter the meter only when chosen.
   assert.equal(get(selector).checked, false);
-  assert.equal(progress().max, chapter.objectives.length);
+  assert.equal(progress().max, sharedCount);
   get(selector).click();
   assert.equal(progress().value, 1);
   ctx.update({ edition: 'prepare-for-escape' });
@@ -210,13 +211,13 @@ test('Falling Skies distinguishes edition waivers from recorded chapter steps wh
   const waived = get('.q-waived-step');
   assert.match(waived.textContent, /Reach Loyalty Level 2 with Prapor\s+Waived by edition/);
   assert.match(waived.querySelector('a').href, /Falling_Skies/);
-  assert.equal(progress().max, chapter.objectives.length - 1);
+  assert.equal(progress().max, sharedCount - 1);
   assert.equal(progress().value, 0);
   assert.deepEqual(ctx.state.completedObjectives[chapter.id], [step.id]);
   ctx.update({ edition: 'left-behind' });
   assert.equal(get(selector).checked, true);
   assert.equal(container.querySelector('.q-waived-step'), null);
-  assert.equal(progress().max, chapter.objectives.length);
+  assert.equal(progress().max, sharedCount);
   assert.equal(progress().value, 1);
 });
 

@@ -1,3 +1,4 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { focusQuest, objectiveDone } from './quests.js';
 import { MODES, questMapFile } from './modes.js';
 import { statusNames } from './quest-labels.js';
@@ -46,8 +47,13 @@ export function loadMaps(mode = 'regular', seasonId) {
   return requests.get(key);
 }
 
-const hasPosition = (map, id) => map.locations.some(p => p.questId === id && validPoint(p));
-const hasMapAssignment = (map, id) => map.unpositioned?.some(p => (p.kind === 'story-map' || p.kind === 'supplement-map') && p.questId === id);
+function mapObjectiveIds(quest, state) {
+  if (quest?.kind !== 'story' || !state) return null;
+  return new Set(quest.objectives.filter(o => !storyObjectiveRoute(state,quest.id,o).locked).map(o => o.id));
+}
+const matchesQuest = (point, id, allowed) => point.questId === id && (!allowed || allowed.has(point.objectiveId));
+const hasPosition = (map, id, allowed) => map.locations.some(p => matchesQuest(p,id,allowed) && validPoint(p));
+const hasMapAssignment = (map, id, allowed) => map.unpositioned?.some(p => (p.kind === 'story-map' || p.kind === 'supplement-map') && matchesQuest(p,id,allowed));
 const mergedAtlases = new WeakMap();
 
 // The community survey uses native game X/Z. Its floor indices do not identify our calibrated layers.
@@ -98,6 +104,7 @@ function mapsWithCatalog(atlas, quests) {
 function mapEligible(availability, id) {
   if (!availability) return true;
   const record = availability.get(id);
+  if (record?.status === 'blocked' && record.reasons?.some(reason => reason.storyPath)) return false;
   return (!record?.eventStatus || record.eventStatus === 'active')
     && Object.hasOwn(statusNames,record?.status) && record.status !== 'needs-confirmation';
 }
@@ -108,9 +115,11 @@ function inQuestScope(id, availability, scope, tracked) {
   if (scope === 'playable') return status === 'available' || status === 'active';
   return scope === 'all' || scope === status;
 }
-export function hasQuestMap(id, mode = 'regular', seasonId, quests, availability) {
-  if (quests?.find(quest => quest.id === id)?.kind === 'event' && availability?.get(id)?.eventStatus !== 'active') return false;
-  return mapEligible(availability,id) && Boolean(mapsWithCatalog(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id) || hasMapAssignment(map,id)));
+export function hasQuestMap(id, mode = 'regular', seasonId, quests, availability, state) {
+  const quest = quests?.find(q => q.id === id);
+  if (quest?.kind === 'event' && availability?.get(id)?.eventStatus !== 'active') return false;
+  const allowed = mapObjectiveIds(quest,state);
+  return mapEligible(availability,id) && Boolean(mapsWithCatalog(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id,allowed) || hasMapAssignment(map,id,allowed)));
 }
 const mapsFor = ctx => mapsWithCatalog(cachedAtlas(ctx.mode || 'regular', ctx.data.source?.season?.id), ctx.data.quests);
 const categoryName = q => q.kind === 'story' ? 'Story chapter' : q.kind === 'event' ? ['Event task',q.eventName].filter(Boolean).join(' · ') : 'Side task';
@@ -143,13 +152,13 @@ function setPoint(map, index) {
   view.extractId = '';
   showFloor(map, point);
 }
-function selectQuest(map, questId, preserveFloor = false) {
+function selectQuest(map, questId, allowed, preserveFloor = false) {
   view.quest = questId;
   view.extractId = '';
   view.point = -1;
   if (!questId) return;
-  let index = map.locations.findIndex(p => p.questId === questId && validPoint(p) && compatibleWithFloor(map, p, view.floor));
-  if (index < 0 && !preserveFloor) index = map.locations.findIndex(p => p.questId === questId && validPoint(p));
+  let index = map.locations.findIndex(p => matchesQuest(p,questId,allowed) && validPoint(p) && compatibleWithFloor(map, p, view.floor));
+  if (index < 0 && !preserveFloor) index = map.locations.findIndex(p => matchesQuest(p,questId,allowed) && validPoint(p));
   if (index >= 0) setPoint(map, index);
 }
 function chooseMap(ctx) {
@@ -174,7 +183,8 @@ function chooseMap(ctx) {
     const starterMap = maps.find(m => m.slug === 'ground-zero') || maps[0];
     const requested = maps.find(m => m.slug === slug || m.id === slug || m.name === slug);
     const ordered = [starterMap, ...maps.filter(m => m !== starterMap)];
-    const questMap = quest && (ordered.find(m => hasPosition(m, quest)) || ordered.find(m => hasMapAssignment(m, quest)));
+    const allowed = mapObjectiveIds(quest && ctx.data.quests.find(q => q.id === quest),ctx.state);
+    const questMap = quest && (ordered.find(m => hasPosition(m,quest,allowed)) || ordered.find(m => hasMapAssignment(m,quest,allowed)));
     const previous = switching && maps.find(m => m.id === view.mapId);
     const map = requested || questMap || previous || starterMap;
     setMap(map);
@@ -183,7 +193,7 @@ function chooseMap(ctx) {
     if (params?.get('layer') === 'extracts') view.extractsOpen = true;
     const requestedFloor = floors(map).find(floor => floor.id === params?.get('floor'));
     if (requestedFloor) view.floor = requestedFloor.id;
-    selectQuest(map, quest || '', Boolean(requestedFloor));
+    selectQuest(map,quest || '',allowed,Boolean(requestedFloor));
   }
   return maps.find(m => m.id === view.mapId);
 }
@@ -212,7 +222,7 @@ function mapRecords(ctx) {
   function record(row, index) {
     const quest = quests.get(row.questId);
     const objective = quest?.objectives?.find(o => o.id === row.objectiveId);
-    if (!objective) return;
+    if (!objective || quest.kind === 'story' && storyObjectiveRoute(ctx.state,quest.id,objective).locked) return;
     if (!questGroups.has(quest.id)) questGroups.set(quest.id, {quest, byObjective: new Map()});
     const group = questGroups.get(quest.id).byObjective;
     if (!group.has(objective.id)) group.set(objective.id, {objective, points: []});
@@ -668,7 +678,8 @@ export function bindMaps(ctx, container) {
       const map = mapsFor(ctx).find(m => m.id === event.target.value);
       if (map) setMap(map);
     } else if (key === 'quest') {
-      selectQuest(activeMap(),mapEligible(ctx.availability,event.target.value) ? event.target.value : '');
+      const id = event.target.value;
+      selectQuest(activeMap(),mapEligible(ctx.availability,id) ? id : '',mapObjectiveIds(ctx.data.quests.find(q => q.id === id),ctx.state));
       resetCamera();
     }
     else if (key === 'floor') { view.floor = event.target.value; view.point = -1; view.extractId = ''; }

@@ -1,6 +1,7 @@
 import { withEventCatalog } from './event-catalog.js';
 import { withKappaRoute } from './kappa.js';
 import { withQuestStartReference } from './quest-start-reference.js';
+import { outdatedQuestVersion, retiredQuestHistory, retiredQuestIds, retirementSource } from './quest-retirements.js';
 import lightkeeper from './lightkeeper.json' with {type:'json'};
 
 function addAccessChain(quests, mode) {
@@ -45,14 +46,16 @@ export function withTaskCatalog(data, reference) {
   const mode = data.source.mode;
   const season = data.source.season?.id;
   const scope = mode === 'seasonal' ? mode + '/' + (season || '') : mode;
-  if (data.storySource === reference.source && data.storyScope === scope) return data;
+  if (data.storySource === reference.source && data.storyScope === scope && data.retirementSource === retirementSource) return data;
   const applies = record => (!record.modes || record.modes.includes(mode))
     && (mode !== 'seasonal' || !record.seasonIds || record.seasonIds.includes(season));
   const chapters = reference.source.modes.includes(mode) ? reference.chapters.filter(applies) : [];
   const chapterIds = new Set(reference.chapters.map(chapter => chapter.id));
   const eventCatalog = withEventCatalog(data);
   const eventQuests = eventCatalog.quests.filter(quest => quest.kind === 'event');
-  const providerTasks = eventCatalog.quests.filter(quest => quest.kind !== 'story' && quest.kind !== 'event' && quest.supplement !== 'lightkeeper');
+  const retired = retiredQuestIds(mode);
+  const providerTasks = eventCatalog.quests.filter(quest => quest.kind !== 'story' && quest.kind !== 'event'
+    && quest.supplement !== 'lightkeeper' && !retired.has(quest.id) && !outdatedQuestVersion(quest));
   const nativeById = new Map(providerTasks.map(quest => [quest.id, quest]));
   const side = providerTasks.filter(quest => !chapterIds.has(quest.id)).map(quest =>
     quest.kind === 'side' ? quest : { ...quest, kind: 'side' });
@@ -87,6 +90,7 @@ export function withTaskCatalog(data, reference) {
 
   const storySeasonVerified = mode === 'seasonal' ? Boolean(season && reference.source.seasonIds?.includes(season)) : null;
   const catalog = withQuestStartReference({ ...data, quests: [...addAccessChain(side, mode), ...story, ...eventQuests],
+    retirementSource, retiredQuestHistory: retiredQuestHistory(mode),
     storySource: reference.source, storyScope: scope, storySeasonVerified });
   const permanent = withKappaRoute({ ...catalog, quests: catalog.quests.filter(q => q.kind !== 'event') });
   return { ...permanent, events: eventCatalog.events, quests: [...permanent.quests, ...catalog.quests.filter(q => q.kind === 'event')] };

@@ -269,8 +269,8 @@ test('the inspector identifies the trader and shows canonical objective state fo
   const card = body.querySelector(`[data-qm-quest="${quest.id}"]`);
   assert.equal(card.querySelector('summary img').getAttribute('src'), quest.traderImage);
   assert.match(card.querySelector('summary').textContent, /Mechanic/);
-  assert.equal(card.querySelector(`[data-qm-objective="${optionalId}"]`).classList.contains('is-done'), false);
-  assert.ok(card.querySelector('.qm-objective-row.is-done'));
+  assert.ok(card.querySelector(`[data-qm-objective="${optionalId}"]`).classList.contains('is-done'));
+  assert.equal(card.querySelector('.qm-objective-row:not(.is-done)'),null);
   assert.ok(card.querySelector('.qm-unplaced [data-qm-objective]'));
   const jump = card.querySelector('[data-qm-jump]');
   const index = jump.dataset.qmJump;

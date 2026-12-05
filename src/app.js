@@ -1,3 +1,4 @@
+import { editsStoryBranch, mergeStoryProgress, normalizeStoryChoices, storyProfileMode } from './story-choices.js';
 import { hasEditionStanding, isEdition, signedStanding, traderStanding } from './editions.js';
 import { bindCharacterFields, characterFields, readCharacterFields } from './profile-setup.js';
 import { nextEventBoundary } from './event-catalog.js';
@@ -6,7 +7,7 @@ import { questAvailability } from './availability.js';
 import { calibrateTraderMeasurements, initializeTraderCalibrations, questStandingTotals, traderProgress } from './quest-milestones.js';
 import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MODES, providerMode } from './modes.js';
 import { loadData, refreshData } from './data.js';
-import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
+import { renderProgress, bindProgress, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
 import { renderBuilds, bindBuilds } from './builds.js';
@@ -80,8 +81,9 @@ function context() {
       const raidPlan = saveSweep(plan);
       if (raidPlan && !isSeasonReadOnly()) { update({raidPlan}); go('dashboard'); }
     },
+    updateSideQuest:update,
     openProfile: (id, metric) => showOverlay('profile',id,metric),
-    hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
+    hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability,state); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
     questTab, eventEntry: routeEntry, eventParams: params, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
     openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: params, mapEntry: routeEntry, setMapParams,
@@ -252,13 +254,14 @@ function readProfile(fallback) {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     ownedKeys:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
-    completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
+    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (!saved || typeof saved !== 'object') return fallback || initial;
     Object.assign(initial,normalizeHideoutShopping(saved));
+    initial.storyChoices = normalizeStoryChoices(saved.storyChoices);
     initial.raidPlan = normalizeRaidPlan(saved.raidPlan);
     initial.raidReport = normalizeRaidReport(saved.raidReport);
     initial.unlockGoal = normalizeUnlockGoal(saved.unlockGoal);
@@ -363,16 +366,31 @@ function applyProfileChange(latest, previous, patch) {
       merged[key][id] = key === 'completedObjectives' ? applySelection(latest[key][id] || [],previous[key][id] || [],value) : value;
     }
   }
-  return merged;
+  return mergeStoryProgress(latest,previous,patch,merged);
 }
 function update(patch, traderMeasurements) {
+  const previous = state;
+  if ((typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
+    const key = storageKey;
+    return window.navigator.locks.request(key + '.journal-write',() => {
+      if (key === storageKey && !pendingMode) saveChange(previous,patch,traderMeasurements);
+    });
+  }
+  saveChange(previous,patch,traderMeasurements);
+}
+function saveChange(previous,patch,traderMeasurements) {
   if (isSeasonReadOnly()) {
     renderPage();
     if (overlay === 'item' && dialog.open) fillItem();
     return;
   }
   const latest = storageFailed ? state : readProfile(state);
-  state = applyProfileChange(latest,state,protectManualQuestLogEdits(state,patch));
+  if (typeof patch === 'function') {
+    previous = latest;
+    patch = patch(latest);
+    if (!patch || !Object.keys(patch).length) return;
+  }
+  state = applyProfileChange(latest,previous,protectManualQuestLogEdits(previous,patch));
   if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);
   if (['activeQuests','failedQuests','completedQuests','completedObjectives','traderLevels','traderStanding','level','confirmedGates'].some(key => Object.hasOwn(patch,key))) {
     state.raidReport = updateRaidReport(data,latest,state,'journal');
@@ -494,8 +512,13 @@ function renderPage() {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],
     events: [renderEvents,bindEvents], unlock:[renderUnlockPlan,bindUnlockPlan], map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep],
   };
+  const notices = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '');
   if (requestedQuestId && isDossier()) {
     const quest = data.quests.find(q => q.id === requestedQuestId);
+    if (!quest && Object.hasOwn(data.retiredQuestHistory || {},requestedQuestId)) {
+      content.innerHTML = notices + questHeader(ctx) + renderRetiredQuest(ctx);
+      return;
+    }
     if (quest?.kind === 'event') { visitQuest(quest.id); return; }
     if (quest && (quest.kind === 'story') === (questTab === 'storyline')) focusQuest(quest.id);
     else setSelectedQuest('');
@@ -503,8 +526,7 @@ function renderPage() {
   }
   const inQuests = currentRoute === 'quests';
   const [render,bind] = inQuests ? questViews[questTab] : views[currentRoute];
-  content.innerHTML = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '') +
-    (inQuests ? questHeader(ctx) : '') + render(ctx);
+  content.innerHTML = notices + (inQuests ? questHeader(ctx) : '') + render(ctx);
   bind?.(ctx,content);
   if (isDossier() || questTab === 'unlock') prepareQuestIndex();
 }

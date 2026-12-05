@@ -1,0 +1,616 @@
+{
+  "version": 1,
+  "reviewedAt": "2026-12-05",
+  "endingGroupId": "ticket-ending",
+  "sources": {
+    "tour": "https://escapefromtarkov.fandom.com/wiki/Tour",
+    "falling-skies": "https://escapefromtarkov.fandom.com/wiki/Falling_Skies",
+    "batya": "https://escapefromtarkov.fandom.com/wiki/Batya",
+    "the-unheard": "https://escapefromtarkov.fandom.com/wiki/The_Unheard",
+    "blue-fire": "https://escapefromtarkov.fandom.com/wiki/Blue_Fire",
+    "they-are-already-here": "https://escapefromtarkov.fandom.com/wiki/They_Are_Already_Here",
+    "accidental-witness": "https://escapefromtarkov.fandom.com/wiki/Accidental_Witness",
+    "the-labyrinth": "https://escapefromtarkov.fandom.com/wiki/The_Labyrinth_(story_chapter)",
+    "the-ticket": "https://escapefromtarkov.fandom.com/wiki/The_Ticket",
+    "boreas": "https://escapefromtarkov.fandom.com/wiki/Boreas",
+    "tracker": "https://tarkovtracker.org/api/tarkov/editions?gameMode=regular",
+    "pve": "https://tarkovtracker.org/api/tarkov/editions?gameMode=pve",
+    "seasonal": "https://tarkovtracker.org/api/tarkov/editions?gameMode=pvp-season",
+    "endings": "https://escapefromtarkov.fandom.com/wiki/Endings",
+    "case-guide": "https://tarkovforge.com/story-guide/falling-skies",
+    "batya-guide": "https://tarkovforge.com/story-guide/batya",
+    "fragment-guide": "https://tarkov.help/en/quest/blue-fire",
+    "station-guide": "https://tarkov.help/en/quest/they-are-already-here",
+    "ticket-guide": "https://tarkovforge.com/story-guide/the-ticket",
+    "ticket-branch-guide": "https://timesaver.gg/blog/tarkov-the-ticket-quest-guide",
+    "ticket-walkthrough": "https://consolepcgaming.com/escape-from-tarkov-the-ticket-quest-guide/",
+    "choose-friends": "https://escapefromtarkov.fandom.com/wiki/Choose_Your_Friends_Wisely",
+    "boreas-guide": "https://tarkovforge.com/story-guide/boreas",
+    "boreas-driver": "https://tarkov.help/en/quest/boreas",
+    "story-evidence": "https://tarkovkit.com/en/quests/story-chapters"
+  },
+  "coverage": "Reviewed against the December 2026 chapter reference. Conditional rows exist only in their documented modes. Chapters without a confirmed exclusive decision retain independent checklists. Unpublished ending steps require the player’s own journal.",
+  "groups": [
+    {
+      "id": "falling-skies-case",
+      "chapterId": "68cbcdc4c964ab83cc0c928e",
+      "label": "Who kept the armored case?",
+      "sourceIds": [
+        "falling-skies",
+        "case-guide",
+        "the-ticket",
+        "ticket-guide",
+        "ticket-branch-guide"
+      ],
+      "options": [
+        {
+          "id": "give-prapor",
+          "label": "Give the case to Prapor",
+          "objectiveIds": [
+            "679cdee4ce3a208fee0ad65b"
+          ],
+          "evidenceIds": [
+            "679cdee4ce3a208fee0ad65b"
+          ],
+          "note": "Prapor pays ₽1.5 million if you hand it over immediately, or ₽1 million after an initial denial. Both earn Man of His Word. Recover the case through Lightkeeper with three Blue Folders, a yellow flare and the Interchange assignment. Survivor costs ₽300 million.",
+          "dependentObjectives": [
+            {
+              "chapterId": "68da33fe00868edcb6025ac4",
+              "objectiveIds": [
+                "67bc700fbbf2563b14c50abc",
+                "68d9a1a4b21940c70508506e",
+                "68f4de9df50153689f033322",
+                "68dabd4ad16134208310ad64",
+                "692eb8a5997e309c890d4ac1",
+                "68f4dc0c8ea1b5f183d9c25b",
+                "67bc79d9d5807d6fa5b18466",
+                "67bc79ed0e70fe1ee20ca3eb",
+                "67bc7aeb828af7a5f180b291",
+                "67bc7afbff2e9e386993ea66",
+                "68dacb518adba673600f2536",
+                "68e1d036248463ac81787373"
+              ],
+              "requiredOnPathIds": [
+                "67bc79d9d5807d6fa5b18466",
+                "67bc79ed0e70fe1ee20ca3eb",
+                "67bc7aeb828af7a5f180b291",
+                "67bc7afbff2e9e386993ea66",
+                "68e1d036248463ac81787373"
+              ]
+            }
+          ],
+          "recordsObjectiveId": "679cdee4ce3a208fee0ad65b"
+        },
+        {
+          "id": "keep-case",
+          "label": "Keep the case",
+          "objectiveIds": [
+            "690177dcaaed5ef80cdcd1ef"
+          ],
+          "evidenceIds": [
+            "690177dcaaed5ef80cdcd1ef"
+          ],
+          "note": "Keeping it earns Just Business and costs 0.30 Prapor standing. You can start opening it yourself during The Ticket. Prapor later asks ₽500 million on the Survivor route and sets additional conditions.",
+          "recordsObjectiveId": "690177dcaaed5ef80cdcd1ef"
+        }
+      ],
+      "sharedObjectiveIds": [
+        "679cdee4ce3a208fee0ad65a",
+        "68fbbc8ea9ece72415bf5223"
+      ]
+    },
+    {
+      "id": "blue-fire-fragment",
+      "chapterId": "68e784b7fa3f1fa3770094ba",
+      "label": "Who kept the Item 1156 fragment?",
+      "sourceIds": [
+        "blue-fire",
+        "fragment-guide"
+      ],
+      "options": [
+        {
+          "id": "give-mechanic",
+          "label": "Sell the fragment to Mechanic",
+          "objectiveIds": [
+            "67dc00dfbb13159031c752a6"
+          ],
+          "evidenceIds": [
+            "67dc00dfbb13159031c752a6"
+          ],
+          "note": "Mechanic pays for the fragment. The Rus Post investigation continues.",
+          "recordsObjectiveId": "67dc00dfbb13159031c752a6"
+        },
+        {
+          "id": "keep-fragment",
+          "label": "Keep the fragment",
+          "objectiveIds": [
+            "690014682dda730f8911daf0"
+          ],
+          "evidenceIds": [
+            "690014682dda730f8911daf0"
+          ],
+          "note": "Keeping it awards Better Served. The later Item 1156 specification is separate evidence.",
+          "recordsObjectiveId": "690014682dda730f8911daf0"
+        }
+      ],
+      "sharedObjectiveIds": [
+        "67dbffc1b68b82b75762d7f9",
+        "67dbffd3805e26244091af8e",
+        "67dc0086b21e6bd940578ced",
+        "68e8d7b563fa6ade0f6327e5",
+        "68e8d86c4164b921197ef0af",
+        "68e8d8c79a957773413b115f",
+        "68e8da01fdb6719b81d22ab9"
+      ]
+    },
+    {
+      "id": "arrs-retrieval",
+      "chapterId": "6903d779fdfc4078740a4bd0",
+      "label": "How did you retrieve the ARRS flash drive?",
+      "sourceIds": [
+        "they-are-already-here",
+        "station-guide",
+        "story-evidence"
+      ],
+      "options": [
+        {
+          "id": "reset-first",
+          "label": "Restore backup settings before taking the drive",
+          "objectiveIds": [
+            "690a15748850c7c2ccc34e38",
+            "69041d636437f226275b55a0"
+          ],
+          "evidenceIds": [
+            "690a15748850c7c2ccc34e38",
+            "69041d636437f226275b55a0"
+          ],
+          "note": "Resetting the station before retrieval earns the bonus achievement and lets Mechanic send the station specifications as major evidence.",
+          "recordsObjectiveId": "690a15748850c7c2ccc34e38"
+        },
+        {
+          "id": "take-first",
+          "label": "Take the drive before restoring the backup",
+          "objectiveIds": [],
+          "evidenceIds": [],
+          "note": "Taking it early forfeits this source of major evidence. Other chapters can still supply enough evidence for Savior."
+        }
+      ],
+      "sharedObjectiveIds": [
+        "68e5976a0a045554d26a7d8c",
+        "690420e9f34c0074532b1aa2",
+        "690a144cb3bb1e6f6cb9b95d",
+        "6914d59b1bd36f988e0d95be",
+        "691509592ce11cbec81adf13",
+        "6932f2bc6527b555a335e292",
+        "68bc802a6df67927e13893a7"
+      ]
+    },
+    {
+      "id": "ticket-offer",
+      "chapterId": "68da33fe00868edcb6025ac4",
+      "label": "Did you accept Mr. Kerman’s offer to activate the card?",
+      "sourceIds": [
+        "the-ticket",
+        "ticket-guide",
+        "ticket-walkthrough",
+        "ticket-branch-guide"
+      ],
+      "options": [
+        {
+          "id": "accept",
+          "label": "Work with Mr. Kerman",
+          "objectiveIds": [
+            "68e2e61ba1f1d0daa8d25101",
+            "68efcba85c7ddd51e1857a01",
+            "67bc943b38c9039da6e5a284",
+            "68e3ce5660b161e1202ef2f0",
+            "67bc9970a23671dbdd023d3a",
+            "67bc9a1bee1bde80279ca7d4",
+            "690632405116d2a683efeac6",
+            "68fe06facd232a319b476a78",
+            "68e3ef1765d7acb61e859da1",
+            "68e3ef54ba6e16b054dc7b42",
+            "68fcc20ed1efc371307d4e47",
+            "68e6a2c30efb846429f36bf7",
+            "68e6a2cdfed9106cf6c920d2",
+            "68e6a6b0a2fae0a7a812325d",
+            "67bc9f527b52304e9e27ee5a",
+            "68e6aa67ad4bcfc1a03333c9",
+            "68e6a79bd472a1082654749c",
+            "67bca0d332f7486973bcabbb",
+            "67bca11cf4b9a801e92f1958",
+            "68efedffcd801e39304398dc",
+            "68eff999afc78b8a37fb6584"
+          ],
+          "evidenceIds": [
+            "68e2e61ba1f1d0daa8d25101",
+            "67bc943b38c9039da6e5a284",
+            "67bca11cf4b9a801e92f1958"
+          ],
+          "dependentObjectives": [
+            {
+              "chapterId": "68da33fe00868edcb6025ac4",
+              "objectiveIds": [
+                "68efcc353316ee1b07b4b2ba"
+              ]
+            }
+          ],
+          "endingIds": [
+            "68a6e8f1a7455e5e23099ad8",
+            "68a6028ef4c23ebbbc49da4b",
+            "68a6e8e4a8d0bee0b5324d96"
+          ],
+          "note": "Kerman helps activate the card. His later request to gather evidence is a separate decision.",
+          "recordsObjectiveId": "68e2e61ba1f1d0daa8d25101"
+        },
+        {
+          "id": "refuse",
+          "label": "Refuse and deal with Prapor",
+          "objectiveIds": [],
+          "evidenceIds": [],
+          "endingIds": [
+            "68a6e8c834a37e244710d516"
+          ],
+          "note": "Refusing this first offer commits you to Survivor. Prapor’s terms depend on the armored case."
+        }
+      ],
+      "sharedObjectiveIds": [
+        "67bdafe5be7a35664013f1ad",
+        "68e6b9b1ecabcb4c973b2cf4"
+      ]
+    },
+    {
+      "id": "ticket-evidence-offer",
+      "chapterId": "68da33fe00868edcb6025ac4",
+      "label": "Did you agree to collect evidence against TerraGroup?",
+      "sourceIds": [
+        "the-ticket",
+        "ticket-guide",
+        "ticket-walkthrough"
+      ],
+      "options": [
+        {
+          "id": "pursue",
+          "label": "Gather evidence for Kerman",
+          "objectiveIds": [
+            "691e693540966bb93bd1d6a6",
+            "68f0cfd10cac71bba872ec3e",
+            "68f018886f7970e2c2cb4db7",
+            "68f0154a0066922971815219"
+          ],
+          "evidenceIds": [
+            "691e693540966bb93bd1d6a6",
+            "68f018886f7970e2c2cb4db7",
+            "68f0154a0066922971815219"
+          ],
+          "endingIds": [
+            "68a6e8f1a7455e5e23099ad8",
+            "68a6028ef4c23ebbbc49da4b"
+          ],
+          "note": "The amount of major evidence you deliver determines which paths remain.",
+          "recordsObjectiveId": "691e693540966bb93bd1d6a6"
+        },
+        {
+          "id": "refuse",
+          "label": "Refuse the evidence request",
+          "objectiveIds": [],
+          "evidenceIds": [],
+          "endingIds": [
+            "68a6e8e4a8d0bee0b5324d96"
+          ],
+          "note": "Refusing at this conversation starts the Fallen route with Prapor."
+        }
+      ],
+      "requiresChoices": [
+        {
+          "groupId": "ticket-offer",
+          "optionId": "accept"
+        }
+      ]
+    },
+    {
+      "id": "ticket-evidence-delivery",
+      "chapterId": "68da33fe00868edcb6025ac4",
+      "label": "How did you settle the evidence request?",
+      "sourceIds": [
+        "the-ticket",
+        "ticket-guide",
+        "ticket-walkthrough",
+        "story-evidence"
+      ],
+      "options": [
+        {
+          "id": "full",
+          "label": "Deliver the full major-evidence set",
+          "objectiveIds": [
+            "68f27802133262374f6aa07e",
+            "68e90a73a3d110355b03e3a4",
+            "68ead7cf17dfeaf7227a5a66",
+            "68f107ca9efb74c9cf93f699",
+            "68f6c3264d2db3fea5ea145b",
+            "68f6c4c66b0d110ab742a742",
+            "69247e3953de0941eff6df58",
+            "szepiz:wiki-the-ticket-1s27h1l",
+            "6924820dbf8cf5498b05dac2",
+            "szepiz:wiki-the-ticket-1snh2j9",
+            "68eadb1dd5f0fec15aecfa7d"
+          ],
+          "evidenceIds": [
+            "68f107ca9efb74c9cf93f699",
+            "68f6c4c66b0d110ab742a742"
+          ],
+          "endingIds": [
+            "68a6e8f1a7455e5e23099ad8"
+          ],
+          "note": "Savior calls for eight of nine major pieces, followed by Fence’s assignment and BTR standing. Give any optional minor evidence before confirming the major handover."
+        },
+        {
+          "id": "stop-at-two",
+          "label": "Deliver two major pieces and refuse to continue",
+          "objectiveIds": [],
+          "evidenceIds": [],
+          "endingIds": [
+            "68a6028ef4c23ebbbc49da4b"
+          ],
+          "note": "Choosing to stop when Kerman asks for more starts Debtor. Merely owning or delivering two pieces does not record this refusal."
+        }
+      ],
+      "requiresChoices": [
+        {
+          "groupId": "ticket-evidence-offer",
+          "optionId": "pursue"
+        }
+      ]
+    },
+    {
+      "id": "ticket-ending",
+      "chapterId": "68da33fe00868edcb6025ac4",
+      "label": "Which ending are you on?",
+      "sourceIds": [
+        "the-ticket",
+        "endings",
+        "ticket-guide",
+        "choose-friends"
+      ],
+      "options": [
+        {
+          "id": "68a6e8f1a7455e5e23099ad8",
+          "label": "Savior",
+          "objectiveIds": [
+            "68f18b76d82c053a7f76e1cc",
+            "68f54deb15aa37c3fa481760",
+            "6907a63ebec93c14a8a51212"
+          ],
+          "evidenceIds": [
+            "68f18b76d82c053a7f76e1cc",
+            "68f54deb15aa37c3fa481760",
+            "6907a63ebec93c14a8a51212"
+          ],
+          "endingIds": [
+            "68a6e8f1a7455e5e23099ad8"
+          ],
+          "note": "Use the RFID card with Kerman’s hash codes and carry the Alpha-1 evidence container.",
+          "blockedByCompletedQuests": [
+            {
+              "questId": "67460662d0fbbc74ca0f7229",
+              "modes": [
+                "regular",
+                "pve"
+              ],
+              "objectiveIds": [
+                "68eadb1dd5f0fec15aecfa7d"
+              ],
+              "label": "Completing Skier’s Choose Your Friends Wisely closes the BTR standing objective for Savior.",
+              "sourceIds": [
+                "the-ticket",
+                "choose-friends"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "68a6e8c834a37e244710d516",
+          "label": "Survivor",
+          "objectiveIds": [],
+          "evidenceIds": [],
+          "endingIds": [
+            "68a6e8c834a37e244710d516"
+          ],
+          "note": "Prapor’s letter gets you through the checkpoint using the intercom."
+        },
+        {
+          "id": "68a6e8e4a8d0bee0b5324d96",
+          "label": "Fallen",
+          "objectiveIds": [],
+          "evidenceIds": [],
+          "endingIds": [
+            "68a6e8e4a8d0bee0b5324d96"
+          ],
+          "note": "Use the RFID card programmed with Prapor’s hash codes."
+        },
+        {
+          "id": "68a6028ef4c23ebbbc49da4b",
+          "label": "Debtor",
+          "objectiveIds": [],
+          "evidenceIds": [],
+          "endingIds": [
+            "68a6028ef4c23ebbbc49da4b"
+          ],
+          "note": "Use the RFID keycard with an unknown name obtained through Lightkeeper."
+        }
+      ],
+      "sharedObjectiveIds": [
+        "67bdf920f72ddfffed2b9b8d",
+        "67bdf90c8da8324b09e0c223",
+        "68f7eadf2379685b4546303d",
+        "68f7eb1280b4d1114f1acb5e",
+        "68f7eb6f5e145413afa3ab19",
+        "68f7ebabf77d9bba8fd60fae",
+        "68f7ec206cb96fcd5e730c2a",
+        "68f7ebcab907501e487e44eb",
+        "68f7ed9e8ad566b5c5419f46",
+        "68f7ef835b65e040bc7a1317",
+        "68f7edbd3a999dffc6a47b09",
+        "68f7ee1009c8143e31f2feaa",
+        "68f7ed640efeca1d4e693371",
+        "68f7eeb4fc3c24f0eb31ab8f",
+        "68f7ef09497ab3db747c4832",
+        "68f7ef9e854da39746cb452b",
+        "6907abc1f29bc685319134b3",
+        "68f8babc010865c5d0e0ae19",
+        "68f8bac80d780029e9a1e4bb"
+      ],
+      "conditionalSections": [
+        {
+          "label": "Terminal entry with a keycard",
+          "objectiveIds": [
+            "68efcc353316ee1b07b4b2ba"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "boreas-btr-passage",
+      "chapterId": "69d38381cea4b428690ea1d9",
+      "label": "Which passage assignment did the BTR driver give you?",
+      "sourceIds": [
+        "boreas",
+        "boreas-guide",
+        "boreas-driver"
+      ],
+      "options": [
+        {
+          "id": "return-to-driver",
+          "label": "Return to the driver without a smuggler assignment",
+          "objectiveIds": [
+            "69b41af35e0e9ae61396da9d",
+            "69b418d182d12863d121cdc3"
+          ],
+          "evidenceIds": [],
+          "note": "If The Price of Independence was already complete when arranging passage, return to the Hideout and speak to the driver in a new raid."
+        },
+        {
+          "id": "clear-smugglers",
+          "label": "Clear the smugglers’ territory and report back",
+          "objectiveIds": [
+            "69b2d6f684c22c8abf711981",
+            "69b2e0b13587211017eb7730"
+          ],
+          "evidenceIds": [
+            "69b2d6f684c22c8abf711981"
+          ],
+          "note": "With neither side quest finished, the assignment is 10 targets. Siding with Skier beforehand adds ammunition, burning his reports and 15 targets. Use the version the driver assigned in your journal."
+        }
+      ],
+      "sharedObjectiveIds": [
+        "69b04db832f7814b4b7df1f3",
+        "69ba8d651b499fbada0cd5ae",
+        "69ba8dcbd7922704ff3ed3e2"
+      ]
+    }
+  ],
+  "chapters": [
+    {
+      "chapterId": "68cbd33676fe74b1e80bfd91",
+      "sourceIds": [
+        "tour"
+      ],
+      "notes": [
+        "The initial Ground Zero escape is the tutorial. The later map-access goals accept a successful extraction or three visits. These are ways to meet the same goal. Looking for the Labs entrance on Factory and Streets can coexist."
+      ]
+    },
+    {
+      "chapterId": "68cbcdc4c964ab83cc0c928e",
+      "sourceIds": [
+        "falling-skies",
+        "case-guide"
+      ],
+      "notes": [
+        "Paying Therapist for the SUV location is optional. The same character can pay her, collect the G-Wagon flash drive and give it to Prapor. Finding the armored case and checking for additional clues precede its custody decision. Both custody outcomes allow all four endings."
+      ]
+    },
+    {
+      "chapterId": "68da36cf7cff54fc6109874a",
+      "sourceIds": [
+        "batya",
+        "batya-guide"
+      ],
+      "notes": [
+        "The optional relics, notes and camp investigations can coexist with reading Lightkeeper’s final agent network deployment report. Reading the report can supply major evidence for The Ticket."
+      ]
+    },
+    {
+      "chapterId": "6900927ab7d28358f80b9421",
+      "sourceIds": [
+        "the-unheard",
+        "story-evidence"
+      ],
+      "notes": [
+        "Rzhevsky’s conversation transcript and the Blue Ice catalyst documentation are distinct potential major evidence. Reading one leaves the other available."
+      ]
+    },
+    {
+      "chapterId": "68e784b7fa3f1fa3770094ba",
+      "sourceIds": [
+        "blue-fire",
+        "fragment-guide"
+      ],
+      "notes": [
+        "Handing the device to Mechanic for examination occurs before he asks to keep it. The specification recovered later from the Rus Post investigation is a separate major-evidence item."
+      ]
+    },
+    {
+      "chapterId": "6903d779fdfc4078740a4bd0",
+      "sourceIds": [
+        "they-are-already-here",
+        "station-guide"
+      ],
+      "notes": [
+        "Both paths involve collecting and handing over a flash drive. A generic pickup or handover cannot establish whether the station was reset first."
+      ]
+    },
+    {
+      "chapterId": "69052e18e680c2d3e3034d3a",
+      "sourceIds": [
+        "accidental-witness"
+      ],
+      "notes": [
+        "The building and stash investigations lead to Kozlov’s evidence. Searches for Reshala’s notes and Pasha’s belongings can coexist with collecting the evidence."
+      ]
+    },
+    {
+      "chapterId": "68e3a35002661eb2d30ce387",
+      "sourceIds": [
+        "the-labyrinth"
+      ],
+      "notes": [
+        "The optional BEAR squad and lab staff investigations can coexist. Listening to the office recording, delivering it to Jaeger and reading the separate research report are different steps."
+      ]
+    },
+    {
+      "chapterId": "68da33fe00868edcb6025ac4",
+      "sourceIds": [
+        "the-ticket",
+        "ticket-guide",
+        "ticket-walkthrough"
+      ],
+      "notes": [
+        "The search for an RFID encryption device inside The Lab is scripted to fail after 30 cumulative surviving minutes. Asking for help afterward continues the same path.",
+        "Giving all 36 optional minor pieces earns a bonus achievement. Confirming the major handover closes any remaining minor deliveries.",
+        "Everyone tests a card at the Terminal before the final raid. At the final entry Survivor uses Prapor’s letter and calls the garrison. The other endings use their respective keycards. The security check and route to the pier are shared."
+      ]
+    },
+    {
+      "chapterId": "69d38381cea4b428690ea1d9",
+      "sourceIds": [
+        "boreas",
+        "boreas-guide"
+      ],
+      "notes": [
+        "Prapor arranges extraction and the BTR driver arranges passage. Their requirements depend on the Falling Skies case and prior BTR quests. AMG-10 is needed in both completed case branches.",
+        "Record the BTR assignment you actually received. A side quest completed after arranging passage cannot establish that earlier assignment. The two triggering side quests are listed in the reviewed PvP and PvE rosters. Their availability in Kord Breach is unverified.",
+        "Finding an alternative route to the bridge can coexist with inspecting the regular entrance. Finding the captain dead and informing the scientist are consecutive steps. Decoding the C-1 drives and aiding the scientist can both be completed."
+      ]
+    }
+  ]
+}

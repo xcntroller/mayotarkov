@@ -1,3 +1,4 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { questAvailability } from './availability.js';
 import { currentQuest } from './event-catalog.js';
 import { traderProgress } from './quest-milestones.js';
@@ -70,8 +71,9 @@ export function questCargo(quests, state) {
   for (const q of quests) {
     if (!active.has(q.id)) continue;
     const done = new Set(state.completedObjectives?.[q.id] || []);
-    const pickups = new Set(q.objectives.filter(o => o.type === 'findQuestItem' && done.has(o.id)).map(o => o.questItemId).filter(Boolean));
-    for (const o of q.objectives) {
+    const objectives = q.kind === 'story' ? q.objectives.filter(o => !storyObjectiveRoute(state,q.id,o).locked) : q.objectives;
+    const pickups = new Set(objectives.filter(o => o.type === 'findQuestItem' && done.has(o.id)).map(o => o.questItemId).filter(Boolean));
+    for (const o of objectives) {
       if (!['plantQuestItem','giveQuestItem'].includes(o.type) || done.has(o.id) || !pickups.has(o.questItemId)) continue;
       const name = o.itemNeeds?.find(need => need.itemIds?.includes(o.questItemId))?.questItemName;
       rows.push({q,o,name:name || q.name});
@@ -111,7 +113,8 @@ export function renderDebrief(ctx) {
     review.push(`<h4>${questButton(q)} <small>${esc(status === 'available' ? 'Record acceptance in the dossier' : status || '')}</small></h4>`);
     for (const objective of objectives) {
       const done = objectiveDone(state,q.id,objective,q.kind);
-      review.push(`<label class="rb-objective"><input type="checkbox" data-rb-q="${esc(q.id)}" data-rb-obj="${esc(objective.id)}" ${done?'checked':''} ${editable?'':'disabled'}><span>${esc(objective.description)}</span></label>`);
+      const route = q.kind === 'story' && storyObjectiveRoute(state,q.id,objective);
+      review.push(`<label class="rb-objective"><input type="checkbox" data-rb-q="${esc(q.id)}" data-rb-obj="${esc(objective.id)}" ${done?'checked':''} ${editable && !route?.locked?'':'disabled'}><span>${esc(objective.description)}${route?.locked ? ' · ' + esc(route.reason) : ''}</span></label>`);
     }
   }
   const checklist = plan ? `<div class="rb-plan"><h3>${esc(plan.map)} <small>Saved sweep · ${esc(when(plan.at))}</small></h3>${review.join('') || '<p>These objectives are outside the current catalogue.</p>'}
@@ -136,10 +139,19 @@ export function bindDebrief(ctx, container) {
     if (!field.dataset.rbObj || field.disabled) return;
     const q = ctx.data.quests.find(q => q.id === field.dataset.rbQ);
     if (q && ctx.availability.get(q.id)?.status === 'active' && currentQuest(q,ctx.data)) {
-      recordObjective(ctx,q,field.dataset.rbObj,field.checked);
-      container.querySelectorAll('[data-rb-obj]').forEach(input => {
-        if (input.dataset.rbQ === q.id && input.dataset.rbObj === field.dataset.rbObj) input.focus({preventScroll:true});
-      });
+      const saved = recordObjective(ctx,q,field.dataset.rbObj,field.checked);
+      function restoreFocus() {
+        const document = container.ownerDocument;
+        if (document.activeElement !== field && document.activeElement !== document.body) return;
+        const inputs = container.querySelectorAll('[data-rb-obj]');
+        const current = [...inputs].find(input => input.dataset.rbQ === q.id && input.dataset.rbObj === field.dataset.rbObj);
+        if (!current) return;
+        if (!current.disabled) current.focus({preventScroll:true});
+        else [...current.closest('.rb-plan').querySelectorAll('[data-open-quest]')]
+          .find(button => button.dataset.openQuest === q.id)?.focus({preventScroll:true});
+      }
+      if (saved?.then) saved.then(restoreFocus);
+      else restoreFocus();
     }
   });
 }

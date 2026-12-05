@@ -1,5 +1,7 @@
 import { questAvailability } from './availability.js';
 import { editionObjectiveWaiver, signedStanding } from './editions.js';
+import { bindStoryChoices, storySteps, withStoryFocus } from './story-dossier.js';
+import { storyCompletionBlock, storyObjectiveRoute, unlinkStoryReceipt } from './story-choices.js';
 import { traderUnlockRewards } from './quest-milestones.js';
 import { questLink } from './quest-workspace.js';
 import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
@@ -8,28 +10,44 @@ const pageSize = 25;
 const modes = new Map();
 let requestedQuest = '';
 
+const chapterStatusRank = { active: 0, available: 1, blocked: 2, 'needs-confirmation': 3, failed: 4, completed: 5 };
 const taskKinds = { side: 'Side tasks', story: 'Story tasks' };
 const kindOf = quest => quest.kind ?? 'side';
 
 function initialView(kind) {
-  return { query: '', scope: 'all', goal: 'all', trader: '', map: '', faction: '', sort: kind === 'story' ? 'chapter' : 'progression',
+  return { query: '', scope: 'all', goal: 'all', trader: '', map: '', faction: '', sort: kind === 'story' ? 'availability' : 'progression',
     selected: '', page: 0, scrollTop: 0, dossierOpen: false, filtersOpen: false };
 }
 
 export function focusQuest(id) { requestedQuest = id; }
 
-// Completing a task does not establish which of its alternative routes was taken.
-const requiredOnEveryRoute = objective => !objective.optional && !objective.route;
+function includedOnCompletion(kind, objective) {
+  // Story choices are recorded individually. Events may also have exclusive routes.
+  return kind === 'side' || (kind !== 'story' && !objective.optional && !objective.route);
+}
 
 export function objectiveDone(state, questId, objective, kind = 'side') {
   return Boolean(state.completedObjectives?.[questId]?.includes(objective.id)
-    || (kind !== 'story' && requiredOnEveryRoute(objective) && state.completedQuests?.includes(questId)));
+    || (includedOnCompletion(kind,objective) && state.completedQuests?.includes(questId)));
+}
+
+function completedChecklist(state, quest) {
+  const recorded = new Set(state.completedObjectives?.[quest.id] || []);
+  for (const step of quest.objectives || []) {
+    if (includedOnCompletion(kindOf(quest),step)) recorded.add(step.id);
+  }
+  return recorded;
 }
 
 function modeView(ctx) {
   const key = ctx.data.source?.season?.id || ctx.mode || ctx.data.source?.mode || 'regular';
   if (!modes.has(key)) modes.set(key, { kind: 'side', side: initialView('side'), story: initialView('story') });
   return modes.get(key);
+}
+
+export function renderRetiredQuest(ctx) {
+  modeView(ctx).side.dossierOpen = false;
+  return '<section class="q-empty" data-retired-quest role="status"><h2>Quest retired</h2><p>This side quest is no longer offered.</p><a class="btn" href="#quests/side">Browse side tasks</a></section>';
 }
 
 function applyNavigation(ctx, mode) {
@@ -75,7 +93,11 @@ function prepareRows(ctx, view, results, quests) {
     return !query || [quest.name, quest.trader, quest.description, ...mapsFor(quest), ...(quest.objectives || []).flatMap(o => [o.section, o.description])].join(' ').toLowerCase().includes(query);
   });
   rows.sort((a, b) => {
-    if (view.sort === 'chapter') {
+    if (view.sort === 'availability') {
+      const byStatus = (chapterStatusRank[statusOf(a)] ?? 3) - (chapterStatusRank[statusOf(b)] ?? 3);
+      if (byStatus) return byStatus;
+    }
+    if (view.sort === 'availability' || view.sort === 'chapter') {
       const order = (a.chapterOrder ?? Infinity) - (b.chapterOrder ?? Infinity);
       if (order) return order;
     }
@@ -106,7 +128,7 @@ function selectField(ctx, key, title, values, active) {
 }
 function distinct(values) { return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(v => [v, v]); }
 function extraFilterCount(view, story) {
-  return [view.map, !story && view.trader, !story && view.faction, view.sort !== (story ? 'chapter' : 'progression')].filter(Boolean).length;
+  return [view.map, !story && view.trader, !story && view.faction, view.sort !== (story ? 'availability' : 'progression')].filter(Boolean).length;
 }
 function filters(ctx, view, quests, kind) {
   const story = kind === 'story';
@@ -114,7 +136,7 @@ function filters(ctx, view, quests, kind) {
   const coverage = goalNote(ctx, quests, view.goal);
   const active = extraFilterCount(view, story);
   const statusOptions = [['all', 'All statuses'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
-  const sorts = story ? [['chapter', 'Chapter order'], ['progression', 'Progression'], ['name', 'Chapter name']]
+  const sorts = story ? [['availability', 'Availability'], ['chapter', 'Chapter order'], ['name', 'Chapter name']]
     : [['progression', 'Progression'], ['level', 'Lowest level'], ['xp', 'Highest XP'], ['name', 'Quest name'], ['trader', 'Trader name']];
   return `<div class="q-filters"><label class="q-search">${ctx.icon('search', 17)}<input type="search" data-search aria-label="Search ${label} or objectives" placeholder="Search ${label} or objectives…" value="${ctx.esc(view.query)}"></label>
     ${selectField(ctx, 'scope', 'Status', statusOptions, view.scope)}
@@ -253,26 +275,39 @@ function startNotes(ctx, quest) {
     `<li>${ctx.esc(note.text)} ${sourceLink(ctx,note.source,'Source')}</li>`).join('')}</ul></details>`;
 }
 
-function objectiveChecklist(ctx, q) {
+function objectiveChecklist(ctx, q, steps = q.objectives, grouped = false) {
   const { esc, state } = ctx;
-  if (!q.objectives?.length) return '<p class="q-note">No objectives listed.</p>';
+  if (!steps?.length) return '<p class="q-note">No objectives listed.</p>';
   const groups = [];
-  for (const step of q.objectives) {
+  for (const step of steps) {
     const section = q.kind === 'story' ? step.section || '' : '';
     if (!groups.length || groups.at(-1).section !== section) groups.push({ section, items: [] });
     groups.at(-1).items.push(step);
   }
-  return groups.map(group => `${group.section ? `<h4 class="q-step-section">${esc(group.section)}</h4>` : ''}<ul class="q-objectives">${group.items.map(o => {
+  const heading = group => {
+    if (!group.section) return '';
+    const choice = group.items[0].pendingChoice;
+    const link = choice?.chapterId && (choice.chapterId === q.id
+      ? `<button class="q-related" type="button" data-story-jump="${esc(choice.groupId)}">View decision</button>`
+      : `<button class="q-related" type="button" data-req="${esc(choice.chapterId)}">View chapter</button>`);
+    return `<h4 class="q-step-section">${esc(group.section)}${link ? ' ' + link : ''}</h4>`;
+  };
+  return groups.map(group => `${heading(group)}<ul class="q-objectives">${group.items.map(o => {
     const qty = Number(o.count);
     const count = qty > 1 && !(o.description || '').match(new RegExp(`\\b${qty}\\b`)) ? ` <small>×${qty}</small>` : '';
     const depth = q.kind === 'story' && Number.isInteger(o.indent) ? Math.min(3, Math.max(0, o.indent)) : 0;
     const item = `<li${depth ? ` class="q-indented-step" style="--step-depth:${depth}"` : ''}>`;
-    const description = `${esc(o.description || 'Objective')}${count}${o.optional ? ' <small>Optional</small>' : ''}`;
+    const route = q.kind === 'story' && storyObjectiveRoute(state, q.id, o);
+    const qualifier = route?.requiredOnPath ? 'Required on this path' : o.optional ? 'Optional' : '';
+    const description = `${esc(o.description || 'Objective')}${count}${qualifier ? ` <small>${qualifier}</small>` : ''}`;
     const waiver = editionObjectiveWaiver(state, q.id, o.id);
     if (waiver) return `${item}<span class="q-waived-step">${ctx.icon('minus', 16)}<span>${description}
       <small>Waived by edition · ${sourceLink(ctx, waiver.source, 'Waiver source')}</small></span></span></li>`;
-    return `${item}<label><input type="checkbox" data-quest="${esc(q.id)}" data-objective="${esc(o.id)}"${objectiveDone(state, q.id, o, q.kind) ? ' checked' : ''}${ctx.readOnly ? ' disabled' : ''}>
-      <span>${description}</span></label></li>`;
+    const historical = route?.historical;
+    const reason = route?.locked && (!grouped || historical || !route.groupId)
+      ? `<small class="q-step-condition">${historical ? 'Recorded earlier · ' : ''}${esc(route.reason)}</small>` : '';
+    return `${item}<label><input type="checkbox" data-quest="${esc(q.id)}" data-objective="${esc(o.id)}"${objectiveDone(state, q.id, o, q.kind) ? ' checked' : ''}${ctx.readOnly || route?.locked && !historical ? ' disabled' : ''}>
+      <span><span class="q-step-description">${description}</span>${reason}</span></label></li>`;
   }).join('')}</ul>`).join('');
 }
 
@@ -321,20 +356,21 @@ function dossier(ctx, q, result) {
   const tracked = state.trackedQuests?.includes(q.id) || false;
   const disabled = ctx.readOnly ? ' disabled' : '';
   const story = q.kind === 'story';
-  const counted = (q.objectives || []).filter(o => story ? !editionObjectiveWaiver(state, q.id, o.id) : !o.optional);
+  const counted = q.objectives || [];
   const checked = counted.filter(o => objectiveDone(state, q.id, o, q.kind)).length;
   const maps = mapsFor(q);
   const active = status === 'active', complete = status === 'completed', failed = status === 'failed';
-  const objectiveSection = `<section class="q-objective-section"><div class="q-section-head"><h3>${story ? 'Chapter steps' : 'Objectives'}</h3>${counted.length ? `<span>${checked} / ${counted.length} ${story ? 'checked' : 'required'}</span>` : ''}</div>
-    ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="${story ? 'Checked chapter steps' : 'Required objective progress'}"></progress>` : ''}
-    ${story && q.referenceCoverage?.partial ? '<p class="q-branch-note">The chapter source lists only some objectives.</p>' : ''}
-    ${story && q.branching ? '<p class="q-branch-note">This chapter has alternative paths. Check the steps you took.</p>' : ''}${objectiveChecklist(ctx, q)}</section>`;
+  const objectiveSection = story ? storySteps(ctx, q, (steps, grouped) => objectiveChecklist(ctx, q, steps, grouped)) :
+    `<section class="q-objective-section"><div class="q-section-head"><h3>Objectives</h3>${counted.length ? `<span>${checked} / ${counted.length} checked</span>` : ''}</div>
+    ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="Checked side objectives"></progress>` : ''}${objectiveChecklist(ctx, q)}</section>`;
+  const completionBlock = story && !complete && storyCompletionBlock(state, q.id);
   const statusSections = `<section><div class="q-section-head"><h3>Start requirements</h3></div>${requirements(ctx, reasons)}${startNotes(ctx,q)}</section>
     <section><div class="q-section-head"><h3>${story ? 'Recorded chapter status' : 'Recorded quest status'}</h3></div><div class="q-state-actions">
     ${complete ? `<button class="btn" type="button" data-complete="${esc(q.id)}"${disabled}>${story ? 'Reopen chapter' : 'Reopen quest'}</button>` :
-      `<button class="btn primary" type="button" data-complete="${esc(q.id)}"${disabled}>Mark completed</button>
+      `<button class="btn primary" type="button" data-complete="${esc(q.id)}"${completionBlock ? ' disabled aria-describedby="q-completion-block"' : disabled}>Mark completed</button>
       <button class="btn" type="button" data-active="${esc(q.id)}" aria-pressed="${active}"${disabled}>${active ? 'Clear active status' : 'Mark active'}</button>
-      <button class="q-fail" type="button" data-fail="${esc(q.id)}"${disabled}>${failed ? 'Clear failure' : 'Mark failed'}</button>`}</div></section>`;
+      <button class="q-fail" type="button" data-fail="${esc(q.id)}"${disabled}>${failed ? 'Clear failure' : 'Mark failed'}</button>`}</div>
+    ${completionBlock ? `<p class="q-step-condition" id="q-completion-block">${esc(completionBlock)}</p>` : ''}</section>`;
   return `<article id="quest-detail-${esc(q.id)}" class="q-dossier">
     <button class="q-back" type="button" data-q-back>${ctx.icon('chevron-left', 15)}Quest index</button>
     <header class="q-dossier-head">${story ? '' : portrait(ctx, q, true)}<div>${story ? '' : `<div class="q-contact">${esc(q.trader || 'Trader')}</div>`}<h2 tabindex="-1">${esc(q.name)}</h2><div class="q-row-flags">${statusMark(ctx, status)}${goalTags(q)}</div></div></header>
@@ -374,8 +410,9 @@ export function renderQuests(ctx) {
     ${filters(ctx, view, quests, mode.kind)}<div data-q-panels>${panels(ctx, view, results, quests, mode.kind)}</div></section>`;
 }
 
-export function questStatusPatch(state, q, newStatus) {
+export function questStatusPatch(state, q, newStatus, completedAt) {
   const completed = state.completedQuests?.includes(q.id);
+  if (!completed && newStatus === 'completed' && q.kind === 'story' && storyCompletionBlock(state,q.id,completedAt)) return {};
   const patch = {
     completedQuests: membership(state.completedQuests, q.id, newStatus === 'completed'),
     activeQuests: membership(state.activeQuests, q.id, newStatus === 'active'),
@@ -383,43 +420,56 @@ export function questStatusPatch(state, q, newStatus) {
   };
   if (newStatus === 'completed') {
     patch.trackedQuests = membership(state.trackedQuests, q.id, false);
-    if (q.kind !== 'story') {
-      const required = (q.objectives || []).filter(requiredOnEveryRoute).map(o => o.id);
-      patch.completedObjectives = { ...state.completedObjectives, [q.id]: [...new Set([...(state.completedObjectives?.[q.id] || []), ...required])] };
-    }
   } else if (completed) {
     patch.trackedQuests = membership(state.trackedQuests, q.id, true);
+  }
+  // Old saves may only have a completed quest ID. Materialize its checked side
+  // objectives before reopening so the player can edit one without losing the rest.
+  if ((newStatus === 'completed' && q.kind !== 'story') || (completed && kindOf(q) === 'side')) {
+    patch.completedObjectives = { ...state.completedObjectives, [q.id]: [...completedChecklist(state,q)] };
   }
   return patch;
 }
 
+function recordQuestChange(ctx, quest, edit) {
+  if (ctx.readOnly) return;
+  // A completed side task can stand for a whole checklist. Apply the player's
+  // individual action to the latest journal, including edits made in another tab.
+  if (kindOf(quest) === 'side' && ctx.updateSideQuest) return ctx.updateSideQuest(edit);
+  const patch = edit(ctx.state);
+  if (patch && Object.keys(patch).length) return ctx.update(patch);
+}
+
 export function recordStatus(ctx, q, newStatus) {
-  if (!ctx.readOnly) ctx.update(questStatusPatch(ctx.state,q,newStatus));
+  return recordQuestChange(ctx,q,state => questStatusPatch(state,q,newStatus));
 }
 
 export function recordObjective(ctx, quest, objectiveId, checked) {
   const objective = quest.objectives?.find(o => o.id === objectiveId);
-  if (!objective || ctx.readOnly) return;
-  const { state } = ctx;
-  const completedSideTask = quest.kind !== 'story' && state.completedQuests?.includes(quest.id);
-  const recorded = new Set(state.completedObjectives?.[quest.id] || []);
-  if (completedSideTask) {
-    for (const step of quest.objectives) if (requiredOnEveryRoute(step)) recorded.add(step.id);
-  }
+  if (!objective) return;
+  return recordQuestChange(ctx,quest,state => objectivePatch(state,quest,objective,checked));
+}
+
+function objectivePatch(state, quest, objective, checked) {
+  const objectiveId = objective.id;
+  if (checked && quest.kind === 'story' && storyObjectiveRoute(state,quest.id,objective).locked) return;
+  const completed = state.completedQuests?.includes(quest.id);
+  const recorded = completed ? completedChecklist(state,quest) : new Set(state.completedObjectives?.[quest.id] || []);
   if (checked) recorded.add(objectiveId);
   else recorded.delete(objectiveId);
   const patch = { completedObjectives: { ...state.completedObjectives, [quest.id]: [...recorded] } };
-  if (completedSideTask && requiredOnEveryRoute(objective) && !checked) {
+  if (completed && !checked && includedOnCompletion(kindOf(quest),objective)) {
     patch.completedQuests = membership(state.completedQuests, quest.id, false);
     patch.activeQuests = membership(state.activeQuests, quest.id, true);
     patch.trackedQuests = membership(state.trackedQuests, quest.id, true);
   }
-  ctx.update(patch);
+  return !checked && quest.kind === 'story' ? unlinkStoryReceipt(state,quest.id,objectiveId,patch) : patch;
 }
 
 export function bindQuests(ctx, container) {
   const root = container.querySelector('.quests-page');
   if (!root) return;
+  bindStoryChoices(ctx, root);
   const mode = modeView(ctx);
   const view = mode[mode.kind];
   const quests = ctx.data.quests.filter(q => kindOf(q) === mode.kind);
@@ -490,7 +540,15 @@ export function bindQuests(ctx, container) {
       ctx.update({ confirmedGates: membership(ctx.state.confirmedGates, el.dataset.gate, el.checked) });
     } else if ('objective' in el.dataset) {
       const q = selected();
-      if (q) recordObjective(ctx, q, el.dataset.objective, el.checked);
+      if (!q) return;
+      const write = () => recordObjective(ctx, q, el.dataset.objective, el.checked);
+      if (q.kind === 'story') withStoryFocus(root, q.id, write, () => {
+        const next = [...container.querySelectorAll('[data-objective]')].find(input => input.dataset.objective === el.dataset.objective);
+        const pathSteps = next?.closest('details');
+        if (pathSteps) pathSteps.open = true;
+        next?.focus({ preventScroll: true });
+      });
+      else write();
     }
   });
   root.addEventListener('click', event => {

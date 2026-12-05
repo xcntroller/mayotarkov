@@ -179,3 +179,27 @@ test('rebound watches share the mode refresh and do not reset the automatic retr
   finish();
   await new Promise(resolve=>setImmediate(resolve));
 });
+
+test('a pre-season clock observation prompts a refresh immediately even when recently dated',async t=>{
+  const active={...season,start:now-minute};
+  t.mock.method(Date,'now',()=>now);
+  let requests=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    requests.push(url);
+    const data=url.endsWith('/season') ? active : {trader:{id:'trader',resetTime:iso(now+30*minute)}};
+    return new Response(JSON.stringify({data}),{headers:{'last-modified':new Date(now).toUTCString()}});
+  });
+  const win=new Window(),root=win.document.body;
+  t.after(()=>win.happyDOM.abort());
+  const ctx=character();
+  ctx.mode='seasonal';
+  Object.assign(ctx.data.source,{mode:'seasonal',season:active});
+  ctx.data.traderRestocks=evidence('seasonal',now-2*minute);
+  root.innerHTML=renderTraderRestockWatch();
+  bindTraderRestockWatch(ctx,root,stonksAnalysis(ctx,now));
+  const panel=root.querySelector('details');
+  panel.open=true; panel.dispatchEvent(new win.Event('toggle'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requests,['https://json.tarkov.dev/pvp-season/season','https://json.tarkov.dev/pvp-season/traders','https://json.tarkov.dev/pvp-season/season']);
+  assert.equal(root.querySelector('[data-restock-clock]').textContent,'30m 00s');
+});

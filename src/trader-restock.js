@@ -12,18 +12,19 @@ const MINUTE = 60_000;
 export const RESTOCK_FRESHNESS = 15 * MINUTE;
 const FEED = 'https://json.tarkov.dev/';
 
-function scoped(market,evidence) {
+export function matchingRestockEvidence(market,evidence,now = market.now) {
   const mode = market.source.mode, season = market.source.season;
-  return evidence?.mode === mode && evidence?.seasonId === (mode === 'seasonal' ? season?.id : null)
+  return !market.modeMismatch && Number.isFinite(evidence?.observedAt) && evidence.observedAt <= now &&
+    evidence.mode === mode && evidence.seasonId === (mode === 'seasonal' ? season?.id : null)
     && (mode !== 'seasonal' || Boolean(season?.id) && Number.isFinite(season.start) && Number.isFinite(season.end)
       && evidence.observedAt >= Math.floor(season.start / 1000) * 1000 && evidence.observedAt < season.end);
 }
 
 export function restockClock(market,evidence,id,now = market.now) {
   const unknown = {kind:'unknown',time:null};
-  if (market.closed || market.modeMismatch || !scoped(market,evidence)) return unknown;
+  if (market.closed || !matchingRestockEvidence(market,evidence,now)) return unknown;
   const time = Object.hasOwn(evidence.times || {},id) ? evidence.times[id] : null;
-  if (!Number.isFinite(time) || !Number.isFinite(evidence.observedAt) || evidence.observedAt > now ||
+  if (!Number.isFinite(time) ||
       (market.source.mode === 'seasonal' && (time < market.source.season.start || time >= market.source.season.end))) return unknown;
   if (time <= now) return {kind:'passed',time};
   if (now-evidence.observedAt > RESTOCK_FRESHNESS) return {kind:'stale',time};
@@ -48,8 +49,7 @@ export async function fetchTraderRestocks(data, fetcher = fetch, now) {
   const {data:traders,modified} = await get('traders');
   if (mode === 'seasonal' && !sameSeason((await get('season')).data)) throw new Error('Season changed during the clock refresh.');
   const evidence = normalizeTraderRestocks(traders,mode,season?.id,modified);
-  if (!evidence || !Object.keys(evidence.times).length || evidence.observedAt > currentTime() ||
-      !scoped({source:data.source},evidence)) throw new Error('Trader clock date unavailable.');
+  if (!evidence || !Object.keys(evidence.times).length || !matchingRestockEvidence({source:data.source},evidence,currentTime())) throw new Error('Trader clock date unavailable.');
   return evidence;
 }
 

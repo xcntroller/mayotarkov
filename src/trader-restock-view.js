@@ -1,5 +1,5 @@
 import { esc, formatMoney as money, icon } from './ui.js';
-import { fetchTraderRestocks, restockClock, traderRestockGroups, RESTOCK_FRESHNESS } from './trader-restock.js';
+import { fetchTraderRestocks, matchingRestockEvidence, restockClock, traderRestockGroups, RESTOCK_FRESHNESS } from './trader-restock.js';
 import { marketState, quoteStatus } from './stonks-strategies.js';
 
 const scope = ctx => ctx.mode + '/' + (ctx.data.source?.season?.id || '');
@@ -20,9 +20,7 @@ function clockFeed(ctx) {
   }
   const initial = ctx.data.traderRestocks;
   const market = marketState(ctx,Date.now());
-  const valid = initial?.mode === ctx.mode && initial.seasonId === (ctx.mode === 'seasonal' ? market.source.season?.id : null) &&
-    Number.isFinite(initial.observedAt) && initial.observedAt <= market.now;
-  if (valid && (!feed.evidence || initial.observedAt > feed.evidence.observedAt)) feed.evidence = initial;
+  if (matchingRestockEvidence(market,initial) && (!feed.evidence || initial.observedAt > feed.evidence.observedAt)) feed.evidence = initial;
   return feed;
 }
 
@@ -119,7 +117,7 @@ export function bindTraderRestockWatch(ctx,root,analysis) {
       if (el.textContent !== label) el.textContent = label;
       el.title = clockTitle(clock);
     }
-    const validDate = Number.isFinite(evidence?.observedAt) && evidence.observedAt <= now && evidence.mode === ctx.mode && evidence.seasonId === (ctx.mode === 'seasonal' ? ctx.data.source?.season?.id : null);
+    const validDate = matchingRestockEvidence(market,evidence);
     const fresh = validDate && now-evidence.observedAt <= RESTOCK_FRESHNESS;
     const note = market.closed ? 'Season archive · clocks inactive.' : loading ? 'Refreshing trader clocks…' : [
       validDate ? 'Provider observation · '+stamp.format(evidence.observedAt) : 'No dated trader clock feed.',

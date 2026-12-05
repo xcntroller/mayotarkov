@@ -1,3 +1,4 @@
+import { normalizeProgressRecap, recordProgressRecap } from './progression-recap.js';
 import { refreshSweepClocks } from './sweep-clock.js';
 import { normalizeWatchTargets } from './flea-targets.js';
 import { characterKey as storedCharacterKey, isBackupKey, profilePrefix, readBackup } from './profile-backup.js';
@@ -377,7 +378,7 @@ function readProfile(fallback) {
     ownedKeys:[],receivedQuestKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:[],
     [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, clearedQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
-    watchlist:[], watchTargets:{}
+    watchlist:[], watchTargets:{}, progressRecap:[]
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
@@ -399,6 +400,7 @@ function readProfile(fallback) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
     }
     initial.watchTargets = normalizeWatchTargets(saved.watchTargets,initial.watchlist);
+    initial.progressRecap = normalizeProgressRecap(saved.progressRecap);
     const assigned = new Set();
     for (const key of questStates) {
       initial[key] = initial[key].filter(id => !assigned.has(id));
@@ -536,6 +538,7 @@ function saveChange(previous,patch,traderMeasurements) {
   state = applyProfileChange(latest,previous,protectManualQuestLogEdits(previous,patch));
   recordManualQuestTimes(latest,state,patch);
   if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);
+  state.progressRecap = recordProgressRecap(data,latest,state,patch);
   if (['activeQuests','failedQuests','completedQuests','completedObjectives','traderLevels','traderStanding','level','confirmedGates'].some(key => Object.hasOwn(patch,key))) {
     state.raidReport = updateRaidReport(data,latest,state,'journal');
   }
@@ -565,6 +568,7 @@ async function recordShoppingBuild(pin) {
     const patch = shoppingBuildPatch({data,state:latest,mode,readOnly:false,traderProgress:traders},pin);
     if (!patch) { state = latest; renderPage(); return false; }
     state = applyProfileChange(latest,latest,patch);
+    state.progressRecap = recordProgressRecap(data,latest,state,patch);
     saveProfile();
     return true;
   }
@@ -577,6 +581,7 @@ async function commitQuestLog(key, makePlan, durableOnly = false) {
     const plan = makePlan(latest);
     if (!plan || !Object.keys(plan.patch).length) return plan;
     const next = applyProfileChange(latest,latest,plan.patch);
+    next.progressRecap = recordProgressRecap(data,latest,next,plan.patch);
     if (plan.rows?.some(row => row.action === 'apply')) next.raidReport = updateRaidReport(data,latest,next,'log');
     // Keep progress and replay receipts together. Failed storage leaves the journal untouched.
     localStorage.setItem(key,JSON.stringify(next));

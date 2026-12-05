@@ -2,6 +2,7 @@ import { craftAccess } from './craft-access.js';
 import { activeSeasonModifiers } from './season-modifiers.js';
 import { seasonCraftQuotes } from './season-market.js';
 import { renderDebrief } from './raid-debrief.js';
+import { renderProgressionRecap } from './progression-recap.js';
 import { countsForProgress } from './quest-labels.js';
 import { MODES } from './modes.js';
 import { esc, icon, formatMoney, thumb } from './ui.js';
@@ -70,6 +71,7 @@ export function renderOverview(ctx) {
     <span class="photo-caption">${icon('map-pin',14)} Ground Zero</span>
   </header>
   ${characterRecord(ctx)}
+  ${renderProgressionRecap(ctx)}
   ${renderDebrief(ctx)}
   <section class="craft-ledger">${sectionHead('Profitable crafts',profitable.length,'crafts','Craft calculator')}
     ${profitable.length ? `<div class="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Station</th><th class="craft-duration" scope="col">Duration</th><th scope="col">Profit / hr</th></tr></thead><tbody>${profitable.slice(0,3).map(craftRow).join('')}</tbody></table></div>` : empty('No profitable recipes unlocked in your recorded hideout.','crafts','Browse crafts')}

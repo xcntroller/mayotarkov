@@ -1,5 +1,5 @@
 import { bindQuests, renderQuests } from './quests.js';
-export { focusQuest } from './quests.js';
+export { focusQuest, renderRetiredQuest } from './quests.js';
 
 const PAGE_SIZE = 24;
 const ELITE_LEVEL = 51;

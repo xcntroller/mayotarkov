@@ -854,10 +854,50 @@ test('an ended season stays browsable offline and archived profiles cannot be ed
   assert.equal(page.writes.mock.callCount(), writes);
 });
 
-test('the journal counts the current catalogue and counts required tasks on previously completed quests', async t => {
+test('side completion checks optional steps on reload, and older completion records can be reopened one step at a time', async t => {
+  const {regular} = await gameDataByMode();
+  const quest = sideTasks(regular).find(q => q.name === 'Saving the Mole');
+  const optional = quest.objectives.find(step => step.optional);
+  assert.ok(optional);
+  const load = browser(t), route = 'quests/side?quest=' + quest.id;
+  const step = id => `input[data-quest="${quest.id}"][data-objective="${id}"]`;
+  const button = `[data-complete="${quest.id}"]`;
+  const expected = quest.objectives.map(o => o.id);
+  const allChecked = view => expected.every(id => view.get(step(id)).checked);
+  const page = await load(route);
+  page.get(button).click();
+  assert.ok(allChecked(page));
+  assert.deepEqual(new Set(page.profile().completedObjectives[quest.id]),new Set(expected));
+  const restored = await load(route,undefined,page.window.localStorage);
+  assert.ok(allChecked(restored));
+  assert.equal(restored.get('.q-objective-section progress').value,expected.length);
+
+  const legacy = {completedQuests:[quest.id],questCompletedAt:{[quest.id]:100},
+    questLogReceipts:{[quest.id]:{time:100,status:'completed',owned:true}}};
+  const old = await load(route,legacy);
+  assert.ok(allChecked(old));
+  old.get(step(optional.id)).click();
+  const corrected = old.profile();
+  assert.ok(corrected.activeQuests.includes(quest.id));
+  assert.ok(corrected.trackedQuests.includes(quest.id));
+  assert.ok(!corrected.completedQuests.includes(quest.id));
+  assert.equal(corrected.questCompletedAt[quest.id],undefined);
+  assert.equal(corrected.questLogReceipts[quest.id].owned,false);
+  assert.deepEqual(new Set(corrected.completedObjectives[quest.id]),new Set(expected.filter(id => id !== optional.id)));
+  const reread = await load(route,undefined,old.window.localStorage);
+  for (const id of expected) assert.equal(reread.get(step(id)).checked,id !== optional.id);
+
+  const sparse = await load(route,{...legacy,completedObjectives:{[quest.id]:['older-objective']}});
+  sparse.get(button).click();
+  assert.ok(sparse.profile().activeQuests.includes(quest.id));
+  assert.ok(allChecked(sparse));
+  assert.deepEqual(new Set(sparse.profile().completedObjectives[quest.id]),new Set([...expected,'older-objective']));
+});
+
+test('the journal counts every current side objective on previously completed quests', async t => {
   const { regular } = await gameDataByMode();
-  const finished = regular.quests.find(quest => quest.objectives.some(obj => obj.optional) && quest.objectives.some(obj => !obj.optional));
-  const partial = regular.quests.find(quest => quest.id !== finished.id && quest.objectives.length);
+  const finished = sideTasks(regular).find(quest => quest.objectives.some(obj => obj.optional) && quest.objectives.some(obj => !obj.optional));
+  const partial = sideTasks(regular).find(quest => quest.id !== finished.id && quest.objectives.length);
   const known = partial.objectives[0].id;
   const page = await browser(t)('dashboard', {
     completedQuests: [finished.id, 'retired-id'],
@@ -867,7 +907,7 @@ test('the journal counts the current catalogue and counts required tasks on prev
     .find(el => el.textContent === label).nextElementSibling.textContent.trim();
   assert.equal(stat('Side tasks completed'), `1 / ${sideTasks(regular).length.toLocaleString('en-US')}`);
   const subtasks = sideTasks(regular).reduce((count, quest) => count + quest.objectives.length, 0);
-  assert.equal(stat('Side subtasks done'), `${finished.objectives.filter(obj => !obj.optional).length + 1} / ${subtasks.toLocaleString('en-US')}`);
+  assert.equal(stat('Side subtasks done'), `${finished.objectives.length + 1} / ${subtasks.toLocaleString('en-US')}`);
   assert.ok(Number(stat('Available side tasks')) > 0);
 });
 
@@ -1754,4 +1794,132 @@ test('an older journal with both case outcomes preserves its evidence until the 
   confirm.querySelector('[data-story-confirm]').click();
   assert.ok(page.get(group+' [value="keep-case"]').checked);
   assert.deepEqual(new Set(page.profile().completedObjectives[chapter]),new Set([pickup,keep]));
+});
+
+test('the side catalogue and global search distinguish retired offers from their current replacements in each mode', async t => {
+  const page = await browser(t)('quests/side', {
+    faction:'USEC',edition:'standard',trackedQuests:['5c0be5fc86f774467a116593'],completedQuests:['639135b04ed9512be67647d7'],
+  });
+  const doc = page.window.document;
+  const replacements = [
+    ['64f5aac4b63b74469b6c14c2','Glory to CPSU'],
+    ['5a03153686f77442d90e2171','One-Way Ticket'],
+    ['5a0327ba86f77456b9154236','Fuel Shortage'],
+    ['5a03296886f774569778596a','I Need More Power'],
+    ['5a0449d586f77474e66227b7','Master Key'],
+    ['5a27bafb86f7741c73584017','Chemical Experiments'],
+    ['5bc4836986f7740c0152911c','The Tarkov Shooter - Part 5'],
+  ];
+  for (const mode of modes) {
+    if (mode !== 'regular') {
+      selectMode(page,mode);
+      await waitForState(() => doc.querySelector('.q-filters') && page.window.localStorage.getItem(modeKey) === mode,mode + ' side tasks loaded');
+    }
+    setQuestFilter(page,'scope','all');
+    for (const retired of ['Private Clinic','Spa Tour','Rite of Passage','Glory to CPSU - Part']) {
+      searchQuests(page,retired);
+      assert.equal(doc.querySelectorAll('[data-quest-select]').length,0,mode + ' catalogue: ' + retired);
+      globalSearch(page,retired);
+      assert.equal(doc.querySelectorAll('dialog [data-kind="Quest"]').length,0,mode + ' global search: ' + retired);
+      page.get('dialog [data-dismiss]').click();
+    }
+    for (const [id,name] of replacements) {
+      searchQuests(page,name);
+      assert.deepEqual([...doc.querySelectorAll('[data-quest-select]')].map(button => button.dataset.questSelect),[id],mode + ': ' + name);
+    }
+    globalSearch(page,'Glory to CPSU');
+    const results = [...doc.querySelectorAll('dialog [data-kind="Quest"]')];
+    assert.deepEqual(results.map(button => button.dataset.result),[replacements[0][0]]);
+    results[0].click();
+    await page.window.happyDOM.waitUntilComplete();
+    assert.equal(page.get('.q-dossier h2').textContent,'Glory to CPSU');
+    assert.equal(page.window.location.hash,'#quests/side?quest=' + replacements[0][0]);
+  }
+});
+
+test('a retired side dossier bookmark remains identifiable across reload and links back to current offers', async t => {
+  const old = '639135b04ed9512be67647d7', current = '64f5aac4b63b74469b6c14c2';
+  const load = browser(t);
+  const page = await load('quests/side?quest=' + current);
+  assert.equal(page.get('.q-dossier h2').textContent,'Glory to CPSU');
+  const route = 'quests/side?quest=' + old;
+  page.window.location.hash = route;
+  await page.window.happyDOM.waitUntilComplete();
+  assert.equal(page.window.location.hash,'#' + route);
+  assert.ok(page.get('[data-retired-quest]'));
+  assert.equal(page.window.document.querySelector('.q-dossier'),null);
+  page.get('[data-retired-quest] a[href="#quests/side"]').click();
+  await page.window.happyDOM.waitUntilComplete();
+  assert.equal(page.get('.q-workspace').classList.contains('shows-dossier'),false,'Browse returns to the mobile index even when another dossier was open');
+  page.window.location.hash = route;
+  await page.window.happyDOM.waitUntilComplete();
+
+  const reloaded = await load(route,undefined,page.window.localStorage);
+  assert.equal(reloaded.window.location.hash,'#' + route);
+  const notice = reloaded.get('[data-retired-quest]');
+  assert.equal(notice.getAttribute('role'),'status');
+  assert.match(notice.textContent,/retired|no longer offered/i);
+  assert.equal(reloaded.window.document.querySelector('.q-dossier'),null);
+  const back = notice.querySelector('a[href="#quests/side"]');
+  assert.ok(back);
+  back.click();
+  await reloaded.window.happyDOM.waitUntilComplete();
+  assert.equal(reloaded.window.location.hash,'#quests/side');
+  assert.ok(reloaded.get('.q-list'));
+  reloaded.window.location.hash = '#quests/side?quest=unknown-listed-nowhere';
+  await reloaded.window.happyDOM.waitUntilComplete();
+  assert.equal(reloaded.window.location.hash,'#quests/side');
+  assert.equal(reloaded.window.document.querySelector('[data-retired-quest]'),null);
+});
+
+test('two tabs reopening a legacy completed side quest retain each manual checklist correction', async t => {
+  const {regular}=await gameDataByMode();
+  const quest=sideTasks(regular).find(q=>q.name==='Saving the Mole');
+  const [a,b]=quest.objectives.filter(o=>o.optional).map(o=>o.id);
+  assert.ok(a && b);
+  const saved={name:'Before',faction:'USEC',edition:'standard',completedQuests:[quest.id],completedObjectives:{[quest.id]:['older-step']}};
+  const route='quests/side?quest='+quest.id, step=id=>'[data-objective="'+id+'"]';
+  const load=browser(t), first=await load(route,saved);
+  first.get(step(a)).click();
+  const afterFirst={...first.profile(),name:'Changed elsewhere'};
+  const expected=['older-step',...quest.objectives.map(o=>o.id).filter(id=>id!==a)];
+
+  const other=await load(route,saved);
+  other.window.localStorage.setItem(profileKey,JSON.stringify(afterFirst));
+  other.get(step(b)).click();
+  const afterBoth=other.profile();
+  assert.deepEqual(new Set(afterBoth.completedObjectives[quest.id]),new Set(expected.filter(id=>id!==b)));
+  assert.equal(afterBoth.name,'Changed elsewhere');
+  assert.equal(other.get(step(a)).checked,false);
+  assert.equal(other.get(step(b)).checked,false);
+  assert.ok(afterBoth.activeQuests.includes(quest.id));
+
+  const reopen=await load(route,saved);
+  reopen.window.localStorage.setItem(profileKey,JSON.stringify(afterBoth));
+  reopen.get('[data-complete="'+quest.id+'"]').click();
+  assert.deepEqual(reopen.profile().completedObjectives,afterBoth.completedObjectives);
+  assert.ok(reopen.profile().activeQuests.includes(quest.id));
+});
+
+test('a stale correction to an active side quest reopens its newer imported completion', async t => {
+  const {regular}=await gameDataByMode();
+  const quest=sideTasks(regular).find(q=>q.name==='Saving the Mole');
+  const optional=quest.objectives.find(o=>o.optional).id;
+  const saved={name:'Operator',edition:'standard',faction:'USEC',activeQuests:[quest.id],completedObjectives:{[quest.id]:[optional]}};
+  const page=await browser(t)('quests/side?quest='+quest.id,saved);
+  const receipt={time:100,status:'completed',owned:true};
+  page.window.localStorage.setItem(profileKey,JSON.stringify({...saved,activeQuests:[],completedQuests:[quest.id],
+    completedObjectives:{[quest.id]:['older-step']},questCompletedAt:{[quest.id]:100},trackedQuests:[],
+    questLogReceipts:{[quest.id]:receipt,unrelated:{...receipt,time:150}}}));
+  const selector='[data-objective="'+optional+'"]';
+  page.get(selector).click();
+  const next=page.profile();
+  assert.equal(page.get(selector).checked,false);
+  assert.deepEqual(new Set(next.completedObjectives[quest.id]),new Set(['older-step',...quest.objectives.map(o=>o.id).filter(id=>id!==optional)]));
+  assert.ok(next.activeQuests.includes(quest.id));
+  assert.ok(next.trackedQuests.includes(quest.id));
+  assert.ok(!next.completedQuests.includes(quest.id));
+  assert.equal(next.questCompletedAt[quest.id],undefined);
+  assert.deepEqual(next.questLogReceipts[quest.id],{...receipt,owned:false});
+  assert.deepEqual(next.questLogReceipts.unrelated,{...receipt,time:150});
 });

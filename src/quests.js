@@ -45,6 +45,11 @@ function modeView(ctx) {
   return modes.get(key);
 }
 
+export function renderRetiredQuest(ctx) {
+  modeView(ctx).side.dossierOpen = false;
+  return '<section class="q-empty" data-retired-quest role="status"><h2>Quest retired</h2><p>This side quest is no longer offered.</p><a class="btn" href="#quests/side">Browse side tasks</a></section>';
+}
+
 function applyNavigation(ctx, mode) {
   if (ctx.questTab === 'storyline') mode.kind = 'story';
   else if (ctx.questTab === 'side') mode.kind = 'side';
@@ -426,16 +431,27 @@ export function questStatusPatch(state, q, newStatus, completedAt) {
   return patch;
 }
 
-export function recordStatus(ctx, q, newStatus) {
+function recordQuestChange(ctx, quest, edit) {
   if (ctx.readOnly) return;
-  const patch = questStatusPatch(ctx.state,q,newStatus);
-  if (Object.keys(patch).length) return ctx.update(patch);
+  // A completed side task can stand for a whole checklist. Apply the player's
+  // individual action to the latest journal, including edits made in another tab.
+  if (kindOf(quest) === 'side' && ctx.updateSideQuest) return ctx.updateSideQuest(edit);
+  const patch = edit(ctx.state);
+  if (patch && Object.keys(patch).length) return ctx.update(patch);
+}
+
+export function recordStatus(ctx, q, newStatus) {
+  return recordQuestChange(ctx,q,state => questStatusPatch(state,q,newStatus));
 }
 
 export function recordObjective(ctx, quest, objectiveId, checked) {
   const objective = quest.objectives?.find(o => o.id === objectiveId);
-  if (!objective || ctx.readOnly) return;
-  const { state } = ctx;
+  if (!objective) return;
+  return recordQuestChange(ctx,quest,state => objectivePatch(state,quest,objective,checked));
+}
+
+function objectivePatch(state, quest, objective, checked) {
+  const objectiveId = objective.id;
   if (checked && quest.kind === 'story' && storyObjectiveRoute(state,quest.id,objective).locked) return;
   const completed = state.completedQuests?.includes(quest.id);
   const recorded = completed ? completedChecklist(state,quest) : new Set(state.completedObjectives?.[quest.id] || []);
@@ -447,7 +463,7 @@ export function recordObjective(ctx, quest, objectiveId, checked) {
     patch.activeQuests = membership(state.activeQuests, quest.id, true);
     patch.trackedQuests = membership(state.trackedQuests, quest.id, true);
   }
-  return ctx.update(!checked && quest.kind === 'story' ? unlinkStoryReceipt(state,quest.id,objectiveId,patch) : patch);
+  return !checked && quest.kind === 'story' ? unlinkStoryReceipt(state,quest.id,objectiveId,patch) : patch;
 }
 
 export function bindQuests(ctx, container) {

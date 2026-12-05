@@ -16,9 +16,12 @@ export function seasonalTraderOffer(modifiers, offer) {
   if ((!surcharge && !discount) || !offer.traderId) return offer;
   if (surcharge && discount) return {...offer,price:null,nativePrice:null, adjustment:'Combined Therapist price unverified'};
   const multiplier = surcharge ? 1.5 : .95;
-  return {...offer,price:positive(offer.price) ? Math.max(1,Math.round(offer.price * multiplier)) : null,
-    nativePrice:positive(offer.nativePrice) ? Math.max(1,Math.round(offer.nativePrice * multiplier)) : null,
-    adjustment:surcharge ? 'Personality Vacuum +50%' : 'Third Leg −5%'};
+  // The provider converts a whole native-currency offer to roubles. Round in
+  // the shop currency once so the budget and displayed native amount agree.
+  const nativePrice = positive(offer.nativePrice) ? Math.max(1,Math.round(offer.nativePrice * multiplier)) : null;
+  const price = !positive(offer.price) ? null : offer.currency === 'RUB' ? Math.max(1,Math.round(offer.price * multiplier))
+    : nativePrice == null ? null : Math.max(1,Math.round(nativePrice * offer.price / offer.nativePrice));
+  return {...offer,price,nativePrice,adjustment:surcharge ? 'Personality Vacuum +50%' : 'Third Leg −5%'};
 }
 
 export function characterBuyPrice(item, modifiers, rules) {

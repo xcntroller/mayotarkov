@@ -32,6 +32,9 @@ test('Stonks applies known purchase prices before margin/ROI without adjusting t
   assert.equal(row(['personality-vacuum']).buy,150);
   assert.equal(row(['personality-vacuum','third-leg']),undefined);
   assert.equal(therapist.price,100);
+  const foreign=seasonalTraderOffer(new Set(['personality-vacuum']),{...therapist,price:120,currency:'USD',nativePrice:1});
+  assert.equal(foreign.nativePrice,2);
+  assert.equal(foreign.price,240);
   assert.equal(seasonalTraderOffer(null,therapist),therapist);
 });
 test('No Flea Market and personal vendor prices carry through craft margins and ingredient shopping',()=>{

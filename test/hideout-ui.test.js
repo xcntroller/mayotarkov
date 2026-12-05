@@ -59,6 +59,7 @@ test('recorded construction updates the next tier, manual overrides reflect actu
   assert.equal(ctx.state.hideoutLevels.bench,1);
   assert.equal(find('[data-ho-level]').value,'1');
   assert.match(find('.ho-upgrade-head').textContent,/Level 2.*Prerequisites missing/s);
+  assert.equal(find('.ho-upgrade-grid').firstElementChild,find('.ho-conditions'));
   assert.equal(find('.ho-conditions a').getAttribute('href'),'#hideout?station=security&level=1');
   assert.equal(find('[data-ho-build]'),null);
   record('2');
@@ -238,7 +239,7 @@ test('station materials show qualified stock and missing counts, with pinned cop
   assert.match(find('.ho-materials thead').textContent,/On hand \/ required/);
   assert.match(quantities()[0],/2 \/ 3.*1 missing/);
   assert.match(quantities()[1],/1 \/ 2.*1 missing/);
-  assert.match(quantities()[2],/500 \/ 500.*Covered/);
+  assert.match(quantities()[2],/501 \/ 500.*Covered/);
   const security = ctx.data.hideoutStations.find(s => s.id === 'security');
   security.levels[0].itemRequirements = [{itemId:'bolt',count:1,foundInRaid:false}];
   state.hideoutPins = ['security/1','bench/1'];

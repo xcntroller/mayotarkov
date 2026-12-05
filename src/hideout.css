@@ -78,7 +78,7 @@
 .ho-materials :is(th,td) { text-align: right; padding: .55rem .1rem .55rem .8rem; }
 .ho-materials :is(th,td):first-child { text-align: left; padding-left: 0; }
 .ho-materials td:last-child b, .ho-qty strong { color: var(--text); font: 500 .91rem/1.35 var(--mono); }
-.ho-qty strong { white-space: nowrap; }
+.ho-qty strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ho-qty strong span { color: var(--muted); }
 .ho-materials .ho-qty small, .ho-item small, .ho-materials td:last-child small, .ho-conditions small, .ho-effects small { display: block; font: .87rem/1.4 var(--body); }
 .ho-item small, .ho-materials td:last-child small, .ho-conditions small, .ho-effects small { color: var(--muted); }

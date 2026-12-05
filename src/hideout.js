@@ -108,40 +108,42 @@ function offerFor(item, material) {
     || (Number.isFinite(item.price) && item.price > 0 ? {price:item.price,vendor:'Flea market'} : null);
 }
 
-function materialQuantity(ctx, tier, material, target) {
+function materialQuantity(ctx, tier, material, pinned, line) {
   const count = material.count;
   if (!Number.isSafeInteger(count) || count < 1) return 'Unlisted';
   if (tier.status === 'built') return counts.format(count);
   const stock = materialStockFor(ctx.state,material.itemId);
-  const line = target?.lines.find(l => l.stock.id === material.itemId && l.fir === (material.foundInRaid ?? null));
-  if (target && !line) return 'Unconfirmed';
-  const qualified = line ? count - line.missing : Math.min(count,material.foundInRaid === false ? stock.total : stock.fir);
-  const detail = qualified === count ? 'Covered' : material.foundInRaid == null && stock.total > stock.fir
+  if (pinned && !line) return 'Unconfirmed';
+  const qualified = line ? line.ordinaryUsed + line.firUsed : (material.foundInRaid === false ? stock.total : stock.fir);
+  const detail = qualified >= count ? 'Covered' : material.foundInRaid == null && stock.total > stock.fir
     ? 'Check FiR requirement' : counts.format(count - qualified) + ' missing';
-  return `<strong>${counts.format(qualified)} <span>/</span> ${counts.format(count)}</strong><small class="${qualified === count ? 'ho-met' : 'ho-shortfall'}">${detail}</small>`;
+  return `<strong>${counts.format(qualified)} <span>/</span> ${counts.format(count)}</strong><small class="${qualified >= count ? 'ho-met' : 'ho-shortfall'}">${detail}</small>`;
 }
 
 function materials(ctx, tier, items, target) {
   const { esc } = ctx;
   const money = ctx.formatMoney || formatMoney;
+  const allocations = [...(target?.lines || [])];
   const rows = tier.materials.map(m => {
     const item = items.get(m.itemId);
     const offer = offerFor(item,m);
     const total = offer && Number.isFinite(m.count) && m.count > 0 ? offer.price * m.count : null;
-    return { m, item, offer, total };
+    const match = allocations.findIndex(l => l.stock.id === m.itemId && l.count === m.count && l.fir === (m.foundInRaid ?? null));
+    const line = match === -1 ? null : allocations.splice(match,1)[0];
+    return { m, item, offer, total, line };
   });
   const quoted = rows.filter(r => Number.isFinite(r.total));
   const cost = quoted.reduce((sum,r) => sum + r.total,0);
   const estimate = quoted.length ? `<span>${quoted.length < rows.length || tier.upgrade.incomplete ? 'Priced subtotal' : 'Estimated cost'} <b>${money(cost)}</b></span>` : '';
   const quantityLabel = tier.status === 'built' ? 'Required' : target ? 'Allocated / required' : 'On hand / required';
   return `<section class="ho-materials"><div class="ho-section-head"><h4>Materials</h4>${estimate}</div>
-    ${rows.length ? `<table><thead><tr><th scope="col">Item</th><th scope="col">${quantityLabel}</th><th scope="col">Listed cost</th></tr></thead><tbody>${rows.map(({ m, item, offer, total }) => {
+    ${rows.length ? `<table><thead><tr><th scope="col">Item</th><th scope="col">${quantityLabel}</th><th scope="col">Listed cost</th></tr></thead><tbody>${rows.map(({ m, item, offer, total, line }) => {
       const qualification = m.foundInRaid === true ? 'Found in raid' : m.foundInRaid !== false ? 'FiR unconfirmed' : '';
       const name = esc(item?.name || 'Unlisted item');
       const vendor = offer?.vendor || 'Offer';
       const source = offer?.level ? vendor + (vendor === 'Flea market' ? ' · PMC ' : ' · LL') + offer.level : vendor;
       return `<tr><td>${item ? `<button type="button" class="ho-item" data-ho-item="${esc(item.id)}">${thumb(item.image,'','ho-thumb')}<span>${name}${qualification ? '<small>' + qualification + '</small>' : ''}</span></button>` : `<span>${name}${qualification ? ' · ' + qualification : ''}</span>`}</td>
-        <td class="ho-qty"><span class="ho-mobile-label" aria-hidden="true">${quantityLabel}</span>${materialQuantity(ctx,tier,m,target)}</td>
+        <td class="ho-qty"><span class="ho-mobile-label" aria-hidden="true">${quantityLabel}</span>${materialQuantity(ctx,tier,m,target,line)}</td>
         <td><span class="ho-mobile-label" aria-hidden="true">Listed cost</span>${total != null ? `<b>${money(total)}</b><small>${esc(source)}${item.id !== roubles ? ' · ' + money(offer.price) + ' each' : ''}</small>` : m.foundInRaid === true ? 'Raid find' : 'Unpriced'}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="ho-muted">No materials listed.</p>'}
     </section>`;
@@ -170,6 +172,14 @@ function effects(ctx, upgrade, items) {
     const timing = b.production === true && b.passive === false ? '<small>While operating</small>' : '';
     return `<li><span>${ctx.esc(b.name || b.type)}${b.skill ? ' · ' + ctx.esc(b.skill) : ''}${timing}${names.length ? '<small>' + ctx.esc(names.join(', ')) + '</small>' : ''}</span>${value ? '<b>' + ctx.esc(value) + '</b>' : ''}</li>`;
   }).join('')}</ul></section>`;
+}
+
+function upgradeRequirements(ctx,row,tier,stations,items,target) {
+  const conditions = requirements(ctx,row,tier,stations);
+  const benefits = effects(ctx,tier.upgrade,items);
+  const blocked = tier.status === 'locked' || tier.status === 'unverified';
+  const after = (blocked ? '' : conditions) + benefits;
+  return `<div class="ho-upgrade-grid">${blocked ? conditions : ''}${materials(ctx,tier,items,target)}${after ? `<div>${after}</div>` : ''}</div>`;
 }
 
 function sourceLink(ctx, href, label) {
@@ -208,7 +218,7 @@ function dossier(ctx, row, tier, stations) {
       ${tier.status !== 'built' || pinned ? `<button class="btn" type="button" data-ho-pin="${esc(pin)}" aria-pressed="${Boolean(pinned)}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('pin',15)} ${pinned ? 'Pinned to shopping list' : 'Pin to shopping list'}</button>` : ''}
       ${row.next?.level === tier.level && tier.status === 'eligible' && (!pinned || readyStock) ? `<button type="button" class="btn primary ho-mark" data-ho-build="${esc(station.id)}" data-ho-tier="${tier.level}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('check',15)} ${appearance ? 'Record wall appearance' : readyStock ? 'Record built &amp; use stock' : `Mark level ${tier.level} built`}</button>` : ''}
       </div>
-      <div class="ho-upgrade-grid">${materials(ctx,tier,items,target)}<div>${requirements(ctx,row,tier,stations)}${effects(ctx,tier.upgrade,items)}</div></div>`
+      ${upgradeRequirements(ctx,row,tier,stations,items,target)}`
       : '<p class="ho-muted">No upgrade levels are listed for this station.</p>'}
     <footer><a class="ho-source" data-ho-needed href="#needed-items?${esc(params.toString())}">${ctx.icon('list-checks',15)} Open station materials in Needed items ${ctx.icon('arrow-right',13)}</a>${sourceLink(ctx,ctx.data.hideoutSource?.url,'Station data')}</footer></article>`;
 }

@@ -14,7 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 from capture_windows import Hotkeys
-from companion_core import (allocate_holdings, reviewed_groups, region_advice, cursor_region, drag_region, flea_label, load_pack, matches, parse_hotkey,
+from companion_core import (allocate_holdings, stash_groups, stash_decision, group_quantity, allocation_sections, cursor_region, drag_region, flea_label, load_pack, matches, parse_hotkey,
                             price_candidate_line, reserve_summary, sales, scan_feedback, valid_region, read_settings)
 
 
@@ -129,30 +129,62 @@ class MarketClock(unittest.TestCase):
 
 
 class ReviewedRegion(unittest.TestCase):
-    def test_multiple_stacks_and_partial_region(self):
-        item = {"id":"a","advice":{"reserve":{"foundInRaid":1,"any":0,"unverified":0,"total":1},
-                "all":{"foundInRaid":1,"any":1,"unverified":0,"total":2},"reasons":[]}}
-        def stack(item_id, fir, count=1, reviewed=True):
-            return {"itemId":item_id,"quantity":count,"confirmed":reviewed,"foundInRaid":fir}
-        rows = [stack("a",True),stack("a",False),stack("b",False,20)]
-        group = reviewed_groups(rows)["a"]
-        self.assertEqual(region_advice(item,group,False),"Keep 1 FiR · 1 ordinary free to sell")
-        self.assertEqual(region_advice(item,group,True),"Keep 1 FiR, 1 ordinary")
-        self.assertIn("above archived needs",region_advice(item,group,False,archived=True))
-        self.assertNotIn("free to sell",region_advice(item,group,False,archived=True))
-        unknown = reviewed_groups([stack("a",None)])["a"]
-        self.assertIn("Verify FiR on 1",region_advice(item,unknown,False))
-        self.assertNotIn("sell",region_advice(item,unknown,False))
-        incomplete = reviewed_groups(rows + [stack("a",False,None),stack("a",True,8,False)])["a"]
-        self.assertIn("2 row(s) to review",region_advice(item,incomplete,False))
-        self.assertNotIn("free to sell",region_advice(item,incomplete,False))
-        item["advice"]["reasonCounts"] = {"conditional":2}
-        self.assertIn("Check conditional uses",region_advice(item,group,False))
-        self.assertNotIn("free to sell",region_advice(item,group,False))
-        # Future conditional claims are deliberately excluded from current-only decisions.
-        item["advice"]["reasonCounts"].update(conditionalNow=0,conditionalFuture=2)
-        self.assertIn("1 ordinary free to sell",region_advice(item,group,False))
-        self.assertIn("Check conditional uses",region_advice(item,group,True))
+    def test_detected_mixed_stacks_partial_counts_and_legacy_journals(self):
+        item = {"id":"a", "advice":{"reserve":{"foundInRaid":1,"total":1}, "all":{"foundInRaid":1,"any":1,"total":2}}}
+        rows = [{"itemId":"a", "quantity":1, "foundInRaid":True}, {"itemId":"a","quantity":2,"foundInRaid":None},
+                {"itemId":"other","quantity":8,"foundInRaid":True}, {"itemId":"a","quantity":None,"foundInRaid":False}]
+        group = stash_groups(rows)["a"]
+        self.assertEqual(group["indices"],[0,1,3])
+        self.assertEqual(group_quantity(group),"3 + ?")
+        self.assertEqual(stash_decision(item,group,False)["label"],"Keep 1, Sell 2")
+        self.assertEqual(stash_decision(item,group,True)["label"],"Keep 2, Sell 1")
+        self.assertEqual(stash_decision(item,group,False,archived=True)["label"],"Keep 1")
+        self.assertEqual(stash_decision({},group,False)["label"],"—")
+        item["advice"]["reasonCounts"] = {"conditional":2,"conditionalNow":0,"conditionalFuture":2}
+        self.assertEqual(stash_decision(item,group,True)["label"],"Keep 3")
+        self.assertEqual(stash_decision(item,group,False)["label"],"Keep 1, Sell 2")
+        group = stash_groups([rows[3]])["a"]
+        self.assertEqual(group_quantity(group),"?")
+        self.assertEqual(stash_decision(item,group,False)["label"],"—")
+
+    def test_global_origin_priority_and_category_details(self):
+        groups={"quests":{"total":1,"any":1},"hideoutNow":{"total":2,"foundInRaid":2},"hideoutNext":{"total":1,"any":1}}
+        plan={"now":{k:v for k,v in groups.items() if k != "hideoutNext"},"all":groups, "uses":[
+            {"category":"hideoutNow","label":"Workbench · level 2","count":2,"fiR":"required"},
+            {"category":"hideoutNext","label":"Workbench · level 3","count":1,"fiR":"unrestricted"},
+            {"category":"quests","label":"Supplier","count":1,"fiR":"unrestricted"}]}
+        item={"advice":{"reservationPlan":plan}}
+        group={"holdings":{"ordinary":2,"foundInRaid":1,"unknown":1},"unknownCounts":0}
+        result=stash_decision(item,group,False)
+        self.assertEqual(result["label"],"Keep 3, Sell 1")
+        self.assertEqual(result["categories"]["quests"]["keep"]["ordinary"],1)
+        self.assertEqual(result["categories"]["hideoutNow"]["verifyFiR"],1)
+        sections=dict(allocation_sections(item,group,result,False,""))
+        self.assertIn("Supplier",' '.join(sections["Tasks"]))
+        self.assertIn("Workbench · level 2 · ×2 · FiR required",sections["Hideout Now"])
+        self.assertNotIn("Hideout Next",sections)
+        self.assertEqual(stash_decision(item,group,True)["label"],"Keep 4")
+
+    def test_conditional_caps_unbounded_origins_and_shared_reusable_fallback(self):
+        fixed={"total":1,"any":1}
+        item={"advice":{"reservationPlan":{"all":{"quests":fixed}, "uses":[], "review":{"all":{}}}}}
+        review=item["advice"]["reservationPlan"]["review"]["all"]
+        group={"holdings":{"ordinary":3,"unknown":1}, "unknownCounts":0}
+        # One optional reusable needs FiR. The same unknown-origin tool can cover the fixed unrestricted use.
+        review["withRequired"]={"foundInRaid":1,"total":1}
+        result=stash_decision(item,group,True)
+        self.assertEqual(result["label"],"Keep 1, Sell 3")
+        self.assertEqual(result["categories"]["quests"]["keep"]["unknown"],1)
+        del group["holdings"]["unknown"]
+        self.assertEqual(stash_decision(item,group,True)["label"],"Keep 1, Sell 2")
+        # A finite additional consumable joins the reserve once.
+        review["withRequired"]={"any":2,"total":2}
+        self.assertEqual(stash_decision(item,group,True)["label"],"Keep 2, Sell 1")
+        review["unboundedOrigins"]=["foundInRaid"]
+        group["holdings"]["foundInRaid"]=2
+        result=stash_decision(item,group,True)
+        self.assertEqual(result["label"],"Keep 4, Sell 1")
+        self.assertEqual(result["held"],3)
 
     def test_parity_with_website_allocation(self):
         root = Path(__file__).resolve().parents[2]

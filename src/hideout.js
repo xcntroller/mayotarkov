@@ -1,5 +1,5 @@
 import { activeSeasonModifiers } from './season-modifiers.js';
-import { hideoutShopping, shoppingBuildPatch, upgradeKey } from './hideout-shopping.js';
+import { hideoutShopping, shoppingBuildPatch, shoppingQuoteFor, upgradeKey } from './hideout-shopping.js';
 import { renderHideoutShopping, bindHideoutShopping, shoppingLink } from './hideout-shopping-view.js';
 import { materialStockFor } from './material-stock.js';
 import { hideoutProgress } from './hideout-progress.js';
@@ -101,9 +101,13 @@ function duration(seconds) {
   return parts.join(' ');
 }
 
-function offerFor(item, material) {
+function offerFor(item, material, characterQuote) {
   if (material.foundInRaid !== false || !item) return null;
   if (item.id === roubles) return { price:1, vendor:'Cash' };
+  if (characterQuote) {
+    const quote = characterQuote(item);
+    return quote.price ? quote : null;
+  }
   const offers = (item.buyOffers || []).filter(o => Number.isFinite(o.price) && o.price > 0);
   return offers.reduce((lowest,o) => !lowest || o.price < lowest.price ? o : lowest,null)
     || (Number.isFinite(item.price) && item.price > 0 ? {price:item.price,vendor:'Flea market'} : null);
@@ -125,9 +129,10 @@ function materials(ctx, tier, items, target) {
   const { esc } = ctx;
   const money = ctx.formatMoney || formatMoney;
   const allocations = [...(target?.lines || [])];
+  const characterQuote = activeSeasonModifiers(ctx) ? shoppingQuoteFor(ctx) : null;
   const rows = tier.materials.map(m => {
     const item = items.get(m.itemId);
-    const offer = offerFor(item,m);
+    const offer = offerFor(item,m,characterQuote);
     const total = offer && Number.isFinite(m.count) && m.count > 0 ? offer.price * m.count : null;
     const match = allocations.findIndex(l => l.stock.id === m.itemId && l.count === m.count && l.fir === (m.foundInRaid ?? null));
     const line = match === -1 ? null : allocations.splice(match,1)[0];

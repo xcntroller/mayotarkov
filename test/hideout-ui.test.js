@@ -270,3 +270,26 @@ test('internal station and tier links retain list scroll and keyboard focus acro
   ctx.hideoutEntry=Symbol(); ctx.hideoutParams=new URLSearchParams({station:'bench'}); render();
   assert.equal(doc.activeElement,find('[data-ho-choose]'));
 });
+
+test('unpinned UNTAR station uses the same character purchase price as its shopping list', t => {
+  const {ctx,render,find} = page(t,{hideoutParams:new URLSearchParams({station:'bench'})});
+  const now=Date.now();
+  ctx.mode=ctx.data.source.mode='seasonal';
+  ctx.data.source.season={id:'season-two',name:'UNTAR Control',start:now-3600000,end:now+3600000};
+  ctx.data.fleaMarket={enabled:true,minPlayerLevel:15};
+  const item=ctx.data.items.find(i=>i.id==='bolt');
+  const therapist='54cb57776803fa99248b456e';
+  Object.assign(item,{price:1,updatedAt:new Date(now).toISOString(),lastOfferCount:4,minFleaLevel:15,conditionSensitive:false,fleaEligible:true,
+    buyOffers:[{vendor:'Therapist',traderId:therapist,price:200,nativePrice:200,currency:'RUB',level:1}]});
+  ctx.traderProgress=new Map([[therapist,{accessible:true,level:1}]]);
+  ctx.state.seasonModifiers=['third-leg','no-flea-market'];
+  render();
+  assert.match(find('.ho-materials tbody tr').textContent,/₽190 each/);
+  ctx.state.seasonModifiers.push('personality-vacuum');
+  render();
+  assert.match(find('.ho-materials tbody tr').textContent,/Unpriced/);
+  ctx.state.seasonModifiers=[];
+  ctx.data.fleaMarket.enabled=false;
+  render();
+  assert.match(find('.ho-materials tbody tr').textContent,/₽200 each/);
+});

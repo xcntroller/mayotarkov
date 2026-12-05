@@ -121,3 +121,31 @@ test('shopping offers use their published quest stage, including accepted and fa
   assert.equal(p.quoted,45);
   assert.match(p.items.get('unverified').quote.reason,/Verify/);
 });
+
+test('UNTAR construction budget uses adjusted trader quotes and gates every flea quote', () => {
+  const therapist = trader(100,{traderId:'54cb57776803fa99248b456e',vendor:'Therapist'});
+  const supply = item('saline',[therapist,trader(140)]);
+  const ctx = context([station('clinic',level([material('saline',2)]))],[supply],{hideoutBudget:200});
+  ctx.traderProgress.set(therapist.traderId,{accessible:true,level:1});
+  ctx.mode = ctx.data.source.mode = 'seasonal';
+  ctx.data.source.season = {id:'season-two',name:'UNTAR Control',start:now-86400000,end:now+86400000};
+  function budget(ids) {
+    ctx.state.seasonModifiers = ids;
+    const plan = hideoutShopping(ctx,now);
+    return [plan.quoted,plan.targets[0].fitsBudget,plan.targets[0].fullyQuoted];
+  }
+  assert.deepEqual(budget(['third-leg']),[190,true,true]);
+  assert.deepEqual(budget(['personality-vacuum']),[300,false,true]);
+  assert.deepEqual(budget(['third-leg','personality-vacuum']),[420,false,true],'try another trader for the unverified combined Therapist price');
+  supply.buyOffers=[therapist];
+  assert.deepEqual(budget(['third-leg','personality-vacuum']),[0,false,false]);
+  supply.buyOffers=[];
+  supply.price=20;
+  assert.deepEqual(budget([]),[40,true,true],'a dated flea ask with no duplicate buy-offer entry');
+  assert.deepEqual(budget(['no-flea-market']),[0,false,false]);
+  ctx.data.fleaMarket.enabled=false;
+  assert.deepEqual(budget([]),[0,false,false]);
+  supply.buyOffers=[therapist];
+  ctx.mode=ctx.data.source.mode='regular';
+  assert.deepEqual(budget(['third-leg','personality-vacuum']),[200,true,true]);
+});

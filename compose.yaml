@@ -1,0 +1,35 @@
+services:
+  journal:
+    build: .
+    restart: unless-stopped
+    environment:
+      MAYOTARKOV_ORIGIN: https://${MAYOTARKOV_HOST:-mayotarkov.local}
+    volumes:
+      - journal-data:/var/lib/mayotarkov
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 60
+    logging: &logs
+      options: {max-size: 4m, max-file: '2'}
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [journal]
+    ports: ['443:443']
+    environment:
+      MAYOTARKOV_HOST: ${MAYOTARKOV_HOST:-mayotarkov.local}
+      NO_PROXY: ${NO_PROXY:-},journal
+      no_proxy: ${no_proxy:-},journal
+    volumes:
+      - ./server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls-data:/data
+      - tls-config:/config
+    mem_limit: 128m
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+volumes:
+  journal-data:
+  tls-data:
+  tls-config:

@@ -1,23 +1,10 @@
+import { questReferenceLinks } from './source-links.js';
 import { storyStepAvailability, storyStepSources } from './story-steps.js';
 import { editionObjectiveWaiver } from './editions.js';
 import { chapterChoices, recordStoryChoice, storyChapterNotes, storyChoiceImpact, storyObjectiveRoute } from './story-choices.js';
 
 const titleId = groupId => 'story-decision-' + groupId;
 const radioId = (groupId, optionId) => titleId(groupId) + '-' + optionId;
-
-function references(ctx, urls) {
-  const links = [...new Set(urls || [])].flatMap(raw => {
-    try {
-      const url = new URL(raw);
-      if (url.protocol !== 'https:') return [];
-      const title = decodeURIComponent(url.pathname.split('/').filter(Boolean).at(-1) || '').replace(/[_-]/g, ' ');
-      const mode = { regular: 'PvP', pve: 'PvE', 'pvp-season': 'Seasonal PvP' }[url.searchParams.get('gameMode')];
-      const label = [url.hostname.replace(/^www\./, ''), title, mode].filter(Boolean).join(' · ');
-      return [`<a href="${ctx.esc(url.href)}" target="_blank" rel="noopener noreferrer">${ctx.esc(label)}</a>`];
-    } catch { return []; }
-  });
-  return links.length ? `<ul class="q-choice-sources">${links.map(link => '<li>' + link + '</li>').join('')}</ul>` : '';
-}
 
 function decision(ctx, chapter, group, steps, renderSteps) {
   const { esc } = ctx;
@@ -26,7 +13,6 @@ function decision(ctx, chapter, group, steps, renderSteps) {
     : selected ? 'Recorded path · ' + selected.label
     : group.options.every(o => o.locked) ? 'Unavailable with your recorded progress.' : 'Choose the path you took.';
   const groupId = esc(group.id);
-  const evidence = references(ctx, group.sourceUrls);
   const relatedLocks = Map.groupBy(group.options.filter(o => o.locked && o.reason), o => o.reason);
   const sharedReasons = new Map([...relatedLocks].filter(([, options]) => options.length > 1)
     .map(([reason, options], i) => [reason, { id: titleId(group.id) + '-lock-' + i, labels: options.map(o => o.label).join(', ') }]));
@@ -53,8 +39,7 @@ function decision(ctx, chapter, group, steps, renderSteps) {
           : '<p class="q-path-note">No separate steps listed.</p>'}
       </div>`;
     }).join('')}</div>
-    <div class="q-decision-foot">${selected || group.conflict ? `<button class="q-related" type="button" data-story-clear="${groupId}"${ctx.readOnly ? ' disabled' : ''}>Clear choice</button>` : ''}
-      ${evidence ? `<details class="q-choice-evidence"><summary>Decision sources</summary>${evidence}</details>` : ''}</div>
+    ${selected || group.conflict ? `<div class="q-decision-foot"><button class="q-related" type="button" data-story-clear="${groupId}"${ctx.readOnly ? ' disabled' : ''}>Clear choice</button></div>` : ''}
     <div class="q-choice-confirmation" data-story-confirm-box hidden><p></p>
       <details class="q-choice-evidence"><summary>Review affected steps</summary><ul></ul></details><div>
       <button type="button" class="btn" data-story-confirm>Confirm correction</button>
@@ -62,7 +47,7 @@ function decision(ctx, chapter, group, steps, renderSteps) {
   </fieldset>`;
 }
 
-export function storySteps(ctx, chapter, renderChecklist, chapterAvailability) {
+export function storySteps(ctx, chapter, renderChecklist, chapterAvailability, sources = []) {
   const availability = storyStepAvailability(chapter, ctx.state, chapterAvailability || ctx.availability?.get(chapter.id));
   const renderSteps = (steps, grouped) => renderChecklist(steps.map(o => ({
     ...o, stepAvailability:availability.get(o.id),
@@ -118,13 +103,16 @@ export function storySteps(ctx, chapter, renderChecklist, chapterAvailability) {
   const countLabel = groups.length ? 'on your path' : 'checked';
   const decisions = groups.length ? `<nav class="q-choice-jumps" aria-label="Chapter decisions">${groups.map(group =>
     `<button type="button" data-story-jump="${esc(group.id)}">${ctx.icon('arrow-down-right', 14)}${esc(group.label)}</button>`).join('')}</nav>` : '';
+  const guides = questReferenceLinks(ctx, [...sources, ...storyStepSources(chapter), ...choices.sourceUrls,
+    ...groups.flatMap(group => group.sourceUrls || []), ...steps.map(step => editionObjectiveWaiver(state,chapter.id,step.id)?.source)],
+  chapter.wikiUrl || chapter.url);
   const notes = choices.notes.length ? `<details class="q-choice-evidence q-chapter-path-notes"><summary>Chapter path notes</summary>
-    <ul>${choices.notes.map(note => `<li>${esc(note)}</li>`).join('')}</ul>${references(ctx, choices.sourceUrls)}</details>` : '';
+    <ul>${choices.notes.map(note => `<li>${esc(note)}</li>`).join('')}</ul></details>` : '';
   return `<section class="q-objective-section"><div class="q-section-head"><h3>Chapter steps</h3>${counted.length ? `<span>${checked} / ${counted.length} ${countLabel}</span>` : ''}</div>
     ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="Checked chapter steps"></progress>` : ''}
     ${chapter.referenceCoverage?.partial ? '<p class="q-branch-note">The chapter source lists only some objectives.</p>' : ''}
     ${chapter.branching && !groups.length && !choices.notes.length ? '<p class="q-branch-note">This chapter has alternative paths. Check the steps you took.</p>' : ''}
-    <details class="q-choice-evidence"><summary>How step availability is checked</summary><p>Steps open when you record their prerequisites. Parallel tasks can open together. For a step with unpublished prerequisites, confirm it is listed in your in-game journal to include it in raid planning. You can record earlier progress directly.</p>${references(ctx,storyStepSources(chapter))}</details>
+    <details class="q-choice-evidence"><summary>Chapter guides and step rules</summary><p>Steps open when you record their prerequisites. Parallel tasks can open together. For a step with unpublished prerequisites, confirm it is listed in your in-game journal to include it in raid planning. You can record earlier progress directly.</p>${guides}</details>
     ${decisions}${notes}${timeline.join('') || '<p class="q-note">No objectives listed.</p>'}</section>`;
 }
 

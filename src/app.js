@@ -765,6 +765,10 @@ function fillSource() {
   const questsUpdated = Date.parse(source.questUpdatedAt);
   const labels = {snapshot:'Bundled snapshot',cached:'Browser cache',offline:'Offline snapshot or cache',live:'Live feed'};
   const sourceLink = (href,label) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+  const feedRoot = 'https://json.tarkov.dev/' + providerMode(mode) + '/';
+  const feeds = [['items','Items & market prices'],['tasks','Trader quests & rewards'],['traders','Traders'],
+    ['barters','Barters'],['crafts','Crafts'],['hideout','Hideout'],['maps','Maps']];
+  if (mode === 'seasonal') feeds.push(['season','Season rules']);
   const refreshing = syncGeneration === generation;
   dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2>
     <dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>
@@ -774,7 +778,7 @@ function fillSource() {
       ${Number.isFinite(questsUpdated) ? `<div><dt>Quest feed updated</dt><dd>${esc(new Date(questsUpdated).toLocaleString())}</dd></div>` : ''}</dl>
     <button class="btn" id="sync-data" ${refreshing ? 'disabled' : ''}>${icon('refresh-cw',15)}${refreshing ? 'Refreshing…' : 'Refresh data'}</button>
     <details class="source-fold"><summary id="source-feeds">Data sources</summary><ul>
-      <li>${sourceLink('https://json.tarkov.dev/endpoints','tarkov.dev')} supplies items, trader tasks, crafts, hideout upgrades and market observations. Flea prices are sampled asking prices.</li>
+      <li>${sourceLink('https://json.tarkov.dev/endpoints','tarkov.dev')} feeds for ${esc(MODES[mode])} · ${feeds.map(([path,label]) => sourceLink(feedRoot + path,label)).join(' · ')}. Flea prices are sampled asking prices.</li>
       ${story ? `<li>Story chapters use the ${sourceLink(story.modeUrls[mode],'TarkovTracker catalogue v' + story.version)} and ${sourceLink(story.mapSource,'community map placements')}.</li>
       <li>Trader groups, story unlocks and Lightkeeper prerequisites use the ${sourceLink('https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=' + providerMode(mode),'TarkovTracker task catalogue')}.</li>` : ''}
     </ul></details>

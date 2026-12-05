@@ -1,3 +1,4 @@
+import { questReferenceLinks, referenceUrl } from './source-links.js';
 import { bindQuestFilters, matchesQuestFields, matchesQuestStatus, newQuestFilters, questLocations, renderQuestFilters } from './quest-filters.js';
 import { includedOnCompletion, objectiveDone, objectiveProgress, patchCounts } from './objective-progress.js';
 import { currentQuest } from './event-catalog.js';
@@ -140,12 +141,8 @@ function renderIndex(ctx, view, model, results, kind) {
     : `<p class="q-note q-empty">No ${taskKinds[kind].toLowerCase()} are listed for this mode.</p>`}`;
 }
 
-function safeUrl(url) {
-  try { const parsed = new URL(url); return parsed.protocol === 'https:' ? parsed.href : ''; }
-  catch { return ''; }
-}
 function sourceLink(ctx, url, label) {
-  const href = safeUrl(url);
+  const href = referenceUrl(url);
   return href ? `<a href="${ctx.esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : '';
 }
 
@@ -213,32 +210,31 @@ function requirements(ctx, reasons) {
     const evidence = reason.evidenceLabel ? `<small class="q-evidence">${ctx.esc(reason.evidenceLabel)}</small>` : '';
     const chapter = reason.questId ? ctx.data.quests.find(q => q.id === reason.questId) : null;
     const evidenceLink = chapter ? `<button class="q-related" type="button" data-req="${ctx.esc(chapter.id)}">View ${ctx.esc(chapter.name)}</button>` : '';
-    const source = sourceLink(ctx, reason.source, 'Source');
     if (reason.anyOfTasks?.length && reason.anyOfTasks.every(option => option.statuses?.length === 1 && option.statuses[0] === 'complete')) {
       const options = reason.anyOfTasks.map(option => questLinkById(ctx,option.id));
-      return `<li>${marker}<div>Complete ${options.join(' or ')} ${source}${evidence}</div></li>`;
+      return `<li>${marker}<div>Complete ${options.join(' or ')}${evidence}</div></li>`;
     }
     if (reason.profileField) {
-      return `<li>${marker}<div>${label} <button type="button" class="q-related" data-character-field="${ctx.esc(reason.profileField)}">${ctx.readOnly ? 'View' : 'Edit'} character</button> ${source}${evidence}</div></li>`;
+      return `<li>${marker}<div>${label} <button type="button" class="q-related" data-character-field="${ctx.esc(reason.profileField)}">${ctx.readOnly ? 'View' : 'Edit'} character</button>${evidence}</div></li>`;
     }
     const pool = qualifyingTasks(ctx,reason);
     if (reason.key) {
-      return `<li>${marker}<div><label class="q-condition-check"><input type="checkbox" data-gate="${ctx.esc(reason.key)}"${reason.state === 'met' ? ' checked' : ''}${ctx.readOnly ? ' disabled' : ''}>${label}</label> ${evidenceLink} ${source}${evidence}${pool}${completionTime(ctx, reason)}</div></li>`;
+      return `<li>${marker}<div><label class="q-condition-check"><input type="checkbox" data-gate="${ctx.esc(reason.key)}"${reason.state === 'met' ? ' checked' : ''}${ctx.readOnly ? ' disabled' : ''}>${label}</label> ${evidenceLink}${evidence}${pool}${completionTime(ctx, reason)}</div></li>`;
     }
     if (reason.traderId && reason.traderMetric) {
       const field = reason.traderMetric === 'level' ? 'trader level' : 'trader standing';
       const action = ctx.readOnly ? 'View trader' : (reason.state === 'unknown' ? 'Set ' : 'Edit ') + field;
-      return `<li>${marker}<div>${label} <button type="button" class="q-related" data-trader-profile="${ctx.esc(reason.traderId)}" data-trader-metric="${ctx.esc(reason.traderMetric)}">${action}</button> ${source}${evidence}</div></li>`;
+      return `<li>${marker}<div>${label} <button type="button" class="q-related" data-trader-profile="${ctx.esc(reason.traderId)}" data-trader-metric="${ctx.esc(reason.traderMetric)}">${action}</button>${evidence}</div></li>`;
     }
-    return `<li>${marker}<div>${reason.questId ? `<button class="q-related" type="button" data-req="${ctx.esc(reason.questId)}">${label}</button>` : `<span>${label}</span>`} ${source}${evidence}${pool}${completionTime(ctx, reason)}</div></li>`;
+    return `<li>${marker}<div>${reason.questId ? `<button class="q-related" type="button" data-req="${ctx.esc(reason.questId)}">${label}</button>` : `<span>${label}</span>`}${evidence}${pool}${completionTime(ctx, reason)}</div></li>`;
   }).join('')}</ul>`;
 }
 
-function startNotes(ctx, quest) {
+function startNotes(ctx, quest, links) {
   const notes = quest.startReference?.notes || [];
-  if (!notes.length) return '';
-  return `<details class="q-start-notes"><summary>Start requirement sources</summary><ul>${notes.map(note =>
-    `<li>${ctx.esc(note.text)} ${sourceLink(ctx,note.source,'Source')}</li>`).join('')}</ul></details>`;
+  if (!notes.length && !links) return '';
+  const noteList = notes.length ? '<ul>' + notes.map(note => `<li>${ctx.esc(note.text)}</li>`).join('') + '</ul>' : '';
+  return `<details class="q-start-notes"><summary>Quest notes and references</summary>${noteList}${links}</details>`;
 }
 
 function objectiveChecklist(ctx, q, steps = q.objectives, grouped = false) {
@@ -269,7 +265,7 @@ function objectiveChecklist(ctx, q, steps = q.objectives, grouped = false) {
     const description = `${esc(o.description || 'Objective')}${count}${qualifier ? ` <small>${qualifier}</small>` : ''}`;
     const waiver = editionObjectiveWaiver(state, q.id, o.id);
     if (waiver) return `${item}<span class="q-waived-step">${ctx.icon('minus', 16)}<span>${description}
-      <small>Waived by edition · ${sourceLink(ctx, waiver.source, 'Waiver source')}</small></span></span></li>`;
+      <small>Waived by edition</small></span></span></li>`;
     const step = o.stepAvailability;
     const stepLabel = step?.creditedElsewhere ? 'Satisfied in the other chapter' : { available:'Available now', blocked:'Waiting for', unknown:'Unconfirmed', completed:'Recorded', excluded:'Unavailable' }[step?.status];
     const assessment = stepLabel ? `<small class="q-step-condition" data-step-status="${esc(step.status)}">${esc(stepLabel)}${step.reasons.length ? ' · ' + esc(step.reasons.join(' · ')) : ''}</small>` : '';
@@ -290,19 +286,19 @@ function storyFacts(ctx, quest) {
     ${related.length ? `<div><dt>Related chapters</dt><dd class="q-chapter-links">${related.map(q => `<button class="q-related" type="button" data-req="${ctx.esc(q.id)}">${ctx.esc(q.name)}</button>`).join('')}</dd></div>` : ''}</dl>`;
 }
 
-function traderRewardLines(ctx, quest) {
+function traderRewardLines(ctx, quest, grants) {
   const stages = { start: 'on acceptance', finish: 'on completion', failure: 'on failure' };
-  const lines = new Map();
-  for (const reward of traderUnlockRewards(quest, ctx.data)) {
+  const lines = new Set();
+  for (const reward of grants) {
     const name = ctx.traderProgress?.get(reward.traderId)?.name;
-    if (name) lines.set(`Unlocks ${name} ${stages[reward.stage]}`, reward.source);
+    if (name) lines.add(`Unlocks ${name} ${stages[reward.stage]}`);
   }
   for (const reward of quest.traderStandingRewards || []) {
     if (!Number.isFinite(reward.value) || !reward.value || !stages[reward.stage]) continue;
     const name = ctx.data.traderLoyalty?.[reward.traderId]?.name || ctx.traderProgress?.get(reward.traderId)?.name || reward.traderId;
-    lines.set(`${name} standing ${signedStanding(reward.value)} ${stages[reward.stage]}`, quest.url);
+    lines.add(`${name} standing ${signedStanding(reward.value)} ${stages[reward.stage]}`);
   }
-  return [...lines].map(([line, source]) => `<p class="q-trader-reward">${ctx.icon('user-round', 16)}${ctx.esc(line)} ${sourceLink(ctx,source,'Source')}</p>`).join('');
+  return [...lines].map(line => `<p class="q-trader-reward">${ctx.icon('user-round', 16)}${ctx.esc(line)}</p>`).join('');
 }
 
 export function isCurrentSideOffer(eventTask, sideTask) {
@@ -363,7 +359,11 @@ function dossier(ctx, q, result) {
   const checked = counted.filter(o => objectiveDone(state, q.id, o, q.kind)).length;
   const maps = questLocations(q);
   const active = status === 'active', complete = status === 'completed', failed = status === 'failed';
-  const objectiveSection = story ? storySteps(checklistCtx, q, (steps, grouped) => objectiveChecklist(checklistCtx, q, steps, grouped), result) :
+  const grants = traderUnlockRewards(q, ctx.data);
+  const sources = [...reasons.map(r => r.source), ...(q.startReference?.notes || []).map(n => n.source), ...grants.map(g => g.source)];
+  if (q.traderStandingRewards?.length) sources.push(q.url);
+  const primary = q.wikiUrl || q.url;
+  const objectiveSection = story ? storySteps(checklistCtx, q, (steps, grouped) => objectiveChecklist(checklistCtx, q, steps, grouped), result, sources) :
     `<section class="q-objective-section"><div class="q-section-head"><h3>Objectives</h3>${counted.length ? `<span>${checked} / ${counted.length} checked</span>` : ''}</div>
     ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="Checked side objectives"></progress>` : ''}${objectiveChecklist(checklistCtx, q)}</section>`;
   const completionBlock = story && !complete && storyCompletionBlock(state, q.id);
@@ -381,17 +381,17 @@ function dossier(ctx, q, result) {
   const clearSaved = status === 'unavailable' && kindOf(q) === 'side' && !ctx.readOnly && hasQuestRecord(state,q.id)
     ? `<details class="q-qualifying"><summary>Clear saved progress…</summary><p>Clear this quest’s recorded status, completion time, objective checks and quantities for this character.</p>
       <button type="button" class="btn" data-clear-unavailable="${esc(q.id)}">Clear this quest’s progress</button></details>` : '';
-  const statusSections = `<section><div class="q-section-head"><h3>Start requirements</h3></div>${requirements(ctx, reasons)}${startNotes(ctx,q)}</section>
+  const statusSections = `<section><div class="q-section-head"><h3>Start requirements</h3></div>${requirements(ctx, reasons)}${startNotes(ctx,q,story ? '' : questReferenceLinks(ctx,sources,primary))}</section>
     <section><div class="q-section-head"><h3>${fixedStatus ? 'Quest status' : story ? 'Recorded chapter status' : 'Recorded quest status'}</h3></div>
     ${fixedStatus ? statusNotice + clearSaved : statusControls}</section>`;
   return `<article id="quest-detail-${esc(q.id)}" class="q-dossier">
     <button class="q-back" type="button" data-q-back>${ctx.icon('chevron-left', 15)}Quest index</button>
     <header class="q-dossier-head">${story ? '' : portrait(ctx, q, true)}<div>${story ? '' : `<div class="q-contact">${esc(q.trader || 'Trader')}</div>`}<h2 tabindex="-1">${esc(q.name)}</h2><div class="q-row-flags">${statusMark(ctx, status)}${goalTags(q)}</div></div></header>
-    ${traderRewardLines(ctx,q)}${kappaLinks(ctx,q)}
+    ${traderRewardLines(ctx,q,grants)}${kappaLinks(ctx,q)}
     ${story && q.description ? `<p class="q-chapter-description">${esc(q.description)}</p>` : ''}
     ${story ? storyFacts(ctx, q) : `<dl class="q-facts"><div><dt>Location</dt><dd>${esc(maps.length ? maps.join(', ') : q.map || 'Unlisted')}</dd></div><div><dt>Minimum PMC level</dt><dd>${q.level ?? (q.gates?.minimumLevel === 0 ? 'No listed minimum' : 'Unknown')}</dd></div><div><dt>Faction</dt><dd>${esc(q.faction === 'Any' ? 'Both' : q.faction || 'Unlisted')}</dd></div><div><dt>Experience</dt><dd>${Number(q.xp || 0).toLocaleString('en-US')} XP</dd></div></dl>`}
     <div class="q-links"><button type="button" data-track="${esc(q.id)}" aria-pressed="${tracked}"${disabled}>${ctx.icon('bookmark', 16)}${tracked ? 'Tracked' : story ? 'Track chapter' : 'Track quest'}</button>
-      ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}<a href="${esc(questLink('unlock',{quest:q.id}))}">Plan access</a>${eventArchiveLinks(ctx,q)}${sourceLink(ctx, q.wikiUrl || q.url, story ? 'Chapter source' : q.wikiUrl ? 'Wiki reference' : 'Quest reference')}</div>
+      ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}<a href="${esc(questLink('unlock',{quest:q.id}))}">Plan access</a>${eventArchiveLinks(ctx,q)}${sourceLink(ctx, primary, q.wikiUrl || primary?.includes('/wiki/') ? 'Wiki reference' : 'Quest reference')}</div>
     ${story ? statusSections + objectiveSection : objectiveSection + statusSections}
   </article>`;
 }

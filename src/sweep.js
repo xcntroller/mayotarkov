@@ -6,7 +6,6 @@ import { planUnlock, unlockLink } from './unlock-goals.js';
 import { goalTags } from './quest-labels.js';
 import { objectiveKeyEvidence } from './quest-access.js';
 import { loadMaps, sweepMapIndex } from './maps.js';
-import { providerMode } from './modes.js';
 import { currentQuest } from './event-catalog.js';
 
 const sideActions = new Set(['visit', 'shoot', 'extract', 'mark', 'plantItem', 'plantQuestItem', 'findQuestItem', 'findItem', 'useItem']);
@@ -450,7 +449,7 @@ function supplyRow(items, group, pack = false) {
 
 function keyRow(items, group, pack = false) {
   const notes = [...group.notes, ...group.quests].map(esc);
-  if (group.sourceUrl?.startsWith('https://')) notes.push(`<a href="${esc(group.sourceUrl)}" target="_blank" rel="noopener noreferrer">Source</a>`);
+  if (group.sourceUrl?.startsWith('https://')) notes.push(`<a href="${esc(group.sourceUrl)}" target="_blank" rel="noopener noreferrer">Access guide</a>`);
   return prepRow(names(items,group),notes,pack ? groupLabel(items,group) : '');
 }
 
@@ -466,14 +465,14 @@ export function sweepAccess(plan, map) {
   return {entry:map.accessKeys || [],entryNames:map.accessKeyNames || {},entryNote:map.accessNote,level:map.accessKeysMinPlayerLevel,entrySource:map.accessSourceUrl,exit};
 }
 
-function accessSupplies(plan, items, map, mode) {
+function accessSupplies(plan, items, map) {
   const {entry,entryNames,entryNote,entrySource,level,exit} = sweepAccess(plan,map);
   const notes = [];
   if (entry?.length || entryNote) {
     const text = entry?.length ? entry.map(id => itemLink(items,id,entryNames[id])).join(' · ') : 'Map entry';
     const info = [esc(entryNote || (entry.length > 1 ? 'Listed map entry items. Check which route applies.' : 'Map entry item'))];
     if (level > 0) info.push('Entry item rule from PMC level ' + Number(level));
-    if (entrySource?.startsWith('https://')) info.push(`<a href="${esc(entrySource)}" target="_blank" rel="noopener noreferrer">Source</a>`);
+    if (entrySource?.startsWith('https://')) info.push(`<a href="${esc(entrySource)}" target="_blank" rel="noopener noreferrer">Map entry guide</a>`);
     notes.push(prepRow(text,info));
   }
   if (exit?.transfer) {
@@ -481,8 +480,7 @@ function accessSupplies(plan, items, map, mode) {
     const fare = itemId === '5449016a4bdc2d6f028b456f';
     const qualifier = fare ? 'Published base fare. Your Scav karma can change the price.' : 'Extraction payment';
     const conditions = exit.conditions?.length ? exit.conditions : [qualifier];
-    const source = `<a href="https://json.tarkov.dev/${providerMode(mode)}/maps" target="_blank" rel="noopener noreferrer">Game data</a>`;
-    notes.push(prepRow(`<b>${number.format(count)} × </b>${itemLink(items,itemId)}`,[esc(exit.name),...conditions.map(esc),source]));
+    notes.push(prepRow(`<b>${number.format(count)} × </b>${itemLink(items,itemId)}`,[esc(exit.name),...conditions.map(esc)]));
   } else if (plan.rows.some(r => r.q.id === '657315e270bb0b8dba00cc48' && r.o.id === '65733e571b7e7ed95fcd2f0c')) {
     notes.push(prepRow(itemLink(items,'5449016a4bdc2d6f028b456f','Roubles'),['Police Cordon V-Ex · Check the current vehicle fare in raid.']));
   }
@@ -653,7 +651,7 @@ export function bindSweep(ctx, container) {
       if (needsAtlas && ctx.rerender) { ctx.rerender(); return; }
       if (!access || !prepared) return;
       const map = atlas.maps.find(m => m.name === prepared.plan.map);
-      access.innerHTML = accessSupplies(prepared.plan,prepared.items,map,atlas.mode || 'regular');
+      access.innerHTML = accessSupplies(prepared.plan,prepared.items,map);
     }).catch(() => { /* Keep the native objective assignments and supplies when the atlas is unavailable. */ });
   }
   container.querySelector('[data-sweep-available]')?.addEventListener('change', event => {

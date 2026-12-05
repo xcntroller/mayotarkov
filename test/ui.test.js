@@ -2122,3 +2122,18 @@ test('Needed items persists shared Bolts for a Workbench upgrade and keeps PvP a
   assert.deepEqual(JSON.parse(restored.window.localStorage.getItem(profileKey+'.pve')).materialStock[id],{total:1,fir:0});
   assert.deepEqual(restored.profile().materialStock[id],{total:1,fir:1});
 });
+
+test('Sources & data exposes the selected mode’s catalogues and retains the map artwork attribution', async t => {
+  const page = await browser(t)('dashboard');
+  selectMode(page,'pve');
+  await waitForState(() => page.window.localStorage.getItem(modeKey) === 'pve'
+    && !page.get('[data-overlay="source"]').disabled,'PvE data loads');
+  page.get('[data-overlay="source"]').click();
+  const feeds = page.get('dialog[open] #source-feeds').closest('details');
+  const links = [...feeds.querySelectorAll('a')].map(a => a.href);
+  for (const feed of ['items','tasks','barters','crafts','hideout','maps']) {
+    assert.equal(links.filter(url => url === 'https://json.tarkov.dev/pve/' + feed).length,1);
+  }
+  assert.ok(!links.some(url => url.startsWith('https://json.tarkov.dev/regular/')));
+  assert.ok(page.get('#source-credits').closest('details').querySelector('a[href="/data/maps/CREDITS.txt"]'));
+});

@@ -220,7 +220,7 @@ function dossier(ctx, row, tier, stations) {
       </div>
       ${upgradeRequirements(ctx,row,tier,stations,items,target)}`
       : '<p class="ho-muted">No upgrade levels are listed for this station.</p>'}
-    <footer><a class="ho-source" data-ho-needed href="#needed-items?${esc(params.toString())}">${ctx.icon('list-checks',15)} Open station materials in Needed items ${ctx.icon('arrow-right',13)}</a>${sourceLink(ctx,ctx.data.hideoutSource?.url,'Station data')}</footer></article>`;
+    <footer><a class="ho-source" data-ho-needed href="#needed-items?${esc(params.toString())}">${ctx.icon('list-checks',15)} Open station materials in Needed items ${ctx.icon('arrow-right',13)}</a></footer></article>`;
 }
 
 export function renderHideout(ctx) {

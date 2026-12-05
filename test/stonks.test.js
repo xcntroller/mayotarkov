@@ -121,6 +121,9 @@ test('desk search, strategy selection, details, cash budget and item actions wor
   assert.equal(root.querySelectorAll('.st-signal').length,1);
   const expand=root.querySelector('[data-st-expand]'); expand.click(); assert.equal(expand.getAttribute('aria-expanded'),'true');
   assert.match(root.querySelector('.st-details').textContent,/4 days · 4 scans/);
+  assert.equal(root.querySelector('.st-details a[href$="/prices/sample"]').textContent.trim(),'Price history');
+  assert.equal(root.querySelector('.st-details a[href$="/regular/items"]'),null);
+
   root.querySelector('[data-st-item]').click();assert.equal(opened,'sample');
   const budget=root.querySelector('[data-st-budget]');budget.value='85000';budget.dispatchEvent(new win.Event('input',{bubbles:true}));
   assert.match(root.textContent,/No matching opportunities/);
@@ -231,7 +234,7 @@ test('Kord M67 preserves the temporary shop rules while its pre-finale quest gat
 test('unsolicited history updates preserve the focused quote action or toolbar, and focus the heading when a row disappears',async t=>{
   t.mock.method(Date,'now',()=>now);
   const win=new Window(),root=win.document.body;
-  for (const focus of ['expand','source','toolbar','removed']) {
+  for (const focus of ['expand','tier','toolbar','removed']) {
     const id='123456789012345678901234', ctx=character({mode:'pve',item:{id}});
     ctx.data.priceHistory={};
     const low=focus==='removed' ? 30000 : 100000;
@@ -244,7 +247,7 @@ test('unsolicited history updates preserve the focused quote action or toolbar, 
     bindStonks(ctx,root);
     const toggle=win.document.getElementById('st-expand-trader-'+id);
     toggle.click();
-    const previous=focus==='toolbar' ? root.querySelector('[data-st-search]') : focus==='source' ? win.document.getElementById('st-source-trader-'+id) : toggle;
+    const previous=focus==='toolbar' ? root.querySelector('[data-st-search]') : focus==='tier' ? win.document.getElementById('st-tier-'+id) : toggle;
     previous.focus();assert.equal(win.document.activeElement,previous);
     settle();await new Promise(resolve=>setImmediate(resolve));
     const active=win.document.activeElement;

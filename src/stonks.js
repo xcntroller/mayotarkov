@@ -33,11 +33,7 @@ function quoteEvidence(row, ctx, market) {
   const {item, offer, benchmark} = row;
   const slug = providerMode(ctx.mode);
   const external = (url,label,id) => `<a id="st-${id}-${row.strategy}-${esc(item.id)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('external-link',12)}</a>`;
-  const source = external('https://json.tarkov.dev/'+slug+'/items','Item feed','source');
-  const requirements = row.strategy === 'trader' && (offer.taskUnlock || offer.unlockUnverified)
-    ? ' · ' + external('https://json.tarkov.dev/'+slug+'/tasks','Quest rewards','quests')
-      + ' · ' + external('https://json.tarkov.dev/'+slug+'/barters','Barter catalogue','barters') : '';
-  const history = benchmark ? ' · ' + external('https://json.tarkov.dev/'+slug+'/prices/'+encodeURIComponent(item.id),'Price history','history') : '';
+  const history = benchmark ? external('https://json.tarkov.dev/'+slug+'/prices/'+encodeURIComponent(item.id),'Price history','history') : '';
   let explanation = '';
   if (row.strategy === 'trader') {
     explanation = 'Buy from ' + offer.vendor + (nativeQuote(offer) ? ' for ' + nativeQuote(offer) + ' (' + money(row.buy) + ' equivalent)' : ' for ' + money(row.buy)) +
@@ -78,9 +74,9 @@ function quoteEvidence(row, ctx, market) {
     <dl><div><dt>Latest lowest ask</dt><dd>${money(item.price)}</dd></div>
     ${item.averagePrice > 0 ? `<div><dt>24h mean ask</dt><dd>${money(item.averagePrice)}</dd></div>` : ''}
     ${benchmark ? `<div><dt>7d benchmark</dt><dd>${money(benchmark.target)}</dd></div><div><dt>History sample</dt><dd>${benchmark.days} days · ${benchmark.scans} scans</dd></div>` : ''}
-    ${trend ? `<div><dt>Price change</dt><dd>${esc(trend)}</dd></div>` : ''}</dl></div>
+    ${trend ? `<div><dt>Price change</dt><dd>${esc(trend)}</dd></div>` : ''}</dl>${history ? '<p class="st-links">' + history + '</p>' : ''}</div>
     <div><h4>Character access</h4><p>${esc(access)}.</p>${unlock}
-    ${cap ? '<p>'+esc(cap)+(market.closed ? '' : ' Check trader stock at purchase.')+'</p>' : ''}<p class="st-links">${source}${requirements}${history}</p></div></div>`;
+    ${cap ? '<p>'+esc(cap)+(market.closed ? '' : ' Check trader stock at purchase.')+'</p>' : ''}</div></div>`;
 }
 
 function signalRow(row, ctx, market) {
@@ -167,7 +163,7 @@ export function renderStonks(ctx) {
     <p>Values are per unit in roubles. Flea prices are observed asking prices. Compare the in-game listing and trader stock before buying. The recent filter requires provider data updated within 24 hours (live or retrieved into this browser within 15 minutes), a scan within 6 hours and at least two observed offers. Saved copies and thin markets are labeled.</p>
     <p>Trader resale uses the lowest of the latest ask, available 24h mean and historical benchmark. Flea discounts require an ask at least 10% below the lower of the benchmark and available 24h mean. The benchmark uses the lower quartile of daily median lowest asks over the preceding seven UTC dates, with at least three sampled dates and coverage in the last two. The trader cash-out compares an observed ask with a published rouble payout.</p>
     <p>Net = sale price − buy price − listing fee. ROI divides net by buy price plus fee. Fees use this mode’s rates and handbook price.${market.reduction ? ' Your recorded Intelligence Center and Hideout Management reduce the fee by '+percent.format(market.reduction)+'.' : ' The full listing fee applies.'} An unsold listing can still cost its posting fee. USD and EUR purchases use the provider’s rouble conversion. The desk excludes restricted items, presets and items whose condition or remaining uses affect value.</p>
-    <p class="st-links"><a href="https://tarkov.dev/api/" target="_blank" rel="noopener noreferrer">tarkov.dev API ${icon('external-link',12)}</a> · <a href="https://github.com/the-hideout/tarkov-api/blob/92f40c6ecc32dcfab67cb2ff9a00c864c54b79a3/resolvers/itemResolver.mjs#L177-L209" target="_blank" rel="noopener noreferrer">Fee formula ${icon('external-link',12)}</a></p></details></section>`;
+    <p class="st-links"><a href="https://github.com/the-hideout/tarkov-api/blob/92f40c6ecc32dcfab67cb2ff9a00c864c54b79a3/resolvers/itemResolver.mjs#L177-L209" target="_blank" rel="noopener noreferrer">Fee formula ${icon('external-link',12)}</a></p></details></section>`;
 }
 
 // Keep the inspected quote in place during both a history update and a full market refresh.

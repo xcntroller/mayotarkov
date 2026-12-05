@@ -186,5 +186,8 @@ test('Getting Acquainted cites its supplemental Lightkeeper unlock in permanent 
   ctx.traderProgress = new Map([[traderId, { id: traderId, name: 'Lightkeeper' }]]);
   render();
   assert.match(element('.q-trader-reward').textContent, /Unlocks Lightkeeper on completion/i);
-  assert.match(element('.q-trader-reward a').href, /^https:\/\/steamcommunity\.com\//);
+  assert.equal(element('.q-trader-reward').querySelector('a'),null);
+  const links = [...element('.q-start-notes').querySelectorAll('a')].filter(a => a.hostname === 'steamcommunity.com');
+  assert.equal(links.length,1);
+  assert.match(links[0].textContent,/Battlestate Games announcement/);
 });

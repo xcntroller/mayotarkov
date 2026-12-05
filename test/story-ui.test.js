@@ -188,7 +188,8 @@ test('a side requirement links to its chapter and the recorded step replaces man
   const proof = get('.q-evidence');
   assert.match(proof.textContent, /Boreas · Deliver the C-1 hard drives/);
   assert.ok(proof.closest('li').querySelector('.q-condition-met'));
-  assert.ok(proof.closest('li').querySelector('a').href.startsWith('https://'));
+  assert.equal(proof.closest('li').querySelector('a'),null);
+  assert.ok(get('.q-start-notes a[href="https://escapefromtarkov.fandom.com/wiki/Boreas#Guide"]'));
 });
 
 test('Falling Skies distinguishes edition waivers from recorded chapter steps when the profile changes', t => {
@@ -209,7 +210,8 @@ test('Falling Skies distinguishes edition waivers from recorded chapter steps wh
   assert.equal(container.querySelector(selector), null);
   const waived = get('.q-waived-step');
   assert.match(waived.textContent, /Reach Loyalty Level 2 with Prapor\s+Waived by edition/);
-  assert.match(waived.querySelector('a').href, /Falling_Skies/);
+  assert.equal(waived.querySelector('a'),null);
+  assert.equal(get('.q-links a[href="' + chapter.url + '"]').textContent,'Wiki reference');
   assert.equal(progress().max, sharedCount - 1);
   assert.equal(progress().value, 0);
   assert.deepEqual(ctx.state.completedObjectives[chapter.id], [step.id]);

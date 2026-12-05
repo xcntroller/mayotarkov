@@ -203,3 +203,18 @@ test('the dossier shows the next steps, explains what is missing and accepts a c
   el(selector).click();
   assert.match(row(card.id).textContent,/Unconfirmed/);
 });
+
+test('The Ticket keeps its wiki, ending walkthroughs and step help together without repeated catalogue links', t => {
+  const { el } = dossier(t, endingGroup);
+  const dossierNode = el('.q-dossier');
+  const links = [...dossierNode.querySelectorAll('a[href^="https:"]')];
+  const wiki = reference.sources['the-ticket'];
+  assert.equal(links.filter(a => a.href === wiki).length,1);
+  assert.equal(dossierNode.querySelector('.q-links a[href="' + wiki + '"]').textContent,'Wiki reference');
+  const rules = el('.q-objective-section .q-choice-evidence');
+  assert.match(rules.textContent,/Parallel tasks/);
+  assert.equal(rules.querySelectorAll('a[href="' + reference.sources['ticket-guide'] + '"]').length,1);
+  assert.ok(rules.querySelector('a[href="' + reference.sources.endings + '"]'));
+  assert.equal(links.filter(a => a.hostname === 'json.tarkov.dev' || a.href.includes('/api/tarkov/editions')).length,0);
+  assert.equal(new Set(links.map(a => a.href)).size,links.length);
+});

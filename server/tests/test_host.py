@@ -148,6 +148,29 @@ class Host(unittest.TestCase):
             status,
         )
 
+    def test_character_field_contract_preserves_host_revision_on_rejected_upload(self):
+        samples = Path(__file__).resolve().parents[2] / "test/fixtures/profile-backup-cases.json"
+        self.save()
+        for sample in json.loads(samples.read_text(encoding="utf-8")):
+            with self.subTest(sample["label"]):
+                before = self.browser("GET", "/profile")
+                candidate = {**BACKUP, "characters": {sample["scope"]: sample["character"]}}
+                self.browser(
+                    "PUT",
+                    "/profile",
+                    {
+                        "baseRevision": before["revision"],
+                        "baseDigest": before["digest"],
+                        "profile": candidate,
+                    },
+                    200 if sample["valid"] else 400,
+                )
+                after = self.browser("GET", "/profile")
+                if sample["valid"]:
+                    self.assertEqual(after["profile"], candidate)
+                else:
+                    self.assertEqual(after, before)
+
     def test_backup_cas_previous_and_recovery(self):
         self.assertEqual(
             self.browser("GET", "/profile"), {"revision": 0, "digest": None, "profile": None}

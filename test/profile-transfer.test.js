@@ -201,3 +201,22 @@ test('a replaced Pi volume with the same revision cannot overwrite an unrelated 
   await a.flush('local');
   assert.equal(replacement.profile.characters.regular.name, 'Original');
 });
+
+test('partial historical journals survive restore and every invalid sample preserves the current character', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const cases = JSON.parse(await readFile(new URL('./fixtures/profile-backup-cases.json', import.meta.url)));
+  for (const sample of cases) {
+    const db = new Storage();
+    char(db, 'pve', 'Existing operator', 45);
+    const before = readBackup(db),
+      backup = { ...emptyBackup(), characters: { [sample.scope]: sample.character } };
+    if (sample.valid) {
+      installBackup(db, backup);
+      assert.deepEqual(readBackup(db).characters[sample.scope], sample.character, sample.label);
+    } else {
+      assert.throws(() => validateBackup(backup), undefined, sample.label);
+      assert.throws(() => installBackup(db, backup), undefined, sample.label);
+      assert.deepEqual(readBackup(db), before, sample.label);
+    }
+  }
+});

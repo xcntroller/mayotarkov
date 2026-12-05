@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import hmac
 import json
+import math
 import re
 import secrets
 import sqlite3
@@ -61,6 +62,60 @@ def revision(value):
     return value
 
 
+# Source checkouts and the production image both ship the browser's field contract.
+_ROOT = Path(__file__).resolve().parents[1]
+_SCHEMA_PATH = _ROOT / "src/profile-schema.json"
+if not _SCHEMA_PATH.is_file():
+    _SCHEMA_PATH = _ROOT / "dist/src/profile-schema.json"
+CHARACTER_FIELDS = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def valid_field(value, rule):
+    if "anyOf" in rule:
+        return any(valid_field(value, item) for item in rule["anyOf"])
+    if "enum" in rule:
+        return any(type(value) is type(option) and value == option for option in rule["enum"])
+    kind = rule["type"]
+    if kind == "null":
+        return value is None
+    if kind == "boolean":
+        return type(value) is bool
+    if kind == "number":
+        return type(value) in (int, float) and abs(value) <= sys.float_info.max
+    if kind == "integer":
+        return (
+            type(value) in (int, float)
+            and abs(value) < 2**53
+            and int(value) == value
+            and rule["minimum"] <= value <= rule.get("maximum", 2**53 - 1)
+        )
+    if kind == "string":
+        if not isinstance(value, str):
+            return False
+        size = len(value.encode("utf-16-le", errors="surrogatepass")) // 2
+        return rule.get("minLength", 0) <= size <= rule.get("maxLength", math.inf) and (
+            "pattern" not in rule or re.search(rule["pattern"], value) is not None
+        )
+    if kind == "array":
+        return (
+            isinstance(value, list)
+            and rule.get("minItems", 0) <= len(value) <= rule.get("maxItems", math.inf)
+            and all(valid_field(item, rule["items"]) for item in value)
+        )
+    if kind == "object":
+        if not isinstance(value, dict) or not all(k in value for k in rule.get("required", [])):
+            return False
+        if "additionalProperties" in rule:
+            return all(
+                key and valid_field(v, rule["additionalProperties"]) for key, v in value.items()
+            )
+        return all(
+            key not in value or valid_field(value[key], field)
+            for key, field in rule.get("properties", {}).items()
+        )
+    return False
+
+
 def validate_backup(profile):
     if (
         not isinstance(profile, dict)
@@ -72,26 +127,20 @@ def validate_backup(profile):
     if set(profile) != {"format", "version", "characters", "shopRewards"}:
         raise invalid("Choose the full journal export from profile settings.")
     chars = profile["characters"]
-    fields = {
-        "name",
-        "faction",
-        "level",
-        "completedQuests",
-        "hideoutLevels",
-        "trackedQuests",
-        "ownedKeys",
-    }
     if not isinstance(chars, dict) or len(chars) > 128:
         raise invalid("Too many or unreadable characters in journal backup.")
     for key, char in chars.items():
         if (
-            not re.fullmatch(r"regular|pve|seasonal\.[a-zA-Z0-9_-]{1,96}", key)
+            not re.fullmatch(r"regular|pve|seasonal\.[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}", key)
             or not isinstance(char, dict)
-            or not fields.intersection(char)
-            or ("name" in char and not isinstance(char["name"], str))
-            or ("level" in char and type(char["level"]) is not int)
+            or CHARACTER_FIELDS.keys().isdisjoint(char)
         ):
             raise invalid("Unsupported character or season in journal backup.")
+        for field in CHARACTER_FIELDS.keys() & char.keys():
+            if not valid_field(char[field], CHARACTER_FIELDS[field]):
+                raise invalid(f"Invalid {field} in the {key} character.")
+        if any(row["fir"] > row["total"] for row in char.get("materialStock", {}).values()):
+            raise invalid("Found-in-raid counts exceed the saved stock total.")
     rewards = profile["shopRewards"]
     if (
         not isinstance(rewards, list)

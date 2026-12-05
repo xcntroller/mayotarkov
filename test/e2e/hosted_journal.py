@@ -59,6 +59,11 @@ class HostedJournal(unittest.IsolatedAsyncioTestCase):
             await page.locator('[data-vault-login] input').fill(owner)
             await page.locator('[data-vault-login] button').click()
             await expect(page.locator('[data-vault-status]')).to_have_text('Saved on this device and your host.')
+            corrupt = {**old, 'characters': {'pve': {'name':'Operator','level':80,'completedQuests':'invalid','completedObjectives':[]}}}
+            await page.locator('[data-vault-file]').set_input_files({'name':'damaged.json','mimeType':'application/json','buffer':json.dumps(corrupt).encode()})
+            await expect(page.locator('[data-vault-feedback]')).to_contain_text('Invalid level')
+            await expect(page.locator('[data-vault-preview]')).to_be_hidden()
+            self.assertEqual(await page.evaluate('key=>JSON.parse(localStorage.getItem(key)).level',PROFILE+'.pve'),18)
             async with page.expect_download() as downloaded:
                 await page.locator('[data-vault-export]').click()
             archive = await downloaded.value

@@ -1,8 +1,10 @@
+import characterFields from './profile-schema.json' with { type: 'json' };
+
 // A portable journal contains progression, never browser permissions, device grants or cached market data.
 export const profilePrefix = 'tarkov-buddy.profile.v1';
 const rewardPrefix = 'mayotarkov.account.shop-reward.v1.';
 export const maxBackupBytes = 8 * 1024 * 1024;
-const scopePattern = /^(?:regular|pve|seasonal\.[a-zA-Z0-9_-]{1,81})$/;
+const scopePattern = /^(?:regular|pve|seasonal\.[a-zA-Z0-9][a-zA-Z0-9_-]{0,80})$/;
 const rewardPattern = /^[a-z0-9][a-z0-9_-]{0,95}$/;
 const record = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const malformed = () =>
@@ -26,7 +28,7 @@ export function isBackupKey(key) {
   );
 }
 function safeTree(value, depth = 0) {
-  if (depth > 40) return false;
+  if (depth > 40 || (typeof value === 'number' && !Number.isFinite(value))) return false;
   return (
     !value ||
     typeof value !== 'object' ||
@@ -35,11 +37,55 @@ function safeTree(value, depth = 0) {
     )
   );
 }
+// Browser and host interpret the same field rules. Older partial characters omit fields;
+// present fields must survive normal loading. Unknown additional character data is retained.
+function validField(value, rule) {
+  if (rule.anyOf) return rule.anyOf.some((option) => validField(value, option));
+  if (rule.enum) return rule.enum.includes(value);
+  switch (rule.type) {
+    case 'null':
+      return value === null;
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'number':
+      return Number.isFinite(value);
+    case 'integer':
+      return (
+        Number.isSafeInteger(value) &&
+        value >= rule.minimum &&
+        value <= (rule.maximum ?? Number.MAX_SAFE_INTEGER)
+      );
+    case 'string':
+      return (
+        typeof value === 'string' &&
+        value.length >= (rule.minLength ?? 0) &&
+        value.length <= (rule.maxLength ?? Infinity) &&
+        (!rule.pattern || new RegExp(rule.pattern).test(value))
+      );
+    case 'array':
+      return (
+        Array.isArray(value) &&
+        value.length >= (rule.minItems ?? 0) &&
+        value.length <= (rule.maxItems ?? Infinity) &&
+        value.every((item) => validField(item, rule.items))
+      );
+    case 'object':
+      if (!record(value) || rule.required?.some((key) => !Object.hasOwn(value, key))) return false;
+      if (rule.additionalProperties)
+        return Object.entries(value).every(([key, v]) => key && validField(v, rule.additionalProperties));
+      return Object.entries(rule.properties || {}).every(
+        ([key, field]) => !Object.hasOwn(value, key) || validField(value[key], field)
+      );
+    default:
+      return false;
+  }
+}
 export function validateBackup(input) {
   if (
     !record(input) ||
     input.format !== 'mayotarkov-journal' ||
     input.version !== 1 ||
+    Object.keys(input).some((key) => !['format', 'version', 'characters', 'shopRewards'].includes(key)) ||
     !record(input.characters) ||
     Object.keys(input.characters).length > 128 ||
     !Array.isArray(input.shopRewards) ||
@@ -52,35 +98,18 @@ export function validateBackup(input) {
     if (
       !scopePattern.test(scope) ||
       !record(char) ||
-      !Object.keys(char).length ||
-      ![
-        'name',
-        'faction',
-        'edition',
-        'level',
-        'prestige',
-        'activeQuests',
-        'failedQuests',
-        'trackedQuests',
-        'completedQuests',
-        'completedObjectives',
-        'hideoutLevels',
-        'skillLevels',
-        'traderLevels',
-        'watchlist',
-        'ownedKeys',
-        'materialStock',
-        'raidPlan',
-        'keyLootRuns',
-        'storyChoices'
-      ].some((key) => Object.hasOwn(char, key))
+      !Object.keys(char).some((key) => Object.hasOwn(characterFields, key))
     )
       throw malformed();
-    if (
-      (char.name !== undefined && typeof char.name !== 'string') ||
-      (char.level !== undefined && !Number.isInteger(char.level))
-    )
-      throw malformed();
+    for (const [field, value] of Object.entries(char)) {
+      if (Object.hasOwn(characterFields, field) && !validField(value, characterFields[field])) {
+        throw new Error(
+          `Invalid ${field} in the ${scopeLabel(scope)} character. Your current journal is unchanged.`
+        );
+      }
+    }
+    if (Object.values(char.materialStock || {}).some((row) => row.fir > row.total))
+      throw new Error('Found-in-raid counts exceed the saved stock total.');
   }
   return {
     ...emptyBackup(),

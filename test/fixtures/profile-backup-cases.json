@@ -1,0 +1,269 @@
+[
+  {
+    "label": "minimal active quest save",
+    "valid": true,
+    "scope": "pve",
+    "character": {
+      "activeQuests": ["old-quest"]
+    }
+  },
+  {
+    "label": "only trader measurements",
+    "valid": true,
+    "scope": "regular",
+    "character": {
+      "traderStanding": {
+        "Fence": -1.5
+      }
+    }
+  },
+  {
+    "label": "original profile with deferred setup",
+    "valid": true,
+    "scope": "regular",
+    "character": {
+      "name": "Operator",
+      "edition": "",
+      "faction": "",
+      "level": 1,
+      "eodEntitlement": null
+    }
+  },
+  {
+    "label": "last supported player and skill levels",
+    "valid": true,
+    "scope": "regular",
+    "character": {
+      "level": 79,
+      "skillLevels": {
+        "Endurance": 51
+      },
+      "traderLevels": {
+        "Fence": 0
+      },
+      "objectiveCounts": {
+        "old-task": {
+          "hand-in": 2
+        }
+      },
+      "completedObjectives": {
+        "old-task": ["one"]
+      }
+    }
+  },
+  {
+    "label": "81-character season identifier",
+    "valid": true,
+    "scope": "seasonal.Assssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+    "character": {
+      "hideoutBudget": 0
+    }
+  },
+  {
+    "label": "legacy partial raid report",
+    "valid": true,
+    "scope": "pve",
+    "character": {
+      "raidReport": {
+        "at": 1639420000000
+      }
+    }
+  },
+  {
+    "label": "corrupt replacement for a real character",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "name": "Operator",
+      "level": 80,
+      "completedQuests": "invalid",
+      "completedObjectives": []
+    }
+  },
+  {
+    "label": "level zero",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "level": 0
+    }
+  },
+  {
+    "label": "fractional level",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "level": 4.5
+    }
+  },
+  {
+    "label": "level boolean",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "level": true
+    }
+  },
+  {
+    "label": "failed quest list scalar",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "failedQuests": "quest"
+    }
+  },
+  {
+    "label": "invalid active quest entry",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "activeQuests": ["one", null]
+    }
+  },
+  {
+    "label": "completed objectives must be grouped",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "completedObjectives": []
+    }
+  },
+  {
+    "label": "bad grouped objective type",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "completedObjectives": {
+        "quest": "subtask"
+      }
+    }
+  },
+  {
+    "label": "invalid check count",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "objectiveCounts": {
+        "quest": {
+          "sub": -1
+        }
+      }
+    }
+  },
+  {
+    "label": "invalid skill",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "skillLevels": {
+        "Endurance": 52
+      }
+    }
+  },
+  {
+    "label": "invalid trader level",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "traderLevels": {
+        "Fence": 5
+      }
+    }
+  },
+  {
+    "label": "zero optional calibration tier",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "traderLoyaltyAtCalibration": {
+        "Fence": 0
+      }
+    }
+  },
+  {
+    "label": "too many cultist slots",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "cultistSlots": ["1", "1", "1", "1", "1", "1"]
+    }
+  },
+  {
+    "label": "negative station level",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "hideoutLevels": {
+        "workbench": -2
+      }
+    }
+  },
+  {
+    "label": "excess found-in-raid stock",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "materialStock": {
+        "bolt": {
+          "total": 2,
+          "fir": 3
+        }
+      }
+    }
+  },
+  {
+    "label": "invalid lookup data type",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "traderStanding": []
+    }
+  },
+  {
+    "label": "corrupt edition",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "name": "Operator",
+      "edition": "unknown-edition"
+    }
+  },
+  {
+    "label": "corrupt receipt",
+    "valid": false,
+    "scope": "pve",
+    "character": {
+      "questLogReceipts": {
+        "quest": {
+          "status": "done",
+          "owned": true,
+          "time": 4
+        }
+      }
+    }
+  },
+  {
+    "label": "invalid mode prefix",
+    "valid": false,
+    "scope": "seasonal._new",
+    "character": {
+      "name": "archive"
+    }
+  },
+  {
+    "label": "82-character season identifier",
+    "valid": false,
+    "scope": "seasonal.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+    "character": {
+      "name": "archive"
+    }
+  },
+  {
+    "label": "unknown-only saves",
+    "valid": false,
+    "scope": "regular",
+    "character": {
+      "misc": 23
+    }
+  }
+]

@@ -41,7 +41,7 @@ class JournalJourneys(unittest.TestCase):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         # Exercise the offline snapshot without changing market state or relying on a provider.
-        page.route("https://**", lambda route: route.abort())
+        page.route(re.compile(r"^https://"), lambda route: route.abort())
         page.goto(self.url)
         wizard = page.locator("#profile-setup")
         wizard.get_by_label("Faction").select_option("USEC")
@@ -142,7 +142,7 @@ class JournalJourneys(unittest.TestCase):
     def test_issued_quest_key_moves_between_dossier_map_and_sweep(self):
         page = self.browser.new_page(viewport={"width": 1280, "height": 820})
         self.addCleanup(page.close)
-        page.route("https://**", lambda route: route.abort())
+        page.route(re.compile(r"^https://"), lambda route: route.abort())
         page.add_init_script("""if (!localStorage.getItem('tarkov-buddy.profile.v1')) {
             localStorage.setItem('tarkov-buddy.profile.v1', JSON.stringify({
                 level:25, faction:'USEC', edition:'standard', completedQuests:['5979f9ba86f7740f6c3fe9f2']

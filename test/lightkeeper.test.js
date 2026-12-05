@@ -5,7 +5,12 @@ import { withTaskCatalog } from '../src/task-catalog.js';
 import { questAvailability } from '../src/availability.js';
 
 const reference = {source:{modes:[]},chapters:[]};
-const build = (quests, mode='regular') => withTaskCatalog({quests,source:{mode}},reference);
+const build = (quests, mode='regular', seasonId=lightkeeper.seasonIds[0]) =>
+  withTaskCatalog({quests,source:{mode, ...(mode === 'seasonal' && {season:{id:seasonId}})}},reference);
+
+test('a later season waits for a verified Lightkeeper supplement', () => {
+  assert.deepEqual(build([], 'seasonal', 'next-season').quests, []);
+});
 
 test('the current Lightkeeper access path contains just the nine mandatory tasks in each mode', () => {
   for (const mode of ['regular','pve','seasonal']) {

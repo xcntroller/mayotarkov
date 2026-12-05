@@ -85,3 +85,15 @@
 .st-reward-list input { flex:none; }
 .st-reward-list p { margin:.25rem 0 0 1.5rem; }
 .st-rewards [role=status]:empty { display:none; }
+
+.st-restock-head,.st-restock-row header{display:flex;gap:.75rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.st-restock-head p,.st-restock-note{color:var(--muted);font:.82rem/1.45 var(--body)}
+[data-restock-results]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.9rem}
+.st-restock-row{border:1px solid var(--line);padding:.7rem;min-width:0}
+.st-restock-row h3,.st-restock-row h4{margin:.2rem 0;font:600 .88rem/1.3 var(--body)}
+.st-restock-row h3{font-size:1rem}
+.st-restock-row header b{font:.85rem var(--mono);color:var(--accent)}
+.st-restock-row small{display:block;color:var(--muted);font:.75rem/1.4 var(--body);overflow-wrap:anywhere}
+.st-restock-row ul{list-style:none;margin:.35rem 0 .7rem;padding:0}
+.st-restock-row li{padding:.3rem 0;border-top:1px solid var(--line)}
+.st-restock-row button{text-align:left;overflow-wrap:anywhere}

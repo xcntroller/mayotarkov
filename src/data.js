@@ -3,7 +3,7 @@ import { normalizeBarters } from './barter-data.js';
 import { providerMode, seasonSchedule, snapshotFile } from './modes.js';
 import { recipeRequirements } from './craft-access.js';
 import { cashRewardIndex, itemMarket, marketRules } from './market-data.js';
-import { questStanding, traderProgressionData } from './trader-data.js';
+import { normalizeTraderRestocks, questStanding, traderProgressionData } from './trader-data.js';
 export { enrichDiscountHistory, loadPriceHistory } from './market-history.js';
 import { withTaskCatalog } from './task-catalog.js';
 import { outdatedQuestVersion, retirementApplies } from './quest-retirements.js';
@@ -263,6 +263,7 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdate
     barters: normalizeBarters(feeds,traderNames),
     barterSource: { mode, updatedAt:bartersUpdatedAt, taskUpdatedAt:questUpdatedAt, ...(season ? {seasonId:season.id} : {}) },
     ...traderProgressionData(feeds.traders, traderNames, mode, feeds.season?.id, traderUpdatedAt),
+    traderRestocks: normalizeTraderRestocks(feeds.traders,mode,season?.id,traderUpdatedAt),
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
     crafts: normalizeCrafts(feeds, items), traderLevelFloors: traderLevelFloors(feeds.traders),
     hideoutStations: normalizeHideout(feeds.hideout, feeds.hideout_en),

@@ -16,7 +16,7 @@ Point a local hostname at the Pi, trust its public HTTPS certificate authority o
 
 ## Bring your character
 
-Open your current journal and choose **Profile → Journal backups → Download backup**. On the new host, sign in and choose **Restore from file…**. The preview lists the characters included before you confirm. Starting fresh opens faction and edition setup.
+Open your current journal and choose **Profile → Journal backups → Download backup**. On the new host, sign in and choose **Restore from file…**. The preview lists the characters included before you confirm. If your old local build has no backup menu, update it at its original address before exporting. [Profile migration](docs/profile-migration.md)
 
 Download the Windows app from **Journal → Desktop companion**. Request a pairing code there and enter the Pi’s HTTPS address and code in the companion. Its scanner follows your character, and the journal receives the log findings you approve. [Companion setup and recognition](companion/README.md)
 

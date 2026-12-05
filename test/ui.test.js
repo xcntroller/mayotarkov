@@ -2436,3 +2436,46 @@ test('Season 2 draft survives reload and is explicitly applied to a fresh UNTAR 
   await waitForState(()=>page.window.location.hash==='#dashboard','permanent mode leaves seasonal view');
   assert.equal(lookup('[data-nav="modifiers"]'),null);
 });
+
+test('weekly recap records normal quest, hideout and skill saves once and isolates character modes',async t=>{
+  const load=browser(t);
+  const quest=logQuests.first;
+  const page=await load('quests/side?quest='+quest,{edition:'standard',faction:'USEC',activeQuests:[quest]});
+  page.get('[data-complete="'+quest+'"]').click();
+  await waitForState(()=>page.profile().completedQuests.includes(quest),'quest recorded');
+
+  async function visit(route,selector) {
+    page.window.location.hash='#'+route;
+    await waitForState(()=>page.window.document.querySelector(selector),'Expected '+route);
+  }
+  await visit('skills','.progress-page [data-search]');
+  page.get('.progress-page [data-scope="all"]').click();
+  const category=page.get('.progress-page select[data-group]');
+  category.value='';
+  category.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  const search=page.get('[data-search]');
+  search.value='Endurance';
+  search.dispatchEvent(new page.window.Event('input',{bubbles:true}));
+  if (page.get('[data-expand="Endurance"]').getAttribute('aria-expanded') === 'false') page.get('[data-expand="Endurance"]').click();
+  page.get('[data-skill="Endurance"][data-step="1"]').click();
+  await visit('hideout?station='+workbenchId,workbenchLevel);
+  selectField(page,workbenchLevel,'1');
+  await visit('dashboard','.weekly-recap');
+  const entries=target=>Object.fromEntries(Array.from(target.window.document.querySelectorAll('.weekly-recap-stats dt'),dt=>[dt.textContent,dt.nextElementSibling.textContent]));
+  assert.equal(entries(page)['Tasks completed'],'1');
+  assert.equal(entries(page)['Skill levels'],'+1');
+  assert.equal(entries(page)['Hideout tiers'],'+1');
+  assert.equal(page.profile().progressRecap.filter(row=>row.metric==='task').length,1);
+
+  const restored=await load('dashboard',page.profile(),page.window.localStorage);
+  assert.deepEqual(entries(restored),entries(page));
+  const saved=restored.profile().progressRecap;
+  selectMode(restored,'pve');
+  await waitForState(()=>restored.window.localStorage.getItem(modeKey)==='pve'
+    && entries(restored)['Tasks completed']==='0','PvE starts with no recap');
+  assert.equal(entries(restored)['Skill levels'],'0');
+  selectMode(restored,'regular');
+  await waitForState(()=>restored.window.localStorage.getItem(modeKey)==='regular'
+    && entries(restored)['Tasks completed']==='1','PvP recap returns');
+  assert.deepEqual(restored.profile().progressRecap,saved);
+});

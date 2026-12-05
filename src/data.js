@@ -1,3 +1,4 @@
+import { normalizeGameAmmo } from './game-ammo-data.js';
 import { normalizeBarters } from './barter-data.js';
 import { providerMode, seasonSchedule, snapshotFile } from './modes.js';
 import { recipeRequirements } from './craft-access.js';
@@ -253,6 +254,7 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdate
   ]));
   const items = normalizeItems(feeds, traderNames, bundled, mode);
   return {
+    gameAmmo: {mode, updatedAt, ...(season ? {seasonId:season.id} : {}), records:normalizeGameAmmo(feeds.items.items)},
     fleaMarket: marketRules(feeds.items.fleaMarket), priceHistory: {},
     barters: normalizeBarters(feeds,traderNames),
     barterSource: { mode, updatedAt:bartersUpdatedAt, taskUpdatedAt:questUpdatedAt, ...(season ? {seasonId:season.id} : {}) },

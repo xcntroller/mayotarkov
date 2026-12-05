@@ -90,7 +90,7 @@ function groupList(ctx, view, availability) {
 
 export function renderTaskOverview(ctx) {
   const view = viewFor(ctx);
-  return `<section class="task-overview" aria-labelledby="to-title"><h2 class="q-view-title" id="to-title">Task overview</h2>
+  return `<section class="task-overview" aria-labelledby="to-title"><div class="to-impact-heading"><h2 class="q-view-title" id="to-title">Task overview</h2><a class="up-inline" href="#quests/unlock?view=impact">Quest unlock impact →</a></div>
     ${renderQuestFilters(ctx,view,ctx.data.quests.filter(q => (q.kind ?? 'side') === 'side'),'overview')}
     <div data-to-results>${groupList(ctx, view, ctx.availability || questAvailability(ctx.data, ctx.state))}</div></section>`;
 }

@@ -29,6 +29,30 @@ def descendants(widget):
 
 @unittest.skipUnless(os.name == "nt" or os.environ.get("DISPLAY"), "A Tk desktop or virtual display is required.")
 class StashReview(unittest.TestCase):
+    def test_loot_priority_orders_scanned_allocations_and_value_then_restores_scan_order(self):
+        stamp = "2026-12-01T10:00:00Z"
+        entries = [dict(id=key,name=key,width=1,height=1,stackMaxSize=30,advice={
+            "reserve":{"total":1,"any":1} if key == "needed" else {"total":0},
+            "sale":{"caution":"","trader":{"net":value,"quotedAt":stamp}}})
+            for key,value in (("cheap",10),("valuable",200),("needed",5))]
+        with tempfile.TemporaryDirectory() as temp:
+            root = tk.Tk()
+            self.addCleanup(close_test_window,root)
+            path = Path(temp)
+            with patch.object(buddy,"USER_DIR",path),patch.object(buddy,"LEGACY_DIR",path/"old"),patch.object(buddy.native,"Hotkeys"):
+                app = buddy.Companion(root)
+                app.pack = {"profile":{"mode":"regular"}}
+                app.items = {item["id"]:item for item in entries}
+                app.include_future.set(False)
+                app.rows = [dict(itemId=item["id"],quantity=3,foundInRaid=False) for item in entries]
+                app.draw_rows()
+                self.assertEqual(app.table.get_children(),("needed","valuable","cheap"))
+                self.assertEqual(app.table.item("valuable","values")[2],"₽600")
+                self.assertIn("Task / hideout reserve", app.detail.get("1.0","end"))
+                app.sort_loot.set(False)
+                app.change_loot_order()
+                self.assertEqual(app.table.get_children(),("cheap","valuable","needed"))
+
     def test_drag_scan_correct_and_allocate_across_rows(self):
         image = fixture()
         if isinstance(image, tuple):
@@ -72,7 +96,7 @@ class StashReview(unittest.TestCase):
                 item_id = items[0]["id"]
                 self.assertEqual(len(app.table.get_children()), 2)
                 self.assertEqual([app.rows[i]["foundInRaid"] for i in bolts], [False, False])
-                self.assertEqual(app.table.item(item_id,"values"), (items[0]["name"],"2","Sell 2"))
+                self.assertEqual(app.table.item(item_id,"values"), (items[0]["name"],"2","—","Sell 2"))
                 # Doublets are reviewed individually. Editing one stack's origin preserves the other.
                 for ordinal,origin in enumerate((1,2)):
                     app.table.selection_set(item_id)
@@ -116,7 +140,7 @@ class StashReview(unittest.TestCase):
                 app.edit_item(bolts[0])
                 pop=root.grab_current()
                 next(el for el in descendants(pop) if isinstance(el,ttk.Button) and el.cget("text")=="Remove this stack").invoke()
-                self.assertEqual(app.table.item(item_id,"values"), (items[0]["name"],"1","Keep 1"))
+                self.assertEqual(app.table.item(item_id,"values"), (items[0]["name"],"1","—","Keep 1"))
                 self.assertEqual(app.groups[item_id]["holdings"]["ordinary"], 1)
                 other = path/"other.json"
                 other.write_text(packfile.read_text())

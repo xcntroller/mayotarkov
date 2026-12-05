@@ -20,3 +20,7 @@
 .ks-link{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;text-underline-offset:.2em;cursor:pointer;text-align:left}
 .ks-payouts{align-items:flex-start;border-top:1px solid var(--line);padding-top:.75rem;gap:.8rem}
 .ks-payouts>div{min-width:0;flex:1}.ks-payouts strong{font:600 1.05rem var(--mono)}
+.ks-priority{margin:.65rem 0;color:var(--muted);font:400 .82rem/1.45 var(--body)}
+.ks-priority b{color:var(--accent)}
+.ks-value strong,.ks-value small{display:block;overflow-wrap:anywhere}
+.ks-value strong{color:var(--text);font-weight:600}

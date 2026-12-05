@@ -1,5 +1,22 @@
 [
   {
+    "label": "bounded weekly progression observations",
+    "valid": true,
+    "scope": "pve",
+    "character": {
+      "progressRecap": [
+        {"at": 1760000000000, "metric": "skill", "id": "Endurance", "delta": 3},
+        {"at": 1760000001000, "metric": "reputation", "id": "Therapist", "delta": -20000}
+      ]
+    }
+  },
+  {
+    "label": "unknown weekly recap metric",
+    "valid": false,
+    "scope": "regular",
+    "character": {"progressRecap": [{"at": 1760000000000, "metric": "unknown", "id": "Endurance", "delta": 3}]}
+  },
+  {
     "label": "positive integer watch target",
     "valid": true,
     "scope": "pve",

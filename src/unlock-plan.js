@@ -1,3 +1,4 @@
+import { renderUnlockImpact, bindUnlockImpact } from './unlock-impact-view.js';
 import { esc } from './ui.js';
 import { questLink } from './quest-workspace.js';
 import { normalizeUnlockGoal, planUnlock, tradeGoals, unlockCatalogue, unlockLink } from './unlock-goals.js';
@@ -79,6 +80,7 @@ function planDetails(ctx, model) {
 }
 
 export function renderUnlockPlan(ctx) {
+  if ((ctx.unlockParams || ctx.eventParams)?.get('view') === 'impact') return renderUnlockImpact(ctx);
   const selected = selection(ctx), options = view(ctx);
   const model = planUnlock(ctx,selected.goal);
   const pinned = normalizeUnlockGoal(ctx.state.unlockGoal);
@@ -89,12 +91,13 @@ export function renderUnlockPlan(ctx) {
     body = `<article class="up-detail"><h3>${esc(selected.item.item.name)}</h3><p>Choose the trader offer to plan.</p><ul class="up-targets">${selected.item.offers.map(p => `<li><a href="${esc(unlockLink(p.goal))}">${esc(p.offer.vendor)} LL${p.goal.level}<small>${esc(unlockCatalogue(ctx.data).quests.get(p.goal.questId)?.name || 'Unlisted quest')}</small></a></li>`).join('')}</ul></article>`;
   } else body = `<article class="up-detail up-empty"><h3>${selected.missing ? 'Target unavailable' : 'Choose an unlock'}</h3><p>${selected.missing ? 'This target has no matching published record in the selected mode.' : 'Find a quest, trader tier or quest-locked purchase. Pin a target to prioritize its eligible objectives in Next Sweep.'}</p>
     ${lightkeeper && !selected.missing ? `<a href="${esc(unlockLink(lightkeeper.goal))}" class="up-inline">Plan Lightkeeper access →</a>` : ''}</article>`;
-  return `<section class="up-page"><header class="up-heading"><h2>Plan an unlock</h2>${model ? '<button class="up-inline up-change" type="button" data-unlock-find>Find another target</button>' : ''}${pinned && (!model || unlockLink(pinned) !== unlockLink(model.goal)) ? `<a href="${esc(unlockLink(pinned))}">Return to pinned goal</a>` : ''}</header>
+  return `<section class="up-page"><header class="up-heading"><h2>Plan an unlock</h2><a href="${questLink('unlock',{view:'impact'})}">Quest unlock impact</a>${model ? '<button class="up-inline up-change" type="button" data-unlock-find>Find another target</button>' : ''}${pinned && (!model || unlockLink(pinned) !== unlockLink(model.goal)) ? `<a href="${esc(unlockLink(pinned))}">Return to pinned goal</a>` : ''}</header>
     <div class="up-layout"><aside class="up-picker" aria-label="Find a target"><label>Target type<select data-unlock-kind>${Object.entries(kinds).map(([v,n]) => `<option value="${v}"${options.kind === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Find target<input type="search" data-unlock-search value="${esc(options.query)}" placeholder="Search by name or trader"></label><div data-unlock-results>${targetList(ctx,options)}</div></aside>${body}</div></section>`;
 }
 
 export function bindUnlockPlan(ctx,container) {
+  if (container.querySelector('.up-impact')) return bindUnlockImpact(ctx,container);
   const options = view(ctx), page = container.querySelector('.up-page');
   const input = page.querySelector('[data-unlock-search]');
   const refresh = () => { page.querySelector('[data-unlock-results]').innerHTML = targetList(ctx,options); };

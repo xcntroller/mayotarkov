@@ -19,6 +19,7 @@ from .store import (
     BATCH_LIMIT,
     SESSION_TTL,
     SNAPSHOT_LIMIT,
+    SQUAD_LIMIT,
     APIError,
     Store,
     encoded,
@@ -80,14 +81,14 @@ class Server(ThreadingHTTPServer):
         self.attempts = {}
         super().__init__(address, Handler)
 
-    def auth_attempt(self, group):
-        # Single owner, constant-size counters. Never trust a client-supplied forwarding header.
+    def auth_attempt(self, group, limit=30):
+        # Constant-size counters. Never trust a client-supplied forwarding header.
         minute = int(time.monotonic() // 60)
         with self.attempt_lock:
             period, count = self.attempts.get(group, (-1, 0))
             count = count + 1 if period == minute else 1
             self.attempts[group] = (minute, count)
-            if count > 30:
+            if count > limit:
                 raise APIError(429, "rate_limited", "Too many attempts. Try again in a minute.")
 
     def get_request(self):
@@ -239,6 +240,32 @@ class Handler(BaseHTTPRequestHandler):
             token = store.login(self.body(4096).get("key"))
             self.reply(200, {"ok": True}, **{"Set-Cookie": self.session_header(token, SESSION_TTL)})
             return
+        if path == "/squad/publish":
+            if method not in ("PUT", "DELETE"):
+                raise APIError(405, "method_not_allowed", "Unsupported squad publication.")
+            self.server.auth_attempt("squad", limit=120)
+            auth = self.one("Authorization")
+            token = auth[7:] if auth.startswith("Bearer ") else ""
+            # This endpoint authorizes only with a member capability; an owner
+            # cookie or desktop grant alone cannot publish a member snapshot.
+            if method == "DELETE":
+                result = store.leave_squad(token)
+            else:
+                store.check_squad(token)
+                # Never export a browser that currently syncs the owner's journal,
+                # even when it retains a valid friend invitation from an earlier session.
+                session = self.session_token()
+                try:
+                    store.check_session(session)
+                except APIError:
+                    pass
+                else:
+                    raise APIError(
+                        403, "owner_session", "Guest sharing is unavailable in an owner session."
+                    )
+                result = self.large_write(SQUAD_LIMIT, lambda body: store.publish_squad(token, body))
+            self.reply(200, result)
+            return
         if path == "/device" or path.startswith("/device/"):
             if self.one("Cookie") or origin:
                 raise APIError(403, "device_only", "Use a desktop device credential.")
@@ -276,6 +303,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/session" and method == "DELETE":
             store.logout(token)
             self.reply(200, {"ok": True}, **{"Set-Cookie": self.session_header("", 0)})
+            return
+        if path == "/squad/members" and method == "GET":
+            self.reply(200, store.squad_members())
+            return
+        if path == "/squad/members" and method == "POST":
+            self.reply(200, store.create_squad_member(self.body(4096)))
+            return
+        if path.startswith("/squad/members/") and method == "DELETE":
+            self.reply(200, store.revoke_squad_member(path.removeprefix("/squad/members/")))
             return
         if path in ("/profile", "/profile/previous") and method == "GET":
             params = parse_qs(query, max_num_fields=4)

@@ -1,3 +1,4 @@
+import { renderSquadSweep, bindSquadSweep } from './squad-sweep.js';
 import { ordinaryRaidClock, renderSweepClock } from './sweep-clock.js';
 import { bindSweepChecklist } from './sweep-checklist.js';
 import { storyStepAvailability } from './story-steps.js';
@@ -777,6 +778,7 @@ export function renderSweep(ctx) {
     <p>Required objectives you can advance in one PMC raid.</p></div>
     <div class="sw-scopes"><label class="sw-scope"><input type="checkbox" data-sweep-available${view.includeAvailable ? ' checked' : ''}>Include quests to accept</label>
     <label class="sw-scope"><input type="checkbox" data-sweep-keyring${view.useKeyring ? ' checked' : ''}>Use my keyring</label></div></header>
+    ${renderSquadSweep(ctx,model.plans)}
     ${model.goal ? `<p class="sw-goal">Pinned goal · <a href="${esc(goalKey)}">${esc(model.goal.title)}</a> · ${model.plans[0]?.goalCount ? 'Eligible goal steps take priority.' : 'No eligible goal steps in this sweep.'}</p>` : ''}
     ${plan ? `<div class="sw-layout"><div><section class="sw-plan" aria-labelledby="sw-map"><span class="sw-caption">${plan === model.plans[0] ? 'Recommended map' : 'Alternative map'}</span>
       <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button><button type="button" class="btn" data-copy-raid-checklist>Copy raid checklist</button>${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}</div>
@@ -795,6 +797,11 @@ export function bindSweep(ctx, container) {
   const view = viewFor(ctx);
   const prepared = prepViews.get(ctx), page = container.querySelector('.sw-page');
   prepViews.delete(ctx);
+  bindSquadSweep(ctx,page,map=>{
+    view.map = map; view.routeId = '';
+    ctx.rerender();
+    container.querySelector('[data-sweep-map]')?.focus();
+  });
   if (prepared && page) {
     bindSweepChecklist(page);
     const {plan} = prepared;

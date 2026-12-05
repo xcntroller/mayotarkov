@@ -1,0 +1,99 @@
+"""Exercise two independent journals and a scoped same-origin squad invitation."""
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+root=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(root))
+from server.app import Server
+profile_key='tarkov-buddy.profile.v1'
+quest='597a0b2986f77426d66c0633'
+class SquadJourney(unittest.TestCase):
+    def test_invited_friend_publishes_quest_progress_and_can_leave(self):
+        with tempfile.TemporaryDirectory() as data:
+            host=Server(('127.0.0.1',0),'http://127.0.0.1',root/'dist',Path(data))
+            url=f'http://127.0.0.1:{host.server_port}'
+            host.origin=url;host.host=url.removeprefix('http://')
+            worker=threading.Thread(target=host.serve_forever,daemon=True);worker.start()
+            try:
+                with sync_playwright() as engine:
+                    browser=engine.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),args=['--no-sandbox'])
+                    def open_character(name,width):
+                        ctx=browser.new_context(viewport={'width':width,'height':820})
+                        page=ctx.new_page()
+                        page.route(re.compile(r'^https://'),lambda route:route.abort())
+                        initial={'name':name,'level':25,'faction':'USEC','edition':'standard','activeQuests':[quest],'completedQuests':['5979f9ba86f7740f6c3fe9f2']}
+                        page.add_init_script(f"if (!localStorage.getItem({json.dumps(profile_key)})) localStorage.setItem({json.dumps(profile_key)}, {json.dumps(json.dumps(initial))});")
+                        page.goto(url+'/#squad')
+                        expect(page.get_by_role('heading',name='Squad',exact=True)).to_be_visible(timeout=20000)
+                        return ctx,page
+                    owner,op=open_character('Private owner name',1280)
+                    op.evaluate("""async key=>{const response=await fetch('/api/v2/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})});if(!response.ok) throw Error('owner login failed');}""",host.store.owner_key())
+                    op.reload()
+                    expect(op.locator('[data-squad-invite]')).to_be_visible(timeout=15000)
+                    op.locator('[data-squad-invite] input').fill('Friend')
+                    op.get_by_role('button',name='Create invitation').click()
+                    code=op.locator('[data-squad-code]')
+                    expect(code).to_be_visible(timeout=15000)
+                    token=code.input_value()
+                    assert len(token)==43
+                    guest,gp=open_character('Private guest name',320)
+                    join=gp.locator('[data-squad-join]')
+                    expect(join).to_be_visible(timeout=15000)
+                    join.locator('[name=name]').fill('Friend alias')
+                    join.locator('[name=code]').fill(token)
+                    join.locator('[name=consent]').check()
+                    join.get_by_role('button',name='Join and share progress').click()
+                    expect(gp.get_by_role('heading',name='Sharing your progress')).to_be_visible(timeout=20000)
+                    # Wait for a confirmed first update.
+                    expect(gp.get_by_text('Last confirmed update',exact=False)).to_be_visible(timeout=20000)
+                    assert gp.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                    # Guest credential is scoped to progress; journal stays local and private.
+                    assert gp.evaluate("async()=> (await fetch('/api/v2/profile')).status")==401
+                    op.get_by_role('button',name='Refresh progress').click()
+                    friend=op.get_by_role('checkbox',name='Include Friend in raid')
+                    expect(friend).to_be_enabled(timeout=20000)
+                    friend.check()
+                    expect(op.locator('.squad-comparison')).to_contain_text('common task')
+                    expect(op.locator('.squad-map-list')).to_contain_text('Customs')
+                    owner_snapshot=op.evaluate("async()=> (await (await fetch('/api/v2/squad/members')).json()).members")
+                    record=owner_snapshot[0]
+                    assert record['snapshot']['name']=='Friend alias'
+                    assert 'Private guest name' not in json.dumps(record) and token not in json.dumps(record)
+                    op.goto(url+'/#quests/sweep')
+                    expect(op.locator('[data-squad-sweep]')).to_contain_text('Customs',timeout=15000)
+                    op.locator('[data-squad-sweep-map="Customs"]').click()
+                    expect(op.locator('#sw-map')).to_have_text('Customs')
+                    # Guest progress changes in their own quest dossier. They keep their own mode/profile.
+                    gp.goto(url+'/#quests/side?quest='+quest)
+                    gp.locator('[data-complete="'+quest+'"]').click()
+                    # Auto-publish is throttled. Wait for a normal real timer tick.
+                    deadline=time.monotonic()+65
+                    while time.monotonic()<deadline:
+                        op.goto(url+'/#squad')
+                        op.get_by_role('button',name='Refresh progress').click()
+                        rec=op.evaluate("async()=> (await (await fetch('/api/v2/squad/members')).json()).members[0]")
+                        if rec['snapshot']['completed']>record['snapshot']['completed']: break
+                        op.wait_for_timeout(2500)
+                    else: raise AssertionError('Guest completed quest did not reach hosted squad')
+                    assert all(row['questId'] != quest for row in rec['snapshot']['ready'])
+                    expect(op.locator('.squad-task-list')).not_to_contain_text('Chemical - Part 2',timeout=10000)
+                    gp.goto(url+'/#squad')
+                    gp.get_by_role('button',name='Leave squad').click()
+                    expect(gp.locator('[data-squad-join]')).to_be_visible(timeout=15000)
+                    op.get_by_role('button',name='Refresh progress').click()
+                    expect(op.get_by_text('No friend progress yet',exact=False)).to_be_visible(timeout=15000)
+                    guest.close();owner.close();browser.close()
+            finally:
+                host.shutdown();host.server_close();worker.join()
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

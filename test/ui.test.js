@@ -475,6 +475,8 @@ test('record a skill level and restore it from the serialized profile', async t 
   first.get('[data-skill="Endurance"][data-step="1"]').click();
   assert.equal(first.get('[data-skill-level="Endurance"]').value, '2');
   assert.equal(first.profile().skillLevels.Endurance, 2);
+  const stamina = page => Array.from(page.get('.skill-comparison tbody tr').querySelectorAll('td'), cell => cell.textContent);
+  assert.deepEqual(stamina(first), ['+1%', '+2%', '+70%']);
 
   const reloaded = await load('skills', first.profile());
   if (reloaded.get('[data-expand="Endurance"]').getAttribute('aria-expanded') === 'false') {
@@ -490,6 +492,7 @@ test('record a skill level and restore it from the serialized profile', async t 
     reset.get('[data-expand="Endurance"]').click();
   }
   assert.equal(reset.get('[data-skill-level="Endurance"]').value, '0');
+  assert.deepEqual(stamina(reset), ['+1%', '0%', '+70%']);
 });
 
 test('editing a skill preserves its row and controls until the editor closes', async t => {

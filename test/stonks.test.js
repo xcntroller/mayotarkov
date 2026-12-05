@@ -41,6 +41,7 @@ test('positive unit returns include front-loaded listing taxes and historical ev
   ctx.data.hideoutStations=[{id:'intel',slug:'intelligence-center'}]; ctx.hideoutProgress=new Map([['intel',{level:3}]]);
   assert.equal(find(stonksAnalysis(ctx,now),'discount').fee,7000);
   ctx.state.skillLevels={HideoutManagement:10}; assert.equal(find(stonksAnalysis(ctx,now),'discount').fee,6700);
+  ctx.state.skillLevels={HideoutManagement:51}; assert.equal(find(stonksAnalysis(ctx,now),'discount').fee,5500);
   ctx.data.priceHistory={}; assert.equal(find(stonksAnalysis(ctx,now),'discount'),undefined);
   ctx.data.items[0].averagePrice=40000; assert.equal(find(stonksAnalysis(ctx,now),'trader'),undefined);
 });

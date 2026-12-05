@@ -133,8 +133,24 @@
 .progress-hint, .progress-description { margin: 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; }
 .progress-hint { margin-top: 5px; }
 .progress-description { max-width: 70ch; margin-bottom: 16px; }
-.progress-skill-layout { display: flex; flex-wrap: wrap; align-items: start; gap: 20px 36px; }
-.progress-skill-layout > section { flex: 1 1 280px; min-width: 0; }
+.progress-skill-layout { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; gap: 20px 36px; }
+.skill-comparison { width: 100%; max-width: 760px; table-layout: fixed; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.skill-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skill-comparison :is(th, td) { padding: .5rem .3rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.skill-comparison :is(th, td):first-child { width: 43%; padding-left: 0; }
+.skill-comparison :is(th, td):last-child { padding-right: 0; }
+.skill-comparison thead th { color: var(--muted); font: 500 .85rem var(--body); }
+.skill-comparison thead small { display: block; font-size: .75rem; }
+.skill-comparison tbody th { font: 400 .94rem/1.35 var(--body); }
+.skill-comparison td { font: .85rem/1.4 var(--mono); }
+.skill-comparison :is(th, td):nth-child(3) { color: var(--accent); }
+.skill-note { max-width: 74ch; margin-top: .65rem; }
+.skill-elite { margin-top: 1.15rem; }
+.skill-elite h3 small { margin-left: .5rem; color: var(--muted); font: .8rem var(--mono); }
+.skill-sources { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+@media (max-width: 780px) {
+  .progress-skill-layout { grid-template-columns: minmax(0, 1fr); }
+}
 .progress-effects { display: grid; gap: 4px; padding-left: 17px; font-size: 1rem; line-height: 1.5; }
 .progress-effects li::marker { color: var(--accent); }
 .progress-skill-layout .progress-source { display: inline-block; margin-top: 12px; }

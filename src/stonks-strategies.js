@@ -45,7 +45,7 @@ function feeReduction(ctx) {
   if (!(level >= 3)) return 0;
   const recorded = ctx.state.skillLevels?.HideoutManagement;
   const skill = Number.isInteger(recorded) && recorded >= 0 && recorded <= 51 ? recorded : 0;
-  return .3 * (1 + skill * .01);
+  return .3 * (1 + Math.min(skill,50) * .01);
 }
 
 function inKordFinale(time) {

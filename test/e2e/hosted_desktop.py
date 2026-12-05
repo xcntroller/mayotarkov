@@ -100,7 +100,7 @@ class HostedDesktop(unittest.TestCase):
             with desktop() as (root,app,pair):
                 pair.button.invoke()
                 pair.host_url.insert(0,address)
-                pair.host_code.insert(0,link['code'])
+                pair.host_code.insert(0,' '.join(link['code'][i:i+4] for i in range(0,16,4)))
                 pair.host_button.invoke()
                 wait_for(root,lambda:app.pack_source=='paired' and 'part' in app.items)
                 service,local_sid,revision = pair.log_target()

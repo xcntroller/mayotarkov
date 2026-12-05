@@ -38,7 +38,7 @@ class Site(BaseHTTPRequestHandler):
             self.send_response(307)
             self.send_header('Location',host.redirect)
             self.end_headers()
-        elif path == '/device/pair' and payload == {'code':'123-456-789'}:
+        elif path == '/device/pair' and payload == {'code':'ABCDEFGHIJKL2345'}:
             self.reply(201,{'token':host.token,'streamId':host.stream,'mode':'pve','seasonId':None,'revision':host.revision})
         elif self.headers.get('Authorization')!='Bearer '+host.token:
             self.reply(401,{})
@@ -98,7 +98,7 @@ class HostedSync(unittest.TestCase):
 
     def pair(self):
         self.attempt = str(uuid.uuid4())
-        self.sid = self.link.pair_host(self.url,'123-456-789',self.attempt)
+        self.sid = self.link.pair_host(self.url,'abcd efgh ijkl 2345',self.attempt)
         self.sync()
         self.assertEqual(self.link.status()['confirmedPair'],{'attempt':self.attempt,'stream':self.sid})
 
@@ -175,7 +175,7 @@ class HostedSync(unittest.TestCase):
 
     def test_expired_code_and_device_revocation_do_not_link_a_different_character(self):
         with self.assertRaises(SiteError):
-            self.link.pair_host(self.url,'bad-code',str(uuid.uuid4()))
+            self.link.pair_host(self.url,'ZZZZ ZZZZ ZZZZ ZZZZ',str(uuid.uuid4()))
         self.assertFalse(self.link.status()['streams'])
         self.pair()
         self.host.mode='regular'

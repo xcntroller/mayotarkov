@@ -156,9 +156,10 @@ class HostedLink(LocalAPI):
 
     def pair_host(self,site,code,attempt):
         site = site_url(site)
-        if not isinstance(code,str) or not re.fullmatch(r'[A-Za-z0-9 -]{6,80}',code.strip()):
+        code = re.sub(r'[\s-]', '', code, flags=re.ASCII).upper() if isinstance(code,str) and len(code) <= 80 and code.isascii() else ''
+        if not re.fullmatch(r'[A-Z2-7]{16}',code):
             raise ValueError('Enter the one-time device code from the hosted journal.')
-        result,_ = self.fetch(site,'POST','/device/pair',body={'code':code.strip()})
+        result,_ = self.fetch(site,'POST','/device/pair',body={'code':code})
         remote = stream_id(result.get('streamId'))
         mode,season = result.get('mode'),result.get('seasonId')
         scope(mode,season)

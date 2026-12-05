@@ -33,4 +33,4 @@ The static development site runs at `http://localhost:3000` with Node.js 22 or l
 
 ## Data and maintenance
 
-Tarkov.dev supplies the mode-specific catalogues. Curated sources cover quest starts, story decisions, maps and item rules. Bundled snapshots keep the journal usable between updates. [Sources and artwork credits](docs/data-sources.md) · [Season rollover](docs/season-rollover.md) · [Raid routes](docs/raid-routes.md) · [Flea calculations](docs/stonks.md)
+Tarkov.dev supplies the mode-specific catalogues. Curated sources cover quest starts, story decisions, maps and item rules. Bundled snapshots keep the journal usable between updates. [Sources and artwork credits](docs/data-sources.md) · [Requirement audit](docs/requirements.md) · [Season rollover](docs/season-rollover.md) · [Raid routes](docs/raid-routes.md) · [Flea calculations](docs/stonks.md)

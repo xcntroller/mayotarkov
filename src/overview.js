@@ -1,4 +1,6 @@
 import { craftAccess } from './craft-access.js';
+import { activeSeasonModifiers } from './season-modifiers.js';
+import { seasonCraftQuotes } from './season-market.js';
 import { renderDebrief } from './raid-debrief.js';
 import { countsForProgress } from './quest-labels.js';
 import { MODES } from './modes.js';
@@ -57,7 +59,9 @@ function craftRow(craft) {
 export function renderOverview(ctx) {
   const {data} = ctx;
   const access = craftAccess(ctx);
-  const profitable = data.crafts.filter(c => c.profitPerHour > 0 && !access.get(c.id).length).sort((a,b) => b.profitPerHour - a.profitPerHour);
+  const quotes = seasonCraftQuotes(data,activeSeasonModifiers(ctx));
+  const profitable = quotes.filter(c => c.profitPerHour > 0 && !access.get(c.id).length)
+    .sort((a,b) => b.profitPerHour - a.profitPerHour || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const date = new Intl.DateTimeFormat('en-GB',{weekday:'long', day:'numeric', month:'long', year:'numeric'}).format(new Date());
   return `<header class="journal-cover" aria-labelledby="journal-title">
     <div class="journal-copy"><p class="journal-date">${esc(date)}</p>

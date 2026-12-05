@@ -1232,8 +1232,8 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
     el.value = value;
     el.dispatchEvent(new window.Event(event,{bubbles:true}));
   };
-  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,7);
-  assert.equal(get('nav[aria-label="Quest tools"] a:last-child').dataset.questTab,'events');
+  const tabs = [...window.document.querySelectorAll('nav[aria-label="Quest tools"] a')].map(link => link.dataset.questTab);
+  assert.deepEqual(tabs, ['overview','storyline','side','map','keyring','sweep','unlock','events']);
   assert.equal(window.document.querySelector('[data-nav="builds"]'),null);
   assert.equal(get('.brand').textContent.trim(),'Mayotarkov');
   assert.equal(get('[data-quest-tab="unlock"]').getAttribute('href'),'#quests/unlock');

@@ -50,7 +50,7 @@ const reviewNotes = {
 };
 
 async function fetchJson(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'TarkovBuddy/1.0' } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'Mayotarkov/1.0' } });
   if (!response.ok) throw new Error('HTTP ' + response.status + ' fetching ' + url);
   return response.json();
 }

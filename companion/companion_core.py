@@ -29,14 +29,16 @@ def parse_hotkey(text):
     raise ValueError("Use a function key or a modified letter or number, such as Ctrl+Shift+P.")
 
 
-def read_settings(path):
+def read_settings(path, legacy_path=None):
+    if not path.exists() and legacy_path is not None:
+        path = legacy_path
     try:
         values = json.loads(path.read_text(encoding="utf-8"))
-        settings = {key: values.get(key, default) for key, default in DEFAULTS.items()}
+        settings = {**DEFAULTS, **values}
         if type(settings["cell_size"]) is not int or not 20 <= settings["cell_size"] <= 192:
             settings["cell_size"] = DEFAULTS["cell_size"]
         return settings
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, TypeError):
         return dict(DEFAULTS)
 
 
@@ -47,21 +49,52 @@ def write_settings(path, values):
     os.replace(temporary, path)
 
 
+def has_source_plan(advice):
+    if not isinstance(advice, dict):
+        return False
+    plan = advice.get("reservationPlan")
+    return (isinstance(plan, dict) and isinstance(plan.get("now"), dict) and isinstance(plan.get("all"), dict)
+            and isinstance(plan.get("uses"), list))
+
+
 def load_pack(filename):
     if not filename:
-        raise ValueError("Choose the companion JSON file exported from your Buddy journal.")
+        raise ValueError("Choose the companion JSON file exported from your Mayotarkov journal.")
     path = Path(filename)
     if path.stat().st_size > 128 * 1024 * 1024:
         raise ValueError("The companion file is too large to open.")
     pack = json.loads(path.read_text(encoding="utf-8-sig"))
     if (not isinstance(pack, dict) or pack.get("schemaVersion") != 1
             or not isinstance(pack.get("profile"), dict) or not isinstance(pack.get("items"), list)):
-        raise ValueError("Choose a version 1 Tarkov Buddy companion pack from your journal.")
+        raise ValueError("Choose a Mayotarkov companion export from your journal.")
     items = {item["id"]: item for item in pack["items"]
              if isinstance(item, dict) and isinstance(item.get("id"), str) and isinstance(item.get("name"), str) and item["name"]}
     if not items:
-        raise ValueError("This companion pack contains no catalogued items.")
+        raise ValueError("This character export contains no catalogued items.")
+    for item in items.values():
+        advice = item.get("advice")
+        if advice is not None and not isinstance(advice, dict):
+            item.pop("advice")
+        elif isinstance(advice, dict) and "reservationPlan" in advice and not has_source_plan(advice):
+            # A partial plan cannot label all stock as surplus. Keep independently available totals.
+            advice.pop("reservationPlan")
     return pack, items
+
+
+def export_detail_level(pack, items):
+    """Schema 1 spans three generations. Only actual source data or its declared capability identifies detail."""
+    summary_only = False
+    for item in items.values():
+        advice = item.get("advice")
+        if not isinstance(advice, dict):
+            continue
+        if has_source_plan(advice):
+            return "detailed"
+        summary_only |= isinstance(advice.get("reserve"), dict)
+    capabilities = pack.get("capabilities")
+    if isinstance(capabilities, dict) and capabilities.get("reservationPlan") == 1:
+        return "detailed"
+    return "summary" if summary_only else "unavailable"
 
 
 def valid_region(region, desktop, minimum=20):
@@ -359,6 +392,43 @@ def stash_decision(item, group, include_future, *, archived=False, review_overri
             "excess": excess, "sell": 0 if archived else excess, "available": True}
 
 
+def source_title(row):
+    amount = row.get("count")
+    return f"{row.get('label') or 'Unnamed requirement'} · ×{amount if amount is not None else '?'}"
+
+
+def source_notes(row, decision, show_origin=True):
+    labels = []
+    if row.get("objective"):
+        labels.append(row["objective"])
+    if show_origin and row.get("fiR") == "required":
+        labels.append("FiR required")
+    elif show_origin and row.get("fiR") == "unknown":
+        labels.append("origin requirement unverified")
+    if row.get("conditional"):
+        labels.append("conditional")
+    if row.get("reusable"):
+        labels.append("reusable")
+    if row.get("note"):
+        notes = row["note"].split(" · ")
+        if row.get("category") == "quests":
+            notes = [part for part in notes if part not in ("Active quest", "Future quest")]
+        labels.extend(notes)
+    if row.get("choiceId") in decision.get("choices", {}):
+        chosen = decision["choices"][row["choiceId"]]
+        labels.append("Allocated from this scan · " + ", ".join(chosen) if chosen else "None allocated from this scan")
+    return labels
+
+
+def source_rows(item, include_future):
+    advice = item.get("advice") or {}
+    plan = advice.get("reservationPlan")
+    if plan is not None:
+        return [row for row in plan.get("uses", []) if include_future or row.get("category") != "hideoutNext"]
+    return [dict(row,category="legacy",conditional=row.get("scope") == "conditional")
+            for row in advice.get("reasons", []) if visible_reason(row, include_future)]
+
+
 def allocation_sections(item, group, decision, include_future, market_status):
     """Explain ownership separately from the catalogue requirement for each source."""
     sections = []
@@ -379,11 +449,9 @@ def allocation_sections(item, group, decision, include_future, market_status):
         sections.append(("Captured copies", [" · ".join(physical)]))
     if plan is not None:
         categories = [(key, label) for key, label in CATEGORIES.items() if include_future or key != "hideoutNext"]
-        uses = [row for row in plan.get("uses", []) if include_future or row.get("category") != "hideoutNext"]
     else:
         categories = [("legacy", "Journal requirements")]
-        uses = [dict(row,category="legacy",conditional=row.get("scope") == "conditional")
-                for row in advice.get("reasons", []) if visible_reason(row, include_future)]
+    uses = source_rows(item, include_future)
     for key, name in categories:
         allocation = decision["categories"].get(key, {})
         reserve = allocation.get("reserve", {})
@@ -396,33 +464,10 @@ def allocation_sections(item, group, decision, include_future, market_status):
             lines.append(f"Verify FiR on {allocation['verifyFiR']} allocated with unknown origin.")
         if reserve.get("unverified"):
             lines.append(f"Origin requirement unverified for {reserve['unverified']}.")
-        if key == "legacy":
-            lines.append("This older journal includes example uses. Re-export for full task and hideout allocations.")
-        for row in uses:
-            if row.get("category") != key:
-                continue
-            amount = row.get("count")
-            labels = [str(row.get("label") or "Unnamed requirement"), f"×{amount if amount is not None else '?'}"]
-            if row.get("objective"):
-                labels.append(row["objective"])
-            if row.get("fiR") == "required":
-                labels.append("FiR required")
-            elif row.get("fiR") == "unknown":
-                labels.append("origin requirement unverified")
-            if row.get("conditional"):
-                labels.append("conditional")
-            if row.get("reusable"):
-                labels.append("reusable")
-            if row.get("note"):
-                notes = row["note"].split(" · ")
-                if key == "quests":
-                    notes = [part for part in notes if part not in ("Active quest", "Future quest")]
-                labels.extend(notes)
-            if row.get("choiceId") in decision.get("choices", {}):
-                chosen = decision["choices"][row["choiceId"]]
-                labels.append("Allocated from this scan · " + ", ".join(chosen) if chosen else "None allocated from this scan")
-            lines.append(" · ".join(labels))
-        sections.append((name, lines))
+        sources = [row for row in uses if row.get("category") == key]
+        if target or sources or key == "legacy":
+            lines.extend(" · ".join([source_title(row), *source_notes(row, decision)]) for row in sources)
+            sections.append((name, lines))
     if plan and plan.get("sellUses"):
         sections.append(("Task sales", [f"{u['label']} · {u['objective']} · {u['count'] if u.get('count') is not None else '?'} remaining across eligible items"
                                         for u in plan["sellUses"]]))

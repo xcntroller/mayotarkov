@@ -1,19 +1,24 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set "BUDDY_ENV=%LOCALAPPDATA%\TarkovBuddy\Companion\venv-v1"
-if exist "%BUDDY_ENV%\Scripts\pythonw.exe" goto dependencies
-echo Preparing the local Tarkov Buddy companion...
+set "MAYOTARKOV_ENV=%LOCALAPPDATA%\Mayotarkov\Companion\venv-v1"
+if exist "%MAYOTARKOV_ENV%\Scripts\pythonw.exe" goto dependencies
+rem A Python venv cannot be moved. Reuse an existing installation at its original path.
+if exist "%LOCALAPPDATA%\TarkovBuddy\Companion\venv-v1\Scripts\pythonw.exe" (
+  set "MAYOTARKOV_ENV=%LOCALAPPDATA%\TarkovBuddy\Companion\venv-v1"
+  goto dependencies
+)
+echo Preparing the local Mayotarkov companion...
 for %%V in (3.12 3.13 3.11) do (
   py -%%V -c "import tkinter,struct; assert struct.calcsize('P') == 8" >nul 2>nul && (
-    py -%%V -m venv "%BUDDY_ENV%"
+    py -%%V -m venv "%MAYOTARKOV_ENV%"
     if errorlevel 1 goto failed
     goto dependencies
   )
 )
 for %%V in (312 313 311) do (
   if exist "%LOCALAPPDATA%\Programs\Python\Python%%V\python.exe" (
-    "%LOCALAPPDATA%\Programs\Python\Python%%V\python.exe" -m venv "%BUDDY_ENV%"
+    "%LOCALAPPDATA%\Programs\Python\Python%%V\python.exe" -m venv "%MAYOTARKOV_ENV%"
     if errorlevel 1 goto failed
     goto dependencies
   )
@@ -25,18 +30,18 @@ if errorlevel 2 exit /b 1
 winget install --id Python.Python.3.12 --exact --scope user --source winget --accept-package-agreements --accept-source-agreements
 if errorlevel 1 goto manual
 if not exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" goto manual
-"%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -m venv "%BUDDY_ENV%"
+"%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -m venv "%MAYOTARKOV_ENV%"
 if errorlevel 1 goto failed
 :dependencies
-"%BUDDY_ENV%\Scripts\python.exe" -c "import cv2,numpy,PIL.ImageTk,tkinter" >nul 2>nul
+"%MAYOTARKOV_ENV%\Scripts\python.exe" -c "import cv2,numpy,PIL.ImageTk,tkinter" >nul 2>nul
 if errorlevel 1 (
   echo Installing the companion's image libraries into its private runtime...
-  "%BUDDY_ENV%\Scripts\python.exe" -m pip install --only-binary=:all: -r "%~dp0requirements.txt"
+  "%MAYOTARKOV_ENV%\Scripts\python.exe" -m pip install --only-binary=:all: -r "%~dp0requirements.txt"
   if errorlevel 1 goto failed
 )
-"%BUDDY_ENV%\Scripts\python.exe" -c "import buddy, recognition"
+"%MAYOTARKOV_ENV%\Scripts\python.exe" -c "import buddy, recognition"
 if errorlevel 1 goto failed
-start "" "%BUDDY_ENV%\Scripts\pythonw.exe" "%~dp0buddy.py"
+start "" "%MAYOTARKOV_ENV%\Scripts\pythonw.exe" "%~dp0buddy.py"
 exit /b
 :manual
 echo Install 64-bit Python 3.12 for Windows, keeping Tcl/Tk enabled, then run this launcher again.

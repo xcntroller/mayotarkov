@@ -1,4 +1,5 @@
 import { storyStepAvailability } from './story-steps.js';
+import { reviewedRaidRoute } from './reviewed-raid-routes.js';
 import { objectiveMapNames } from './objective-maps.js';
 import { objectiveProgress, remainingItemCount } from './objective-progress.js';
 import { esc } from './ui.js';
@@ -6,6 +7,7 @@ import { planUnlock, unlockLink } from './unlock-goals.js';
 import { goalTags } from './quest-labels.js';
 import { objectiveKeyEvidence } from './quest-access.js';
 import { loadMaps, sweepMapIndex } from './maps.js';
+import { allowedAt, dependsOnLoadout, relevantRules, riskOptions, ruleLabel } from './sweep-conditions.js';
 import { currentQuest } from './event-catalog.js';
 
 const sideActions = new Set(['visit', 'shoot', 'extract', 'mark', 'plantItem', 'plantQuestItem', 'findQuestItem', 'findItem', 'useItem']);
@@ -33,9 +35,7 @@ function survivalRequired(q) {
 
 function objectiveCheck(q, o) {
   if (q.hasRaidFailureConditions === null) return 'Quest failure conditions are unpublished';
-  // A death/disconnect failure still permits a successful extraction on the
-  // objective’s map. Other failure rules retain the conservative conflict checks.
-  if (q.hasRaidFailureConditions && !survivalRequired(q)) return 'Check the quest’s raid failure conditions before combining it';
+  if (q.hasRaidFailureConditions && !q.raidFailureRules?.length) return 'Quest failure conditions are unpublished';
   if (q.kind === 'story') {
     if (o.completionPolicy === 'tutorial') return 'Tutorial instance';
     if (!storyActions.has(o.raidAction)) return 'No verified in-raid action';
@@ -50,26 +50,22 @@ function objectiveCheck(q, o) {
   const raid = o.raid || {};
   if (raid.unverified) return 'Verify the objective’s conditions in-game';
   if (raid.exitStatuses?.length && raid.exitStatuses.every(s => s === 'Transition')) return 'This objective requires a transit between raids';
-  const wearing = nonempty(raid.wearingGroups).filter(group => group.length);
-  if (wearing.length && (wearing.length !== 1 || wearing[0].length !== 1)) return 'Verify the required outfit combination';
-  const mods = nonempty(raid.weaponModGroups).filter(group => group.length);
-  if (mods.length > 1 || (mods.length && !raid.weaponIds?.length)) return 'Verify the required equipment combination';
   if (raid.time && ![raid.time.from, raid.time.to].every(h => Number.isFinite(h) && h >= 0 && h <= 24)) return 'Verify the raid time window';
   return '';
 }
 
 function candidate(q, o, status, tracked, maps, checked) {
   const r = o.raid || {};
-  const mods = (r.weaponModGroups || []).flat().filter(Boolean).sort();
+  const bundles = groups => unique((groups || []).filter(group => group.length).map(group => unique(group).sort().join('|')));
   const matching = o.type === 'plantQuestItem' ? q.objectives.filter(other => other.type === 'findQuestItem' && other.questItemId === o.questItemId) : [];
   const pickups = matching.some(other => checked.has(other.id)) ? [] : matching.map(other => other.id);
-  return { q, o, status, tracked, maps, pickups, time: r.time, weapon: nonempty(r.weaponIds), outfit: nonempty(r.wearingGroups).flat(),
-    mods: mods.length ? [mods.join('|')] : [], forbidden: new Set(r.notWearingIds || []),
+  return { q, o, status, tracked, maps, pickups, time: r.time, weapon: nonempty(r.weaponIds), outfit: bundles(r.wearingGroups),
+    mods: bundles(r.weaponModGroups), forbidden: new Set(r.notWearingIds || []),
     exit: r.exitName ? [r.exitName] : [], outcome: nonempty(r.exitStatuses) };
 }
 
 function collect(ctx, includeAvailable) {
-  const candidates = [], held = [], unmapped = new Set(), activeFailures = [];
+  const candidates = [], held = [], linkedRuns = new Map(), unmapped = new Set(), activeFailures = [];
   const tracked = new Set(ctx.state.trackedQuests || []);
   const availability = ctx.availability;
   const ordinaryMaps = ['Customs', 'Factory', 'Night Factory', 'Ground Zero', 'Ground Zero 21+', 'Interchange', 'Lighthouse', 'Reserve', 'Shoreline', 'Streets of Tarkov', 'Woods'];
@@ -90,6 +86,8 @@ function collect(ctx, includeAvailable) {
         if (sideActions.has(o.type) || storyActions.has(o.raidAction)) unmapped.add(o.id);
         continue;
       }
+      const route = reviewedRaidRoute(q,o);
+      if (route) { linkedRuns.set(q.id,{quest:q,status,route}); continue; }
       const reason = objectiveCheck(q, o);
       if (reason) { held.push({ q, o, maps, reason }); continue; }
       const verifiedMaps = maps.filter(map => {
@@ -101,78 +99,7 @@ function collect(ctx, includeAvailable) {
         requiredOnPath:Boolean(steps?.get(o.id)?.requiredOnPath)});
     }
   }
-  return { candidates, held, unmapped: unmapped.size, activeFailures };
-}
-
-// A raid hour lies in a half-open interval. A lower end than start crosses midnight.
-function allowedAt(window, hour) {
-  if (!window || window.from === window.to) return true;
-  return window.from < window.to ? hour >= window.from && hour < window.to : hour >= window.from || hour < window.to;
-}
-
-// A guard compares game events on a single map. An absent qualifier cannot prove
-// that two events are disjoint, so ambiguous matches are withheld for review.
-const supportedFailureActions = new Set(['shoot','plant','use','extract','visit']);
-
-function failureAction(objective) {
-  const type = objective.raidAction || objective.type;
-  if (['shoot', 'kill'].includes(type)) return 'shoot';
-  if (['plant', 'plantItem', 'plantQuestItem', 'mark'].includes(type)) return 'plant';
-  if (['use', 'useItem'].includes(type)) return 'use';
-  return type;
-}
-
-function disjoint(left, right) {
-  return left?.length && right?.length && !left.some(value => right.includes(value));
-}
-
-function guardedEvent(objective, rule, map) {
-  if (rule.maps?.length && !rule.maps.includes(map)) return '';
-  const action = failureAction(rule);
-  if (!supportedFailureActions.has(action)) return 'Unverified raid failure action';
-  if (action !== failureAction(objective)) return '';
-  const candidate = objective.raid || {}, fail = rule.raid || {};
-  if (candidate.time && fail.time && ![0,candidate.time.from,fail.time.from].some(hour => allowedAt(candidate.time,hour) && allowedAt(fail.time,hour))) return '';
-  if (disjoint(candidate.weaponIds,fail.weaponIds)) return '';
-  const zones = facts => (facts.zones || []).filter(z => !z.map || z.map === map).map(z => z.id).filter(Boolean);
-  if (disjoint(zones(candidate), zones(fail))) return '';
-
-  if (action === 'shoot') {
-    const targets = facts => {
-      const ids = [...(facts.targetIds || [])];
-      if (ids.includes('AnyPmc')) ids.push('Usec','Bear','USEC','BEAR');
-      return ids;
-    };
-    const wanted = targets(candidate), protectedTargets = targets(fail);
-    if (!wanted.includes('Any') && !protectedTargets.includes('Any') && disjoint(wanted, protectedTargets)) return '';
-    const names = nonempty(fail.targets);
-    const label = fail.shotType === 'kill' ? 'Eliminating' : 'Hitting';
-    return names.length ? `${label} ${names.join(' / ')}` : 'A shooting objective with an unverified target';
-  }
-  if (action === 'extract') {
-    if (candidate.exitName && fail.exitName && candidate.exitName !== fail.exitName) return '';
-    // An ordinary extraction is successful. Death, disconnect and MIA are separate EFT results.
-    const outcomes = candidate.exitStatusIds?.length ? candidate.exitStatusIds : ['ExpBonusSurvived','ExpBonusRunner','marathon Name'];
-    if (disjoint(outcomes, fail.exitStatusIds)) return '';
-    return ['An extraction',fail.exitLabel,...(fail.exitStatuses || [])].filter(Boolean).join(' · ');
-  }
-  if (action === 'use' || action === 'plant') {
-    const items = row => (row.itemNeeds || []).flatMap(need => need.itemIds || []);
-    if (disjoint(items(objective),items(rule))) return '';
-    return action === 'use' ? 'Using an item covered by the failure rule' : 'Placing an item in a protected quest area';
-  }
-  return action === 'visit' ? 'Entering a location covered by the failure rule' : 'An overlapping quest action';
-}
-
-function activeConflict(row, map, activeFailures) {
-  for (const q of activeFailures) {
-    if (!q.raidFailureRules?.length) return { protectedQuest:q, trigger:'Unpublished raid failure conditions', map };
-    for (const rule of q.raidFailureRules) {
-      const trigger = guardedEvent(row.o, rule, map);
-      if (trigger) return { protectedQuest:q, trigger, map };
-    }
-  }
-  return null;
+  return { candidates, held, linkedRuns:[...linkedRuns.values()], unmapped: unmapped.size, activeFailures };
 }
 
 function jointlyAllowedByQuests(rows) {
@@ -189,58 +116,129 @@ function prefer(a, b) {
   return b.goalCount - a.goalCount || b.rows.length - a.rows.length || b.active - a.active || b.tracked - a.tracked;
 }
 
-function bestForMap(map, rows) {
-  let best = { map, rows: [], active: 0, tracked: 0, goalCount:0 };
+const axes = ['weapon','outfit','mods','exit','outcome'];
+const objectiveKey = row => row.q.id + '/' + row.o.id;
+const bundled = key => key === 'outfit' || key === 'mods';
+function acceptsGear(row,key,value) {
+  if (!row[key].length) return true;
+  if (!bundled(key)) return row[key].includes(value);
+  const items = value.split('|');
+  return row[key].some(group => group.split('|').every(id => items.includes(id)));
+}
+function planHours(rows,guards,map) {
+  const clocks = [...rows.map(row => row.time),...guards.flatMap(q => relevantRules(q,map).map(rule => rule.raid?.time))];
+  return unique([0,...clocks.filter(Boolean).flatMap(w => [w.from,w.to])]).filter(h => h < 24).sort((a,b) => a-b);
+}
+
+function bestForMap(map,rows,activeGuards,waived = [],must = null) {
+  let best = {map,rows:[],active:0,tracked:0,goalCount:0,risks:[],choices:{}};
   const hasGoal = rows.some(row => row.goal);
+  const waiverIds = new Set(waived.map(q => q.id));
+  const guards = activeGuards.filter(q => !waiverIds.has(q.id));
+  const fixed = guards.filter(q => relevantRules(q,map).every(rule => !dependsOnLoadout(rule)));
+  const variable = guards.filter(q => !fixed.includes(q));
+  if (fixed.length) rows = rows.filter(row => riskOptions(row,map,fixed).some(option => !option.length));
+  if (must && !rows.includes(must)) return best;
+  const allGuards = unique([...guards,...rows.filter(row => row.q.hasRaidFailureConditions).map(row => row.q)]);
+  const qualifiers = allGuards.flatMap(q => relevantRules(q,map)).map(rule => rule.raid || {});
+  const filteredAxis = {
+    weapon:qualifiers.some(r => r.weaponIds?.length || r.notWearingIds?.length),
+    mods:qualifiers.some(r => r.weaponModGroups?.length || r.notWearingIds?.length),
+    outfit:qualifiers.some(r => r.wearingGroups?.length || r.notWearingIds?.length),
+    exit:qualifiers.some(r => r.exitName),outcome:qualifiers.some(r => r.exitStatusIds?.length),
+  };
+  const relevant = q => relevantRules(q,map).length > 0;
   function cannotImprove(eligible) {
+    if (must && !eligible.includes(must)) return true;
     const possibleGoals = hasGoal ? eligible.reduce((n,row) => n + Number(row.goal),0) : 0;
     return possibleGoals < best.goalCount || (possibleGoals === best.goalCount && eligible.length < best.rows.length);
   }
-  const axes = ['weapon', 'outfit', 'mods', 'exit', 'outcome'];
   function score(eligible, choices) {
     if (cannotImprove(eligible)) return;
-    const available = new Set(eligible.map(row => row.q.id + ':' + row.o.id));
-    eligible = eligible.filter(row => !row.pickups.length || row.pickups.some(id => available.has(row.q.id + ':' + id)));
-    const conflict = jointlyAllowedByQuests(eligible);
-    if (conflict) {
-      for (const id of conflict) score(eligible.filter(row => row.q.id !== id), choices);
+    const protect = unique([...guards,...eligible.filter(r => r.status === 'available' && relevant(r.q)).map(r => r.q)]);
+    const dynamic = variable.length || protect.length > guards.length;
+    for (const row of dynamic ? eligible : []) {
+      const options = riskOptions(row,map,protect,choices);
+      if (options.some(conflicts => !conflicts.length)) continue;
+      // Preserve active tasks by default. An unaccepted offer and an objective
+      // that would break that offer are competing choices on this map.
+      score(eligible.filter(other => other !== row),choices);
+      for (const option of options) {
+        const ids = new Set(option.map(c => c.protectedQuest.id));
+        if (option.some(c => guards.includes(c.protectedQuest)) || !ids.size) continue;
+        score(eligible.filter(other => !ids.has(other.q.id)),choices);
+      }
       return;
     }
-    const uniqueRows = new Map();
-    for (const row of eligible) {
-      if (!uniqueRows.has(row.o.id)) uniqueRows.set(row.o.id, row);
+    const available = new Set(eligible.map(objectiveKey));
+    eligible = eligible.filter(row => !row.pickups.length || row.pickups.some(id => available.has(row.q.id + '/' + id)));
+    if (cannotImprove(eligible)) return;
+    const conflict = jointlyAllowedByQuests(eligible);
+    if (conflict) {
+      for (const id of conflict) score(eligible.filter(row => row.q.id !== id),choices);
+      return;
     }
-    const distinct = [...uniqueRows.values()];
-    const proposal = { map, rows: distinct, choices, goalCount:distinct.filter(r => r.goal).length, active: distinct.filter(r => r.status === 'active').length, tracked: distinct.filter(r => r.tracked).length };
-    if (prefer(proposal, best) < 0) best = proposal;
+    const distinct = [...new Map(eligible.map(row => [objectiveKey(row),row])).values()];
+    const used = Object.fromEntries(axes.filter(key => distinct.some(row => row[key].length)).map(key => [key,choices[key]]));
+    const applied = protect.filter(q => guards.includes(q) || distinct.some(row => row.q === q));
+    const proposal = {map,rows:distinct,choices:used,hour:choices.hour,guards:applied,
+      goalCount:distinct.filter(r => r.goal).length,active:distinct.filter(r => r.status === 'active').length,tracked:distinct.filter(r => r.tracked).length};
+    if (prefer(proposal,best) < 0) best = proposal;
   }
   function choose(eligible, axis, choices) {
     if (!eligible.length || cannotImprove(eligible)) return;
-    if (axis === axes.length) return score(eligible, choices);
-    const key = axes[axis];
-    const values = unique(eligible.flatMap(row => row[key]));
+    if (axis === axes.length) return score(eligible,choices);
+    const key = axes[axis], values = unique(eligible.flatMap(row => row[key]));
     if (key === 'outcome') values.sort((a,b) => Number(b === 'Survived') - Number(a === 'Survived'));
-    if (!values.length) return choose(eligible, axis + 1, choices);
+    if (!values.length) return choose(eligible,axis + 1,choices);
     const seen = new Set();
-    for (const value of ['', ...values]) {
-      const items = key === 'mods' ? value.split('|') : [value];
-      const subset = eligible.filter(row => (!row[key].length || row[key].includes(value)) &&
-        (!['weapon','outfit','mods'].includes(key) || !items.some(id => row.forbidden.has(id))));
-      // Equivalent subsets have identical remaining constraints, irrespective of this choice.
-      const signature = subset.map(row => row.index).join(',');
+    for (const value of ['',...values]) {
+      const ids = bundled(key) ? value.split('|') : [value];
+      const subset = eligible.filter(row => acceptsGear(row,key,value) &&
+        (!['weapon','outfit','mods'].includes(key) || !ids.some(id => row.forbidden.has(id))));
+      const signature = subset.map(row => row.index).join(',') + (filteredAxis[key] ? '/' + value : '');
       if (seen.has(signature)) continue;
       seen.add(signature);
-      choose(subset, axis + 1, {...choices, [key]: value});
+      choose(subset,axis + 1,{...choices,[key]:value});
     }
   }
   const ordered = [...rows].sort((a,b) => Number(b.goal) - Number(a.goal) || Number(b.status === 'active') - Number(a.status === 'active') || Number(b.tracked) - Number(a.tracked) || collate(a.q.name,b.q.name) || collate(a.o.id,b.o.id));
-  const hours = unique([0, ...ordered.map(row => row.time?.from).filter(Number.isFinite)]).sort((a,b) => a-b);
-  for (const hour of hours) choose(ordered.filter(row => allowedAt(row.time, hour)), 0, {});
+  for (const hour of planHours(ordered,allGuards,map)) {
+    choose(ordered.filter(row => !waiverIds.has(row.q.id) && allowedAt(row.time,hour)),0,{hour});
+  }
+  const risks = new Map();
+  for (const row of best.rows) {
+    const alternatives = riskOptions(row,map,activeGuards,{...best.choices,hour:best.hour});
+    const selected = alternatives.find(option => option.every(c => waiverIds.has(c.protectedQuest.id)));
+    for (const conflict of selected || []) risks.set(conflict.rule.id || conflict.protectedQuest.id,conflict);
+  }
+  best.risks = [...risks.values()];
   return best;
 }
 
-export function planSweep(ctx, includeAvailable = true) {
-  const { candidates, held, unmapped, activeFailures } = collect(ctx, includeAvailable);
+function requiredWaivers(row,map,guards) {
+  const waivers = new Map(), qualifiers = guards.flatMap(q => relevantRules(q,map).map(rule => rule.raid || {}));
+  function inspect(choices,axis) {
+    if (axis === axes.length) {
+      for (const option of riskOptions(row,map,guards,choices)) {
+        if (option.length) waivers.set(option.map(c => c.protectedQuest.id).sort().join('/'),option.map(c => c.protectedQuest));
+      }
+      return;
+    }
+    const key = axes[axis];
+    const fields = {weapon:['weaponIds','notWearingIds'],outfit:['wearingGroups','notWearingIds'],mods:['weaponModGroups','notWearingIds'],exit:['exitName'],outcome:['exitStatusIds']};
+    const matters = qualifiers.some(raid => fields[key].some(field => raid[field]?.length));
+    if (!matters || !row[key].length) inspect(choices,axis + 1);
+    else for (const value of row[key]) inspect({...choices,[key]:value},axis + 1);
+  }
+  for (const hour of planHours([row],guards,map)) {
+    if (allowedAt(row.time,hour)) inspect({hour},0);
+  }
+  return waivers.values();
+}
+
+export function planSweep(ctx, includeAvailable = true, {visibleRoutesOnly = false, routeMap} = {}) {
+  const { candidates, held, linkedRuns, unmapped, activeFailures } = collect(ctx, includeAvailable);
   const goal = planUnlock(ctx,ctx.state.unlockGoal);
   const byMap = new Map();
   candidates.forEach((row, index) => {
@@ -252,24 +250,52 @@ export function planSweep(ctx, includeAvailable = true) {
       byMap.get(map).push(row);
     }
   });
-  const plans = [...byMap].map(([map, rows]) => {
-    const safe = rows.filter(row => {
-      const conflict = activeConflict(row, map, activeFailures);
-      if (!conflict) return true;
-      held.push({...row, maps:[map], conflict, reason:`${conflict.trigger} on ${map} may fail ${conflict.protectedQuest.name}`});
+  const alternatives = new Map();
+  const maps = [...byMap].map(([map,rows]) => {
+    const guards = activeFailures.filter(q => relevantRules(q,map).length);
+    const achievable = rows.filter(row => {
+      if (!row.pickups.length || rows.some(other => other.q.id === row.q.id && row.pickups.includes(other.o.id))) return true;
+      held.push({...row,maps:[map],reason:'Retrieve the matching quest item on its published map first'});
       return false;
     });
-    const achievable = safe.filter(row => {
-      if (!row.pickups.length || safe.some(other => other.q.id === row.q.id && row.pickups.includes(other.o.id))) return true;
-      held.push({...row, maps:[map], reason:'Retrieve the matching quest item on its published map first'});
-      return false;
-    });
-    const best = bestForMap(map, achievable);
-    const included = new Set(best.rows.map(row => row.o.id));
-    best.omitted = achievable.filter(row => !included.has(row.o.id));
-    return best;
-  }).filter(plan => plan.rows.length).sort((a,b) => prefer(a,b) || collate(a.map,b.map));
-  return { plans, held, unmapped, activeFailures, goal };
+    return {map,achievable,guards,best:bestForMap(map,achievable,guards)};
+  }).sort((a,b) => prefer(a.best,b.best) || collate(a.map,b.map));
+  const plans = maps.map(entry => entry.best).filter(plan => plan.rows.length);
+  const selected = maps.some(entry => entry.map === routeMap) ? routeMap : plans[0]?.map;
+  for (const {map,achievable,guards,best} of maps) {
+    // The map switcher only needs primary ranks. Compute alternate loadouts
+    // when their map is shown, and always surface maps with only at-risk routes.
+    if (visibleRoutesOnly && best.rows.length && map !== selected) continue;
+    const covered = new Set(best.rows.map(objectiveKey));
+    const variants = [];
+    for (const row of achievable) {
+      if (covered.has(objectiveKey(row))) continue;
+      const protectedPlan = bestForMap(map,achievable,guards,[],row);
+      const routes = protectedPlan.rows.length ? [protectedPlan] : [];
+      if (!routes.length) {
+        for (const waiver of requiredWaivers(row,map,guards)) {
+          const risky = bestForMap(map,achievable,guards,waiver,row);
+          if (risky.rows.length) routes.push(risky);
+        }
+      }
+      if (!routes.length) held.push({...row,maps:[map],reason:'No compatible plan for the known requirements'});
+      for (const plan of routes) {
+        plan.rows.forEach(r => covered.add(objectiveKey(r)));
+        plan.routeId = [objectiveKey(row),...unique(plan.risks.map(c => c.protectedQuest.id)).sort()].join('/');
+        if (variants.some(other => other.routeId === plan.routeId)) continue;
+        plan.focus = row;
+        variants.push(plan);
+      }
+    }
+    if (variants.length) alternatives.set(map,variants);
+    for (const plan of variants) for (const conflict of plan.risks) {
+      for (const row of plan.rows) {
+        if (best.rows.includes(row) || !riskOptions(row,map,[conflict.protectedQuest],{...plan.choices,hour:plan.hour}).every(option => option.length)) continue;
+        held.push({...row,maps:[map],conflict,reason:`${conflict.trigger} on ${map} may fail ${conflict.protectedQuest.name}`});
+      }
+    }
+  }
+  return {plans,alternatives,held,linkedRuns,unmapped,activeFailures,goal};
 }
 
 function clock(hour) {
@@ -277,17 +303,20 @@ function clock(hour) {
   return String(Math.floor(minutes / 60)).padStart(2,'0') + ':' + String(minutes % 60).padStart(2,'0');
 }
 
-export function sweepTime(rows) {
+export function sweepTime(rows,plan) {
   const windows = rows.map(r => r.time).filter(w => w && w.from !== w.to);
-  if (!windows.length) return 'Any raid time';
-  const bounds = unique([0, 24, ...windows.flatMap(w => [w.from, w.to])]).sort((a,b) => a-b);
+  const guarded = (plan?.guards || []).flatMap(q => relevantRules(q,plan.map)).map(rule => rule.raid?.time).filter(Boolean);
+  if (!windows.length && !guarded.length) return 'Any raid time';
+  const bounds = unique([0,24,...[...windows,...guarded].flatMap(w => [w.from,w.to])]).sort((a,b) => a-b);
   const spans = [];
   for (let i=0; i < bounds.length-1; i++) {
     const start = bounds[i], end = bounds[i+1];
-    if (!windows.every(w => allowedAt(w, start))) continue;
+    if (!windows.every(w => allowedAt(w,start))) continue;
+    if (guarded.length && !rows.every(row => riskOptions(row,plan.map,plan.guards,{...plan.choices,hour:start}).some(option => !option.length))) continue;
     if (spans.at(-1)?.[1] === start) spans.at(-1)[1] = end;
     else spans.push([start,end]);
   }
+  if (spans.length === 1 && spans[0][0] === 0 && spans[0][1] === 24) return 'Any raid time';
   if (spans.length > 1 && spans[0][0] === 0 && spans.at(-1)[1] === 24) spans.at(-1)[1] = spans.shift()[1];
   return spans.map(([start,end]) => clock(start) + '–' + clock(end)).join(' or ');
 }
@@ -489,12 +518,42 @@ function accessSupplies(plan, items, map) {
   return prepGroup('Entry and extraction',notes,'access');
 }
 
+function requiredLoadout(plan,items) {
+  const output = [];
+  for (const [axis,label] of [['weapon','Weapon'],['outfit','Wear'],['mods','Weapon attachment']]) {
+    const rows = plan.rows.filter(row => row[axis].length);
+    if (!rows.length) continue;
+    const options = unique(rows.flatMap(row => row[axis]));
+    // A compatible outfit may have been demonstrated by an objective that
+    // dropped out later. Keep only the pieces used by the final objectives.
+    if (bundled(axis) && plan.choices[axis]) {
+      const sourced = new Set(options.flatMap(option => option.split('|')));
+      const combined = plan.choices[axis].split('|').filter(id => sourced.has(id)).join('|');
+      if (combined && !options.includes(combined)) options.push(combined);
+    }
+    const valid = options.filter(value => {
+      const equipment = value.split('|');
+      const choices = {...plan.choices,[axis]:value,hour:plan.hour};
+      return plan.rows.every(row => acceptsGear(row,axis,value) && !equipment.some(id => row.forbidden.has(id))
+        && riskOptions(row,plan.map,plan.guards || [],choices).some(option => !option.length));
+    });
+    if (!valid.length) continue;
+    const kits = valid.map(value => value.split('|')).filter((kit,index,all) =>
+      !all.some((other,i) => i !== index && other.length < kit.length && other.every(id => kit.includes(id))));
+    const names = kits.map(group => group.map(id => itemLink(items,id)).join(' + '));
+    const categories = unique(kits.flat().map(id => items.get(id)?.category || ''));
+    const category = categories.length === 1 && categories[0] && kits.every(group => group.length === 1) ? categories[0].toLowerCase() : '';
+    const itemChoices = names.length > 1 ? `<details class="sw-choices"><summary>${esc(category ? 'Choose from ' + names.length + ' ' + category : 'Choose one of ' + names.length + ' compatible options')}</summary><ul>${names.map(name => '<li>' + name + '</li>').join('')}</ul></details>` : names[0];
+    const notes = rows.map(row => questButton(row.q) + ' · ' + esc(row.o.description));
+    output.push(prepRow('<b>' + label + '</b> · ' + itemChoices,notes,label + ' for ' + unique(rows.map(row => row.q.name)).join(', ')));
+  }
+  return output;
+}
 function preparation(plan, items, state) {
   const gear = sweepSupplies(plan,state,items);
   const choices = plan.choices || {};
-  const equipped = unique(nonempty([choices.weapon, choices.outfit, ...(choices.mods || '').split('|')]));
-  const excluded = unique(plan.rows.flatMap(row => [...row.forbidden]));
-  const time = sweepTime(plan.rows);
+  const exclusions = plan.rows.filter(row => row.forbidden.size);
+  const time = sweepTime(plan.rows,plan);
   const exit = plan.rows.find(row => row.exit.length);
   const facts = [['Raid time',time === 'Any raid time' && plan.map === 'Night Factory' ? 'Night instance' : time]];
   if (exit) facts.push(['Extraction',exit.o.raid.exitLabel || exit.o.description]);
@@ -505,13 +564,14 @@ function preparation(plan, items, state) {
     prepGroup('Access keys',gear.keys.map(g => keyRow(items,g,true)),'keys'),
     prepGroup('Optional access',gear.optional.map(g => keyRow(items,g)),'optional'),
     prepGroup('Quest-level key references',gear.references.map(g => keyRow(items,g)),'references'),
-    prepGroup('Equip for these objectives',equipped.map(id => prepRow(itemLink(items,id),[],items.get(id)?.name || 'equipment')),'equip'),
+    prepGroup('Objective equipment',requiredLoadout(plan,items),'equip'),
   ].join('');
   return `<dl class="sw-facts">${facts.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     <div class="sw-prep"><h4>Raid preparation</h4>${groups ? `<div class="sw-prep-grid">${groups}</div>` : ''}
     <div data-sweep-access>${accessSupplies(plan,items)}</div>
     ${!groups ? '<p class="sw-no-prep">No objective supplies or access keys are listed for this sweep.</p>' : ''}
-    ${excluded.length ? `<details class="sw-exclusions"><summary>${quantity(excluded.length,'excluded equipment item')}</summary><p>${excluded.map(id => itemLink(items,id)).join(' · ')}</p></details>` : ''}</div>`;
+    ${exclusions.length ? `<details class="sw-exclusions"><summary>Equipment exclusions</summary><ul>${exclusions.map(row => '<li>' + questButton(row.q) + ' · ' + esc(row.o.description) + '<br>' + [...row.forbidden].map(id => itemLink(items,id)).join(' · ') + '</li>').join('')}</ul></details>` : ''}</div>`;
+
 }
 
 function questAttribution(quest) {
@@ -565,25 +625,79 @@ function accessNote(ctx, map) {
   return `<p class="sw-access">Map access is unconfirmed in this journal. Check ${questButton(chapter)} · ${esc(step.description)} before deploying.</p>`;
 }
 
-function failureNotice(model, map) {
-  if (!model.activeFailures.length) return '';
-  const entries = model.held.filter(r => r.conflict);
-  entries.sort((a,b) => Number(b.conflict.map === map) - Number(a.conflict.map === map));
-  const examples = new Map();
-  for (const entry of entries) if (!examples.has(entry.conflict.protectedQuest.id)) examples.set(entry.conflict.protectedQuest.id, entry);
-  return `<section class="sw-caution"><strong>Protect active quests</strong><ul>${model.activeFailures.map(q => {
-    const example = examples.get(q.id);
-    if (!example) return `<li>${questButton(q)} has a raid failure condition. Check it before deploying.</li>`;
-    const {trigger,map: location} = example.conflict;
-    return `<li>${esc(trigger)} on ${esc(location)} may fail ${questButton(q)}. The sweep excludes the matching objective from ${questButton(example.q)}.</li>`;
-  }).join('')}</ul></section>`;
+function guardQualifiers(rule,map,items) {
+  const raid = rule.raid || {}, notes = [];
+  if (raid.time && raid.time.from !== raid.time.to) notes.push(clock(raid.time.from) + '–' + clock(raid.time.to));
+  if (raid.weaponIds?.length) notes.push('With ' + raid.weaponIds.map(id => items.get(id)?.name || 'listed weapon').join(' / '));
+  for (const [label,sets] of [['Wearing',raid.wearingGroups],['Attachments',raid.weaponModGroups]]) {
+    if (sets?.length) notes.push(label + ' ' + sets.map(ids => ids.map(id => items.get(id)?.name || 'listed item').join(' + ')).join(' / '));
+  }
+  if (raid.notWearingIds?.length) notes.push('Without ' + raid.notWearingIds.map(id => items.get(id)?.name || 'listed item').join(' / '));
+  const zones = unique((raid.zones || []).filter(z => !z.map || z.map === map).map(z => z.name).filter(Boolean));
+  if (zones.length) notes.push(zones.join(' / '));
+  if (raid.bodyParts?.length) notes.push(raid.bodyParts.join(' / '));
+  if (raid.distance) notes.push('Distance ' + raid.distance.compareMethod + ' ' + raid.distance.value + ' m');
+  return notes.length ? ' · ' + notes.join(' · ') : '';
+}
+function failureNotice(model,plan,items) {
+  if (!plan) return '';
+  const risks = new Map((plan.risks || []).map(c => [c.protectedQuest.id,c]));
+  const guards = unique([...model.activeFailures,...(plan.guards || [])]);
+  const lines = [];
+  for (const q of guards) {
+    const rules = relevantRules(q,plan.map);
+    if (!rules.length) {
+      if (!q.raidFailureRules?.length) lines.push(`<li>${questButton(q)} · Failure conditions unpublished. Check the quest in game.</li>`);
+      continue;
+    }
+    const conflict = risks.get(q.id);
+    if (conflict) {
+      lines.push(`<li><strong>${esc(conflict.trigger)} on ${esc(plan.map)} may fail ${questButton(q)}.</strong>${esc(guardQualifiers(conflict.rule,plan.map,items))}</li>`);
+      continue;
+    }
+    for (const rule of rules) {
+      if (rule.raid?.unverified) {
+        lines.push(`<li>${questButton(q)} · Failure conditions unverified. Check the quest in game.</li>`);
+        continue;
+      }
+      const label = ruleLabel(rule);
+      const note = survivalRequired(q) ? 'Survive and extract' : 'Avoid ' + label[0].toLowerCase() + label.slice(1);
+      lines.push(`<li>${questButton(q)} · ${esc(note + guardQualifiers(rule,plan.map,items))}</li>`);
+    }
+  }
+  return lines.length ? `<section class="sw-caution"><strong>${risks.size ? 'Quests at risk on this route' : 'Quest conditions on this map'}</strong><ul>${lines.join('')}</ul></section>` : '';
 }
 
-function otherConditions(model, plan) {
-  const review = model.held.filter(row => !plan || row.maps.includes(plan.map));
-  for (const row of plan?.omitted || []) review.push({...row, reason:row.pickups.length ? 'The matching quest pickup must be checked or included in this raid' : 'Needs a different time, loadout, exit or quest choice'});
+function routePicker(model,plan) {
+  const map = plan?.map;
+  const routes = map ? model.alternatives.get(map) || [] : [];
+  const base = model.plans.find(p => p.map === map);
+  const sameMap = routes.length ? [...(base ? [base] : []),...routes] : [];
+  const unavailable = [...model.alternatives].filter(([m]) => m !== map && !model.plans.some(p => p.map === m)).flatMap(([,plans]) => plans);
+  const choices = [...sameMap,...unavailable];
+  if (!choices.length) return '';
+  return `<section class="sw-routes"><h3>Choose a raid plan</h3><div>${choices.map(route => {
+    const risky = route.risks?.length, other = route.map !== map || !base;
+    const related = routes.flatMap(r => r.risks || []).map(c => c.protectedQuest.name);
+    const title = route.focus ? route.focus.q.name : related.length ? 'Protect ' + unique(related).join(' / ') : 'Most compatible objectives';
+    const warning = risky ? unique(route.risks.map(c => c.trigger + ' on ' + route.map + ' may fail ' + c.protectedQuest.name)).join('. ') : '';
+    const additional = (route === base ? [] : unique(route.rows.filter(row => !base?.rows.some(r => r.q.id === row.q.id)).map(row => row.q.name))).filter(name => name !== title);
+    return `<button type="button" class="sw-route" data-sweep-route="${esc(route.routeId || '')}" data-route-map="${esc(route.map)}" aria-pressed="${route === plan}"><strong>${esc(title)}</strong>
+      <span>${route === plan ? 'Selected · ' : ''}${other ? esc(route.map) + ' · ' : ''}${quantity(route.rows.length,'objective')}${additional.length ? ' · ' + esc(additional.join(' / ')) : ''}</span>${warning ? '<small>' + esc(warning) + '</small>' : ''}</button>`;
+  }).join('')}</div>${plan?.risks?.length && !base ? '<button type="button" class="sw-link" data-sweep-protect>Return to protected plans</button>' : ''}</section>`;
+}
+
+function linkedRaids(model) {
+  if (!model.linkedRuns.length) return '';
+  return `<section class="sw-linked"><h3>Linked raids</h3>${model.linkedRuns.map(({quest,status,route}) =>
+    `<article><h4>${questButton(quest)} <small>${status === 'active' ? 'Active' : 'Accept before entry'}</small></h4>
+    <p>${esc(route.label)}</p><a class="sw-link" href="${esc(route.source)}" target="_blank" rel="noopener noreferrer">Route guide</a></article>`).join('')}</section>`;
+}
+
+function otherConditions(model,plan) {
+  const review = model.held.filter(row => !row.conflict && (!plan || row.maps.includes(plan.map)));
   if (!review.length && !model.unmapped) return '';
-  return `<details class="sw-review"><summary>Other raid conditions</summary>
+  return `<details class="sw-review"><summary>Objectives to verify</summary>
     ${model.unmapped ? `<p>${quantity(model.unmapped,'eligible objective')} without a verified playable map for this character. These objectives are outside the ranking.</p>` : ''}
     ${review.length ? `<ul>${review.map(({q,o,reason}) => `<li>${questButton(q)}<span>${esc(o.description)}</span><small>${esc(reason)}</small></li>`).join('')}</ul>` : ''}</details>`;
 }
@@ -597,12 +711,14 @@ function viewFor(ctx) {
 export function renderSweep(ctx) {
   if (ctx.readOnly) return '<section class="sw-page"><h2>Optimal Next Sweep</h2><p class="sw-empty">Seasonal raids are unavailable for this character. Its recorded progress is available in the <a class="sw-link" href="#quests">quest log</a>.</p></section>';
   const view = viewFor(ctx);
-  const model = planSweep(ctx, view.includeAvailable);
+  const target = JSON.stringify(ctx.state.unlockGoal || null);
+  if (view.target !== target) { view.target = target; view.map = ''; view.routeId = ''; }
+  const model = planSweep(ctx,view.includeAvailable,{visibleRoutesOnly:true,routeMap:view.map});
   const goalKey = model.goal ? unlockLink(model.goal.goal) : '';
-  if (view.goalKey !== goalKey) { view.goalKey = goalKey; view.map = ''; }
-  const plan = model.plans.find(p => p.map === view.map) || model.plans[0];
+  const base = model.plans.find(p => p.map === view.map) || model.plans[0];
+  const plan = model.alternatives.get(view.map)?.find(p => p.routeId === view.routeId) || base;
   const items = new Map((ctx.data.items || []).map(item => [item.id,item]));
-  const alternativeMaps = model.plans.filter(p => p !== plan);
+  const alternativeMaps = model.plans.filter(p => p.map !== plan?.map);
   if (plan) prepViews.set(ctx,{plan,items});
   return `<section class="sw-page" aria-labelledby="sw-title"><header class="sw-heading"><div><h2 id="sw-title">Optimal Next Sweep</h2>
     <p>Required objectives you can advance in one PMC raid.</p></div>
@@ -611,12 +727,12 @@ export function renderSweep(ctx) {
     ${plan ? `<div class="sw-layout"><div><section class="sw-plan" aria-labelledby="sw-map"><span class="sw-caption">${plan === model.plans[0] ? 'Recommended map' : 'Alternative map'}</span>
       <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button>${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}</div>
       ${ctx.state.raidPlan ? '<a href="#dashboard" class="sw-link">View saved raid plan</a>' : ''}<p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.${plan.goalCount ? ' ' + quantity(plan.goalCount,'goal objective') + '.' : ''}</p>
-      ${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
-      ${failureNotice(model, plan.map)}
+      ${routePicker(model,plan)}${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
+      ${failureNotice(model,plan,items)}
       ${journal(plan,ctx.state)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
-      <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. The planner uses published objective locations, a shared time window, one weapon configuration, one prescribed outfit, and a compatible extraction. Unknown gear combinations and unresolved story steps stay outside the count.</p><p>Confirm map access and inventory before entry. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
-      `<div class="sw-empty"><h3>No verified raid objectives</h3><p>${view.includeAvailable ? 'Record your active quests and completed steps, or review the quest requirements.' : 'Include quests to accept or record an active quest with a published raid location.'}</p><a class="sw-link" href="#quests">Open quest log</a></div>${failureNotice(model)}`}
-    ${otherConditions(model, plan)}</section>`;
+      <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. Each plan uses published locations, overlapping raid times, compatible equipment and an extraction that fits its objectives. The default protects active quests. Select another plan to see its objectives and any recorded failure condition.</p><p>Confirm map access and inventory before entry. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
+      `<div class="sw-empty"><h3>${model.alternatives.size ? 'No raid plan protects every active quest' : model.linkedRuns.length ? 'No single-map raid objectives' : 'No verified raid objectives'}</h3><p>${model.alternatives.size ? 'Choose a plan below to review its objectives and the quest at risk.' : view.includeAvailable ? 'Record your active quests and completed steps, or review the quest requirements.' : 'Include quests to accept or record an active quest with a published raid location.'}</p><a class="sw-link" href="#quests">Open quest log</a></div>${routePicker(model)}`}
+    ${linkedRaids(model)}${otherConditions(model, plan)}</section>`;
 }
 
 export function bindSweep(ctx, container) {
@@ -656,14 +772,24 @@ export function bindSweep(ctx, container) {
   }
   container.querySelector('[data-sweep-available]')?.addEventListener('change', event => {
     view.includeAvailable = event.currentTarget.checked;
-    view.map = '';
+    view.map = ''; view.routeId = '';
     ctx.rerender();
     container.querySelector('[data-sweep-available]')?.focus();
   });
   for (const button of container.querySelectorAll('[data-sweep-alternative]')) button.addEventListener('click', () => {
-    view.map = button.dataset.sweepAlternative;
+    view.map = button.dataset.sweepAlternative; view.routeId = '';
     ctx.rerender();
     container.querySelector('[data-sweep-map]')?.focus();
+  });
+  container.querySelector('[data-sweep-protect]')?.addEventListener('click',() => {
+    view.map = ''; view.routeId = '';
+    ctx.rerender();
+    container.querySelector('[data-sweep-route], [data-sweep-map]')?.focus();
+  });
+  for (const button of container.querySelectorAll('[data-sweep-route]')) button.addEventListener('click',() => {
+    view.map = button.dataset.routeMap; view.routeId = button.dataset.sweepRoute;
+    ctx.rerender();
+    container.querySelector('[data-sweep-route][aria-pressed="true"]')?.focus();
   });
   container.querySelector('[data-save-raid-plan]')?.addEventListener('click',() => {
     if (prepared && !ctx.readOnly) ctx.saveRaidPlan?.(prepared.plan);

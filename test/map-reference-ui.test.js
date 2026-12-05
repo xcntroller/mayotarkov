@@ -112,7 +112,7 @@ test('the combined map shows extract conditions, floor positions and operator ch
   const checkpoint = [...app.body.querySelectorAll('.qm-reference')].find(row => row.textContent.includes('Scav checkpoint'));
   assert.match(checkpoint.textContent,/No published position/);
   assert.equal(checkpoint.querySelector('[data-qm-locate]'),null);
-  app.navigate('map=ground-zero&layer=locks');
+  app.navigate('map=ground-zero&layer=locks&faction=all');
   assert.equal(app.params().map,'ground-zero');
   assert.equal(app.params().layer,undefined);
   assert.equal(app.find('[data-qm-select="faction"]').value,'all');
@@ -139,13 +139,36 @@ test('map dossier distinguishes alternative objective keys, quantities, quest ke
   assert.equal(app.opened(),'b');
 });
 
+test('a fresh map uses PMC exits; explicit All and Scav survive a copied link and an invalid value resets to PMC', async t=>{
+  const map={...blank,extracts:[
+    {id:'p',name:'PMC only',faction:'pmc',x:10,y:15},
+    {id:'s',name:'Scav only',faction:'scav',x:20,y:25},
+    {id:'h',name:'Shared exit',faction:'shared',x:30,y:35},
+  ]};
+  const app=await setup(t,[map],[],new Map(),'');
+  const names=()=>[...app.body.querySelectorAll('[data-qm-ref-pin]')].map(pin=>pin.getAttribute('aria-label'));
+  assert.equal(app.find('[data-qm-select="faction"]').value,'pmc');
+  assert.deepEqual(names(),['Extract · PMC only','Extract · Shared exit']);
+  for (const [faction,count] of [['all',3],['scav',2]]) {
+    app.select('faction',faction);
+    const query=new URLSearchParams(app.params());
+    assert.equal(query.get('faction'),faction);
+    app.navigate(query.toString());
+    assert.equal(app.find('[data-qm-select="faction"]').value,faction);
+    assert.equal(names().length,count);
+    assert.ok(names().includes('Extract · Scav only'));
+  }
+  app.navigate('map=ground-zero&faction=bogus');
+  assert.equal(app.find('[data-qm-select="faction"]').value,'pmc');
+});
+
 test('co-located exits keep distinct faction details, click targets and keyboard focus', async t => {
   const common = {faction:'scav',x:52,y:20,floorIds:['base']};
   const map = {...blank,extracts:[
     {...common,id:'one',name:'North checkpoint',conditions:['Bring the pass.']},
     {...common,id:'two',name:'South checkpoint',faction:'pmc',conditions:['Turn on power.']}
   ]};
-  const app = await setup(t,[map],[],new Map(),'layer=extracts');
+  const app = await setup(t,[map],[],new Map(),'layer=extracts&faction=all');
   assert.equal(app.body.querySelectorAll('[data-qm-ref-pin]').length,1);
   assert.match(app.find('[data-qm-ref-pin]').getAttribute('aria-label'),/North checkpoint \/ South checkpoint/);
   app.find('[data-qm-ref-pin]').click();
@@ -253,7 +276,7 @@ test('mode-specific extract panel resolves published Police Cordon payment, Fact
       assert.equal(Boolean(findByName('RUAF Roadblock')),mode === 'pve');
       assert.match(findByName('ZB-1013').textContent,/power in Warehouse 4/);
       assert.match(findByName('ZB-1013').textContent,/ZB-1013 key/i);
-      app.navigate('map=ground-zero&layer=locks');
+      app.navigate('map=ground-zero&layer=locks&faction=all');
       assert.doesNotMatch(app.find('.qm-reference-list').textContent,/Locked trunk/);
       assert.ok(findByName('Police Cordon V-Ex'));
     });
@@ -389,7 +412,7 @@ test('extract directory shares a map wiki once and keeps a unique exit guide bes
     {id:'b',name:'Second reviewed exit',sourceUrl:wiki},
     {id:'c',name:'Exit with a separate guide',sourceUrl:specific},
   ]};
-  const {find} = await setup(t,[map],[],new Map(),'map=customs');
+  const {find} = await setup(t,[map],[],new Map(),'map=customs&faction=all');
   const dir = find('.qm-extract-directory');
   const shared = dir.querySelectorAll('a[href="' + wiki + '"]');
   assert.equal(shared.length,1);
@@ -502,7 +525,7 @@ test('marker reader gives standard, usable and conditional extract details for t
     {id:'car',name:'Police Cordon V-Ex',faction:'pmc',floorIds:['base'],x:40,y:20,transfer:{itemId:roubles,count:20000}},
     {id:'note',name:'Secret exit',faction:'scav',floorIds:['base'],x:70,y:20,transfer:{itemId:'note',count:1}},
   ]};
-  const app = await setup(t,[map],[],new Map(),'',[{id:roubles,name:'Roubles'},{id:'note',name:'Passage note'}]);
+  const app = await setup(t,[map],[],new Map(),'faction=all',[{id:roubles,name:'Roubles'},{id:'note',name:'Passage note'}]);
   const pin = name => [...app.body.querySelectorAll('[data-qm-ref-pin]')].find(node => node.getAttribute('aria-label').includes(name));
   const read = name => {pin(name).focus(); return app.find('#qm-marker-copy').textContent;};
   assert.match(read('Nakatani'),/PMC and Scav[\s\S]+Standard extract[\s\S]*Shared exit/);
@@ -555,10 +578,11 @@ test('loot-only rooms enter the purchase ranking, while quest ordering, both gui
   app.render();
   app.find('.qm-key-comparison > summary').click();
   assert.equal(app.find('[data-qm-key-order]').value,'loot');
-  assert.equal(app.find('[data-qm-key-row]').dataset.qmKeyRow,east);
+  const showAll=()=>{ while (app.find('[data-qm-more-keys]')) app.find('[data-qm-more-keys]').click(); };
+  showAll();
   const target=id=>app.find('[data-qm-key-row="'+id+'"]');
   assert.match(target(substitute).textContent,/cheaper key opens the same room/);
-  assert.match(target(east).textContent,/10 openings, 15 Jul 2026[\s\S]*Loot only/);
+  assert.match(target(east).textContent,/10 openings, 15 Jul 2026[\s\S]*No outstanding objectives/);
   target(east).click();
   assert.match(app.find('.qm-room-intel').textContent,/222 and 226[\s\S]*LEDX[\s\S]*464,184 average loot per opening/);
   assert.ok(app.find('a[href="https://raidsignal.com/keys/double-room-e222226-pvp"]'));
@@ -566,6 +590,7 @@ test('loot-only rooms enter the purchase ranking, while quest ordering, both gui
   sort.value='quests';
   sort.dispatchEvent(new app.body.ownerDocument.defaultView.Event('change',{bubbles:true}));
   assert.equal(app.find('[data-qm-key-row]').dataset.qmKeyRow,west);
+  showAll();
   target(west).click();
   assert.equal(app.body.querySelectorAll('a[href="https://example.test/one-guide"]').length,1);
   assert.equal(app.body.querySelectorAll('.qm-key-detail ul a[href="#quests/side?quest=q"]').length,2);

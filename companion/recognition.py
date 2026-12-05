@@ -346,7 +346,8 @@ class RecognitionEngine:
                 if len(alias) >= 5:
                     self.aliases[alias].append(item_id)
         files = {}
-        for folder in dict.fromkeys([BUNDLED, Path(asset_dir) if asset_dir else BUNDLED]):
+        folders = asset_dir if isinstance(asset_dir, (list, tuple)) else [asset_dir] if asset_dir else []
+        for folder in dict.fromkeys([BUNDLED, *(Path(folder) for folder in folders)]):
             try:
                 entries = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["items"]
             except (OSError, ValueError, KeyError):

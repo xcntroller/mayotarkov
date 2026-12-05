@@ -5,7 +5,7 @@ import { MODES } from './modes.js';
 export function makeCompanionPack(ctx, now = Date.now()) {
   const planner = createKeepSellPlanner(ctx,now);
   const season = ctx.data.source.season;
-  return {schemaVersion:1,profile:{name:ctx.state.name,mode:ctx.mode,seasonId:season?.id || null,seasonName:season?.name || null},
+  return {schemaVersion:1,capabilities:{reservationPlan:1},profile:{name:ctx.state.name,mode:ctx.mode,seasonId:season?.id || null,seasonName:season?.name || null},
     seasonEndsAt:Number.isFinite(season?.end) ? new Date(season.end).toISOString() : null,
     generatedAt:new Date(now).toISOString(),dataAsOf:ctx.data.source.updatedAt,sourceStatus:ctx.data.source.status,readOnly:ctx.readOnly,
     choices:Object.fromEntries(planner.choices),
@@ -17,7 +17,7 @@ export function makeCompanionPack(ctx, now = Date.now()) {
     }))};
 }
 
-export const packFilename = ctx => 'tarkov-buddy-' + ctx.mode + (ctx.data.source.season?.id ? '-' + ctx.data.source.season.id : '') + '.json';
+export const packFilename = ctx => 'mayotarkov-' + ctx.mode + (ctx.data.source.season?.id ? '-' + ctx.data.source.season.id : '') + '.json';
 
 // The handle belongs to the selected character for this tab's session. Serialize
 // writes and coalesce updates while a write is in flight.
@@ -75,7 +75,7 @@ export function createPackLink({current, changed, makePack = makeCompanionPack})
     picking = true;
     emit();
     try {
-      const handle = await picker({suggestedName:packFilename(ctx),types:[{description:'Buddy character file',accept:{'application/json':['.json']}}]});
+      const handle = await picker({suggestedName:packFilename(ctx),types:[{description:'Mayotarkov character file',accept:{'application/json':['.json']}}]});
       if (attempt !== revision || current()?.characterKey !== ctx.characterKey) return;
       link = {key:ctx.characterKey,handle}; dirty = true;
       await flush();
@@ -88,16 +88,19 @@ export function createPackLink({current, changed, makePack = makeCompanionPack})
 
 export function renderCompanion(ctx) {
   return `<section class="rb-companion"><a class="rb-back" href="#dashboard">← Raid journal</a><h1>Desktop companion</h1>
-    <section><h2>Windows 10 / 11 · x64</h2><p>Extract the download into a fresh folder and open <strong>Start Tarkov Buddy.cmd</strong>. The launcher sets up Python and the image libraries on first use. You can reopen your existing character file after updating.</p>
-    <a class="btn primary" href="/downloads/tarkov-buddy-companion.zip" download>${icon('package',16)} Download companion</a></section>
-    <section><h2>Character file</h2><p>${esc(ctx.state.name)} · ${esc(ctx.data.source.season?.name || MODES[ctx.mode])}. Open this file in the companion to load prices and your character’s reservations.</p>
+    <section><h2>Install on Windows</h2><p>Extract the ZIP and open <strong>Start Mayotarkov.cmd</strong>. The launcher sets up the scanner on first use.</p>
+    <a class="btn primary" href="/downloads/mayotarkov-companion.zip" download>${icon('package',16)} Download companion</a> <small>Windows 10 / 11 · x64</small></section>
+    <section><h2>Character file</h2><p><strong>${esc(ctx.state.name)}</strong> · ${esc(ctx.data.source.season?.name || MODES[ctx.mode])}</p>
+    <p>Open this file in the companion for prices and item allocations from your journal.</p>
     <div class="rb-actions"><button type="button" class="btn" data-rb-export>Download character file</button>
     ${typeof window.showSaveFilePicker === 'function' ? '<button type="button" class="btn" data-rb-link>Link a file for updates</button>' : ''}
     <button type="button" class="btn" data-rb-unlink hidden>Unlink file</button></div><p data-rb-link-status role="status"></p>
-    <small>Linking keeps the file current while Buddy is open on this character. Download a fresh copy if you use a different browser or mode.</small></section>
-    <section><h2>Your first scan</h2><ol><li>Open the exported character file in the companion. You can change both shortcuts in Settings.</li>
-    <li>In your stash, press <kbd>Ctrl+Shift+F8</kbd> and select one inventory grid. Include several complete slot borders so the scanner can measure their width. Review the matches, counts and FiR marks before using the keep and sell totals.</li>
-    <li>In raid, hover over an item and press <kbd>Ctrl+Shift+F9</kbd> for its flea and trader prices. Screenshots are processed on your computer.</li></ol></section></section>`;
+    <small>${typeof window.showSaveFilePicker === 'function' ? 'A linked file updates while this character is open.' : 'Download a fresh file after updating your progress.'}</small>
+    <details class="rb-export-help"><summary>Using an older export?</summary><p>Early exports stored a few example uses for each item. Download this character’s file and open it in the companion to see how many copies each quest or hideout upgrade needs, including FiR requirements.</p></details></section>
+    <section><h2>Scan shortcuts</h2><dl class="rb-shortcuts">
+    <div><dt><kbd>Ctrl+Shift+F8</kbd> Stash</dt><dd>Select one inventory grid with several complete slot borders. Review the counts and FiR marks, then open a Keep total to see where those copies go.</dd></div>
+    <div><dt><kbd>Ctrl+Shift+F9</kbd> Price</dt><dd>Hover over an item in raid to compare its flea and trader prices.</dd></div></dl>
+    <small>Change either shortcut in Settings. Captures stay on your computer.</small></section></section>`;
 }
 
 export function paintLinkStatus(container, state) {

@@ -75,7 +75,13 @@ test('character desk and exact offer plan links follow a real gated sale as the 
   assert.equal(root.querySelector('[data-st-select="access"]').value,'character');
   assert.equal(root.querySelector('[data-st-item="'+plate.id+'"]'),null);
   assert.ok(root.querySelector('[data-st-item="'+free.item.id+'"]'));
-  access('locked');
+  const search = root.querySelector('[data-st-search]');
+  search.value = plate.name;
+  search.dispatchEvent(new win.Event('input',{bubbles:true}));
+  assert.equal(root.querySelector('.st-signal'),null,'a search matching only a gated item must remain empty');
+  assert.equal(root.querySelector('[data-st-strategy="trader"] b').textContent,'0');
+  root.querySelector('[data-st-locked]').click();
+  assert.equal(root.querySelector('[data-st-select="access"]').value,'locked');
   const row = root.querySelector('[data-st-item="'+plate.id+'"]').closest('article');
   assert.match(row.querySelector('.st-access').textContent,/Complete Setting Priorities/);
   row.querySelector('[data-st-expand]').click();
@@ -86,4 +92,20 @@ test('character desk and exact offer plan links follow a real gated sale as the 
   view();
   access('character');
   assert.ok(root.querySelector('[data-st-item="'+plate.id+'"]'));
+});
+
+test('per-mode cash offer distinguishes the PvE PS reward disagreement from verified routes elsewhere',async () => {
+  const {traderGates} = await import('../src/stonks-strategies.js');
+  const part2 = '59c50a9e86f7745fef66f4ff', part3 = '59c50c8886f7745fed3193bf';
+  for (const mode of ['regular','pve','seasonal']) {
+    const data = modeData(mode);
+    const offer = data.items.find(i => i.slug === '762x39mm-ps-gzh').buyOffers.find(o => o.traderId);
+    const env = {market:{source:{mode}}, traders:new Map([[offer.traderId,{accessible:true,level:3}]]),
+      quests:new Map(data.quests.map(q => [q.id,q.name])),recorded:new Map([[part2,'complete']])};
+    const gates=traderGates(offer,false,env);
+    if (mode === 'pve') assert.match(gates.join(', '),/Complete The Punisher - Part 3 or Verify.*Part 2/);
+    else assert.deepEqual(gates,[]);
+    env.recorded = new Map([[part3,'complete']]);
+    assert.deepEqual(traderGates(offer,false,env),[],'direct sale gate works in every mode');
+  }
 });

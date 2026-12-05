@@ -1,3 +1,5 @@
+import { east328, utilityKey } from './resort-suites.js';
+
 // Reviewed access routes for quest locations where the native objective omitted the key.
 const scienceOffice = {
   itemIds:['658199aa38c79576a2569e13'],
@@ -14,6 +16,11 @@ export function objectiveAccessOptions(quest, objective, mapName) {
 // These old native associations survived the quest rework. Match both the exact
 // objective and its current wording so a future version can carry different data.
 const reviewed = new Map([
+  ['5a2e958d86f77416be092111', {
+    quest:'5a27bc6986f7741c7358402b', text:'Locate and obtain any information on Artyom’s work on Shoreline',
+    key:east328, alternative:utilityKey,
+    source:'https://escapefromtarkov.fandom.com/wiki/Health_Resort_east_wing_room_328_key',
+  }],
   ['64f6a9e6dd44b6417729b535', {
     quest:'64f5e20652fc01298e2c61e3', text:'Locate and obtain information on culinary secrets at the Beluga restaurant on Streets of Tarkov',
     conditionalKey:'64ccc1fe088064307e14a6f7', condition:'The diary can spawn outside the locked director’s office.',
@@ -55,6 +62,7 @@ export function objectiveKeyEvidence(items, quest, objective, mapName) {
       itemIds = itemIds.filter(id => id !== correction.remove);
       if (correction.add) itemIds.push(correction.add);
     }
+    if (correction?.alternative && itemIds.includes(correction.key) && items.has(correction.alternative) && !itemIds.includes(correction.alternative)) itemIds.push(correction.alternative);
     if (correction?.conditionalKey && itemIds.includes(correction.conditionalKey)) extra = {...extra,condition:correction.condition};
     // A task can span several locations. A key explicitly assigned to another
     // location cannot be used here just because the objective lists both.

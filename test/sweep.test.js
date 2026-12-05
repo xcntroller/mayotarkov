@@ -51,8 +51,8 @@ test('dependent quest items, exclusive tasks and story sequence stay feasible', 
   const unknown=quest('Indeterminate',[objective('uncert',{unverified:true})]);
   const fail=quest('Avoid failure',[objective('conflicting')],{hasRaidFailureConditions:true,raidFailureRules:[{type:'shoot',maps:['Woods'],raid:{shotType:'kill',targetIds:['bossSanitar'],targets:['Sanitar']}}]});
   const ctx=profile([transport,choice,story,branch,unknown,fail]);
-  const result=planSweep(ctx);assert.deepEqual(ids(result.plans[0]), ['get','put','trip']);
-  assert.ok(result.activeFailures.includes(fail));assert.ok(result.held.some(r=>r.q===fail));
+  const result=planSweep(ctx);assert.deepEqual(ids(result.plans[0]), ['conflicting','get','put','trip']);
+  assert.ok(result.activeFailures.includes(fail));assert.ok(!result.held.some(r=>r.q===fail),'The unrelated visit does not trigger a named shooting condition');
   assert.ok(!result.plans.some(p=>p.map==='Customs'));assert.ok(!result.held.some(r=>r.o.id==='later'));
   ctx.state.completedObjectives={Courier:['get'],Branch:['opening']};
   assert.deepEqual(ids(planSweep(ctx).plans.find(p=>p.map==='Customs')),['put']);
@@ -124,11 +124,12 @@ test('failure guards distinguish maps, typed target, consumable, placement area 
     objective('extract',{exitStatusIds:['ExpBonusSurvived']},{type:'extract'}),
   ]);
   const result=planSweep(profile([guard,source]));
-  assert.deepEqual(ids(result.plans.find(p=>p.map==='Woods')),['extract','food','good zone','other target']);
+  assert.deepEqual(ids(result.plans.find(p=>p.map==='Woods')),['any target','extract','food','good zone','other target']);
   assert.deepEqual(ids(result.plans.find(p=>p.map==='Customs')),['known target']);
   guard.raidFailureRules=null;
-  const unpublished=planSweep(profile([guard,source]));assert.equal(unpublished.plans.length,0);
-  assert.match(unpublished.held[0].reason,/Unpublished raid failure conditions/);
+  const unknown=profile([guard,source]);
+  assert.ok(planSweep(unknown).plans.some(p => p.rows.some(r => r.o.id === 'med')));
+  assert.match(renderSweep(unknown),/Failure conditions unpublished/);
 });
 
 test('an unrecorded Tour access milestone adds a journal link and preserves the map as a candidate', async () => {

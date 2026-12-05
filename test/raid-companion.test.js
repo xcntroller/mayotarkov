@@ -34,6 +34,7 @@ test('exported scanner prices and reserves belong to the selected character, and
   const ctx={data,state,mode:'pve',traderProgress:progress,availability:questAvailability(data,state),hideoutProgress:hideoutProgress(data,state,progress),readOnly:false};
   const pack=makeCompanionPack(ctx,Date.parse(data.source.updatedAt));
   assert.equal(pack.profile.mode,'pve');
+  assert.deepEqual(pack.capabilities,{reservationPlan:1});
   assert.equal(pack.seasonEndsAt,null);
   assert.equal(pack.items.length,data.items.length);
   const pistol=pack.items.find(item => item.id==='602a9740da11d6478d5a06dc');
@@ -46,7 +47,7 @@ test('exported scanner prices and reserves belong to the selected character, and
   assert.ok(drill.advice.reserve && drill.advice.sale.trader && drill.advice.sale.flea);
   assert.ok(pack.items.some(i=>i.stackMaxSize>1));
   assert.doesNotMatch(JSON.stringify(pack),/questLogReceipts|"secret"/);
-  assert.equal(packFilename(ctx),'tarkov-buddy-pve.json');
+  assert.equal(packFilename(ctx),'mayotarkov-pve.json');
 });
 
 test('a pending file picker or write cannot attach the next character to the previous file',async ()=>{

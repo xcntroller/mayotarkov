@@ -214,7 +214,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 @media(max-width:490px){
   :root{--gutter:16px}
   .head-tools{gap:5px}.raid-clock{display:none}.global-search{padding:0;border:0}
-  .brand{gap:6px}.brand span{font-size:1rem;letter-spacing:.03em}.brand em{display:block}
+  .brand{gap:6px}.brand span{font-size:1rem;letter-spacing:.03em}
   .journal-cover{min-height:215px}.journal-cover::before{inset-inline-start:0}
   .map-link{font-size:.875rem;padding:10px 12px}
   .journal-heading a{font-size:.82rem}.journal-heading h2{font-size:clamp(1.32rem,5.25vw,1.65rem)}

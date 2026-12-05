@@ -1,8 +1,9 @@
 import { bindQuests, renderQuests } from './quests.js';
+import { ELITE_LEVEL, effectRate, effectValue, skillGuide } from './skill-effects.js';
+import { MODES } from './modes.js';
 export { focusQuest, renderRetiredQuest } from './quests.js';
 
 const PAGE_SIZE = 24;
-const ELITE_LEVEL = 51;
 
 function initialFilters() {
   return { query: '', scope: 'all', group: '', expanded: '', openingLevel: null, character: '', first: '', limit: PAGE_SIZE };
@@ -35,9 +36,9 @@ function recordImage(ctx, url, label, kind) {
   return `<span aria-hidden="true" class="progress-thumb ${kind}"><span>${ctx.esc(initials)}</span>${url ? `<img src="${ctx.esc(url)}" alt="" loading="lazy">` : ''}</span>`;
 }
 
-function sourceLink(ctx, url) {
+function sourceLink(ctx, url, label = 'Wiki reference') {
   const href = safeLink(url);
-  return href ? `<a class="progress-source" href="${ctx.esc(href)}" target="_blank" rel="noopener noreferrer">Wiki reference</a>` : '';
+  return href ? `<a class="progress-source" href="${ctx.esc(href)}" target="_blank" rel="noopener noreferrer">${ctx.esc(label)}</a>` : '';
 }
 
 function uniqueGroups(rows, key) {
@@ -49,12 +50,49 @@ function actionsTab(ctx, filters, key, label, count) {
   return `<button type="button" class="progress-tab${active ? ' is-active' : ''}" aria-pressed="${active}" data-scope="${key}">${ctx.esc(label)} <span>${count}</span></button>`;
 }
 
+function skillEffects(ctx, skill, level) {
+  const { esc } = ctx;
+  const guide = skillGuide(skill.id);
+  if (!guide) {
+    const listed = (skill.effects || []).filter(Boolean);
+    return `<h3>Skill effects</h3>${listed.length ? `<ul class="progress-effects">${listed.map(effect => `<li>${esc(effect)}</li>`).join('')}</ul>` : ''}
+      <p class="progress-hint">Level bonuses and elite perks are unverified.</p>`;
+  }
+  const mode = MODES[ctx.mode || ctx.data.source?.mode] || 'PMC';
+  const status = guide.eliteStatus || (guide.incomplete ? 'Unverified' : level === ELITE_LEVEL ? 'Active' : 'At level 51');
+  return `<h3>Skill effects</h3>${guide.effects.length ? `<table class="skill-comparison">
+    <caption class="skill-caption">${esc(skill.name)} effects for your ${esc(mode)} character</caption>
+    <thead><tr><th scope="col">Effect</th><th scope="col">Per level</th>
+      <th scope="col">Current <small>Lv ${level}</small></th><th scope="col">Elite <small>Lv 51</small></th></tr></thead>
+    <tbody>${guide.effects.map(effect => `<tr><th scope="row">${esc(effect.label)}</th><td>${esc(effectRate(effect))}</td>
+      <td>${effect.inactive ? 'Inactive' : guide.incomplete ? 'Unverified' : esc(effectValue(effect,level))}</td>
+      <td>${effect.inactive || guide.incomplete ? 'Listed ' : ''}${esc(effectValue(effect,ELITE_LEVEL))}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${guide.note ? `<p class="progress-hint skill-note">${esc(guide.note)}</p>` : ''}
+    <div class="skill-elite"><h3>Elite perks <small>${esc(status)}</small></h3>
+      <ul class="progress-effects">${guide.elite.map(perk => `<li>${esc(perk)}</li>`).join('')}</ul></div>`;
+}
+
+function skillSources(ctx, skill) {
+  const links = [sourceLink(ctx,skill.url)];
+  if (skillGuide(skill.id)) {
+    const guideSlug = skill.name.toLowerCase().replace(/\s+/g,'-');
+    links.push(sourceLink(ctx,'https://tarkovforge.com/skills/' + encodeURIComponent(guideSlug),'Skill guide'));
+    if (['Charisma','Crafting','HideoutManagement','HeavyVests','LightVests','WeaponTreatment'].includes(skill.id)) {
+      links.push(sourceLink(ctx,'https://github.com/sp-tarkov/server-csharp/blob/fe74b07c6361e2c6d1532dc21ba1c3b981d88d93/Libraries/SPTarkov.Server.Assets/SPT_Data/database/globals.json','Game parameters (SPT mirror)'));
+    }
+    if (skill.id === 'Intellect') links.push(sourceLink(ctx,'https://www.tarkovbox.com/skills/intellect','Implementation notes'));
+    if (['HeavyVests','LightVests','WeaponTreatment'].includes(skill.id)) {
+      links.push(sourceLink(ctx,'https://wikiwiki.jp/eft/銃と装備の修理','Repair tiers'));
+    }
+  }
+  return `<div class="skill-sources">${links.filter(Boolean).join('')}</div>`;
+}
+
 function renderSkill(ctx, skill) {
   const { esc, state } = ctx;
   const open = skillFilters.expanded === skill.id;
   const level = levelOf(state, skill.id);
   const label = level === ELITE_LEVEL ? 'Elite' : `Level ${level}`;
-  const effects = (skill.effects || []).filter(Boolean);
   return `<article class="progress-record${open ? ' is-open' : ''}"><div class="progress-record-head">
     <button class="progress-record-toggle" type="button" data-expand="${esc(skill.id)}" aria-expanded="${open}"${open ? ` aria-controls="skill-detail-${esc(skill.id)}"` : ''}>
       ${recordImage(ctx, skill.image, skill.name, 'progress-skill')}
@@ -62,15 +100,13 @@ function renderSkill(ctx, skill) {
       <span class="progress-skill-level${level === ELITE_LEVEL ? ' is-elite' : ''}">${label}</span>
       <span aria-hidden="true" class="progress-chevron"></span></button></div>
     ${open ? `<div class="progress-detail" id="skill-detail-${esc(skill.id)}">
-        ${skill.description ? `<p class="progress-description">${esc(skill.description)}</p>` : ''}
-        <div class="progress-skill-layout"><section><h3>Skill effects</h3>
-        ${effects.length ? `<ul class="progress-effects">${effects.map(effect => `<li>${esc(effect)}</li>`).join('')}</ul>` : '<p class="progress-hint">Effect details are unavailable in this data set.</p>'}
-        ${sourceLink(ctx, skill.url)}</section>
-        <div class="progress-level-editor"><label for="skill-level-${esc(skill.id)}">Current level</label>
+        ${!skillGuide(skill.id) && skill.description ? `<p class="progress-description">${esc(skill.description)}</p>` : ''}
+        <div class="progress-skill-layout"><div class="progress-level-editor"><label for="skill-level-${esc(skill.id)}">Recorded level · ${esc(MODES[ctx.mode || ctx.data.source?.mode] || 'PMC')}</label>
         <div class="progress-stepper"><button type="button" ${ctx.readOnly || level === 0 ? 'disabled' : ''} aria-label="Decrease ${esc(skill.name)} level" data-step="-1" data-skill="${esc(skill.id)}">−</button>
         <input id="skill-level-${esc(skill.id)}" type="number" inputmode="numeric" min="0" max="${ELITE_LEVEL}" step="1" value="${level}"${ctx.readOnly ? ' disabled' : ''} data-skill-level="${esc(skill.id)}">
         <button type="button" ${ctx.readOnly || level === ELITE_LEVEL ? 'disabled' : ''} aria-label="Increase ${esc(skill.name)} level" data-step="1" data-skill="${esc(skill.id)}">+</button></div>
-        <small>Elite at level ${ELITE_LEVEL}</small></div></div>
+        <small>Elite at level ${ELITE_LEVEL}</small></div>
+        <section><div data-skill-effects>${skillEffects(ctx,skill,level)}</div>${skillSources(ctx,skill)}</section></div>
       </div>` : ''}
   </article>`;
 }
@@ -86,7 +122,10 @@ function rowsFor(ctx) {
     const level = rank(row.id);
     if (scope === 'started' && (!level || level === ELITE_LEVEL)) return false;
     if (scope === 'elite' && level < ELITE_LEVEL) return false;
-    return !term || [row.name, row.category, ...(row.effects || [])].join(' ').toLowerCase().includes(term);
+    if (!term) return true;
+    const guide = skillGuide(row.id);
+    const descriptions = guide ? [...guide.effects.map(effect => effect.label),...guide.elite,guide.note] : row.effects || [];
+    return [row.name,row.category,...descriptions].join(' ').toLowerCase().includes(term);
   }).sort((a, b) => Number(b.id === first) - Number(a.id === first)
     || rank(b.id) - rank(a.id) || a.name.localeCompare(b.name));
 }
@@ -122,7 +161,8 @@ export function renderProgress(ctx) {
   const rows = data.skills || [];
   const groups = uniqueGroups(rows, 'category');
   const tabs = skillScopes(rows, state);
-  return `<section class="progress-page"><header class="page-heading progress-heading"><h1>Skills</h1></header>
+  const seasonal = (ctx.mode || data.source?.mode) === 'seasonal';
+  return `<section class="progress-page"><header class="page-heading progress-heading"><h1>Skills</h1>${seasonal ? '<p class="progress-hint">Seasonal modifiers can change your starting level, training speed or skill cap. Elite values show the base level 51 effects.</p>' : ''}</header>
     <div class="progress-panel"><div class="progress-controls"><div class="progress-scopes" role="group" aria-label="Skills status">${tabs.map(([key, label, count]) => actionsTab(ctx, skillFilters, key, label, count)).join('')}</div>
     <div class="progress-toolbar"><label class="progress-search">${ctx.icon('search', 17)}<input type="search" aria-label="Search skills" placeholder="Search skills…" value="${esc(skillFilters.query)}" data-search></label>
     <label class="progress-select"><select aria-label="Skill category" data-group><option value="">All categories</option>${groups.map(group => `<option value="${esc(group)}"${group === skillFilters.group ? ' selected' : ''}>${esc(group)}</option>`).join('')}</select><span aria-hidden="true" class="progress-chevron"></span></label></div></div>
@@ -149,10 +189,12 @@ export function bindProgress(ctx, container) {
     const badge = row.querySelector('.progress-skill-level');
     badge.textContent = level === ELITE_LEVEL ? 'Elite' : `Level ${level}`;
     badge.classList.toggle('is-elite', level === ELITE_LEVEL);
+    const skill = ctx.data.skills.find(entry => entry.id === id);
+    if (skill) row.querySelector('[data-skill-effects]').innerHTML = skillEffects(ctx,skill,level);
     const focused = page.ownerDocument.activeElement;
     input.value = input.defaultValue = String(level);
-    row.querySelector('[data-step="-1"]').disabled = level === 0;
-    row.querySelector('[data-step="1"]').disabled = level === ELITE_LEVEL;
+    row.querySelector('[data-step="-1"]').disabled = ctx.readOnly || level === 0;
+    row.querySelector('[data-step="1"]').disabled = ctx.readOnly || level === ELITE_LEVEL;
     if (focused?.disabled && row.contains(focused)) input.focus({preventScroll: true});
     for (const [scope,, count] of skillScopes(ctx.data.skills || [], ctx.state)) {
       page.querySelector(`[data-scope="${scope}"] span`).textContent = count;

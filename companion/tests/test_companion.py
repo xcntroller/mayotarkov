@@ -14,11 +14,33 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 from capture_windows import Hotkeys
-from companion_core import (allocate_holdings, stash_groups, stash_decision, group_quantity, allocation_sections, cursor_region, drag_region, flea_label, load_pack, matches, parse_hotkey,
+from companion_core import (allocate_holdings, stash_groups, stash_decision, group_quantity, allocation_sections, export_detail_level, cursor_region, drag_region, flea_label, load_pack, matches, parse_hotkey,
                             price_candidate_line, reserve_summary, sales, scan_feedback, valid_region, read_settings)
 
 
 class DesktopRules(unittest.TestCase):
+    def test_export_capability_uses_source_data_without_guessing_from_date_or_name(self):
+        summary = {"a":{"advice":{"reserve":{"total":0}}}}
+        empty_plan = {"now":{},"all":{},"uses":[]}
+        self.assertEqual(export_detail_level({},summary),"summary")
+        self.assertEqual(export_detail_level({}, {"a":{}}), "unavailable")
+        self.assertEqual(export_detail_level({"capabilities":{"reservationPlan":1}},summary),"detailed")
+        self.assertEqual(export_detail_level({}, {**summary,"b":{"advice":{"reservationPlan":empty_plan}}}),"detailed")
+        self.assertEqual(export_detail_level({}, {"a":{"advice":{"reservationPlan":{},"reserve":{"total":3}}}}), "summary")
+
+    def test_settings_transition_uses_old_path_only_until_new_settings_exist(self):
+        with tempfile.TemporaryDirectory() as temp:
+            new = Path(temp)/"Mayotarkov"/"settings.json"
+            old = Path(temp)/"TarkovBuddy"/"settings.json"
+            old.parent.mkdir()
+            old.write_text(json.dumps({"pack_path":"old-export.json","cell_size":84,"stash_hotkey":"F10","futureSetting":7}))
+            migrated = read_settings(new,old)
+            self.assertEqual((migrated['pack_path'],migrated['cell_size'],migrated['futureSetting']),("old-export.json",84,7))
+            new.parent.mkdir()
+            new.write_text(json.dumps({"pack_path":"new-export.json","include_future":False}))
+            self.assertEqual(read_settings(new,old)['pack_path'],"new-export.json")
+            self.assertEqual(json.loads(old.read_text())['stash_hotkey'],"F10")
+
     def test_virtual_desktop_and_selection(self):
         desktop = (-1920, -180, 2560, 1440)
         area = drag_region((20,120),(-1050,-50))

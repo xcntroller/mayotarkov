@@ -61,6 +61,10 @@
 .qm-key-sources>div {margin-top:.4rem}
 .qm-key-empty {padding:1rem .5rem;font-size:.87rem;color:var(--muted)}
 .qm-key-content>[data-qm-more-keys] {margin-top:.75rem}
+.qm-raid-key {margin:.85rem 0;padding:.6rem .8rem;background:var(--panel)}
+.qm-raid-key h4,.qm-raid-key p {margin:0 0 .4rem}
+.qm-raid-key p,.qm-key-dossier .qm-room-intel>ul:not(.qm-key-finds) {color:var(--muted);font-size:.875rem;line-height:1.55}
+.qm-key-dossier .qm-room-intel>ul:not(.qm-key-finds) {padding-left:1.1rem;margin:.3rem 0}
 @media(max-width:850px) {
   .qm-key-comparison {--key-columns:minmax(11rem,1.8fr) minmax(6rem,.8fr) minmax(7.2rem,.9fr) minmax(4.5rem,.6fr) .8rem}
   .qm-key-columns,.qm-key-summary {column-gap:.6rem}

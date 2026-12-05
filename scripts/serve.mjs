@@ -17,4 +17,4 @@ http.createServer(async (req, res) => {
     res.writeHead(404);
     res.end('File not found');
   }
-}).listen(port, '0.0.0.0', () => console.log('Tarkov Buddy listening on port', port));
+}).listen(port, '0.0.0.0', () => console.log('Mayotarkov listening on port', port));

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { questAvailability } from '../src/availability.js';
 import { withTaskCatalog } from '../src/task-catalog.js';
+import { craftAccess } from '../src/craft-access.js';
 import { retiredQuestIds } from '../src/quest-retirements.js';
 import { collectNeededItems } from '../src/needed-items.js';
 import { planUnlock } from '../src/unlock-goals.js';
@@ -46,7 +47,7 @@ for (const mode of ['regular','pve','seasonal']) {
     assert.equal(needs(prior).length,0);
   });
 
-  test(mode + ' retains a retired cash bookmark while showing its verified replacement and flags an unresolved craft', () => {
+  test(mode + ' retains a retired cash bookmark and checks the current unlocks on both cash and crafting routes', () => {
     const item = data.items.find(i => i.id === m67), offer = item.buyOffers.find(o => o.unlockAlternatives?.some(p => p.taskUnlock === spaTwo));
     const craft = data.crafts.find(c => c.taskUnlock === '5b47876e86f7744d1c353205');
     assert.ok(offer && craft);
@@ -61,7 +62,13 @@ for (const mode of ['regular','pve','seasonal']) {
     assert.ok(!plan.steps.some(row => row.questId === spaTwo));
     assert.match(renderItem(ctx,m67),/Complete Your Car Needs a Service/);
     assert.match(renderItem(ctx,'66b09282ae030a24a5663815'),/Current unlock unverified/);
-    assert.match(renderEconomy(ctx),/Current unlock unverified/);
+    ctx.hideoutProgress = new Map([[craft.stationId,{level:craft.level}]]);
+    assert.deepEqual(craftAccess(ctx).get(craft.id),['Complete Sew it Good - Part 3']);
+    assert.match(renderEconomy(ctx),/No matching crafts in your hideout/);
+    const replacement = data.quests.find(q => q.slug === 'sew-it-good-part-3');
+    profile.completedQuests.push(replacement.id);
+    assert.deepEqual(craftAccess(ctx).get(craft.id),[]);
+    assert.match(renderEconomy(ctx),/Your character has unlocked this recipe/);
   });
 }
 

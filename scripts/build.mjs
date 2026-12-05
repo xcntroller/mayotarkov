@@ -8,4 +8,4 @@ await cp(new URL('public/', root), dist, { recursive: true });
 await cp(new URL('src/', root), new URL('src/', dist), { recursive: true });
 await cp(new URL('index.html', root), new URL('index.html', dist));
 await buildCompanionZip(root,dist);
-console.log('Built Tarkov Buddy in dist/');
+console.log('Built Mayotarkov in dist/');

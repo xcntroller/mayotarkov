@@ -47,10 +47,6 @@ const knownGroups = new Map([
 ]);
 
 function reviewedQuota(quest, req) {
-  if (quest.id === relentless && req.variableId === '6a43a16dde81644a7951f31b'
-    && req.counter?.type === 'distinctTaskCompletions' && req.counter.taskIds.includes(quest.id)) {
-    return { ...req, counter:{ ...req.counter, taskIds:req.counter.taskIds.filter(id => id !== quest.id) } };
-  }
   const members = knownGroups.get(req.variableId);
   if (!members?.includes(quest.id) || req.taskPool?.loyaltyLevel !== 4
     || req.compare !== '>=' || ![1,2].includes(req.value) || req.counter) return req;

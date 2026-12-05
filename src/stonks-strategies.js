@@ -45,7 +45,7 @@ function feeReduction(ctx) {
   if (!(level >= 3)) return 0;
   const recorded = ctx.state.skillLevels?.HideoutManagement;
   const skill = Number.isInteger(recorded) && recorded >= 0 && recorded <= 51 ? recorded : 0;
-  return .3 * (1 + skill * .01);
+  return .3 * (1 + Math.min(skill,50) * .01);
 }
 
 function inKordFinale(time) {
@@ -116,8 +116,8 @@ export function traderGates(offer, selling, env) {
     const rule = offerQuestRule(path);
     const outcome = env.recorded.get(id);
     const eligibility = env.availability?.get(id);
-    if (name && !eligibility?.choiceConflict && rule.states.includes(outcome === 'complete' ? 'completed' : outcome)) return gates;
-    if (eligibility?.status === 'unavailable') unavailable.push(name);
+    if (name && eligibility?.status !== 'unavailable' && !eligibility?.choiceConflict && rule.states.includes(outcome === 'complete' ? 'completed' : outcome)) return gates;
+    if (eligibility?.status === 'unavailable') unavailable.push(name || id);
     else if (eligibility?.choiceConflict) actions.push('Resolve the recorded outcomes for ' + name);
     else actions.push(name && rule.action ? rule.action + ' ' + name : 'Verify the in-game offer linked to ' + (name || 'trader unlock quest ' + id));
   }
@@ -200,7 +200,7 @@ export function selectStonks(rows, filters) {
   const query = filters.search.trim().toLowerCase();
   const maxOutlay = filters.budget === '' || filters.budget == null ? Infinity : Number(filters.budget);
   const matches = row => row.buy + row.fee <= maxOutlay
-    && (filters.access !== 'actionable' || row.actionable) && (filters.access !== 'unlocked' || !row.gates.length)
+    && (filters.access !== 'actionable' || row.actionable) && (!['character','unlocked'].includes(filters.access) || !row.gates.length)
     && (filters.access !== 'locked' || row.gates.length)
     && (!query || [row.item.name,row.item.shortName,row.item.category,row.offer?.vendor].some(s => s?.toLowerCase().includes(query)));
   const matching = [];
@@ -209,10 +209,8 @@ export function selectStonks(rows, filters) {
     const quote = matches(row) ? row : row.otherQuotes?.find(matches);
     if (quote) matching.push(quote);
   }
-  const unlocked = filters.access === 'character' ? matching.filter(row => !row.gates.length) : [];
-  const result = unlocked.length ? unlocked : matching;
   // Access also matters on stale captures, where no quote is actionable.
-  return result.sort((a,b) => {
+  return matching.sort((a,b) => {
     if (filters.sort === 'rank') {
       const eligible = Number(b.actionable) - Number(a.actionable);
       const recent = Number(b.quality === 'Recent scan') - Number(a.quality === 'Recent scan');

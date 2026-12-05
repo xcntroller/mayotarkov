@@ -25,17 +25,19 @@ for (const mode of ['regular','pve','seasonal']) {
   test(mode+' joins every reviewed room to surveyed locks and ranks mode-specific loot against an individual full-key cost',() => {
     const {ctx,rows,items} = saved(mode);
     const all = rows(), byId = new Map(all.map(row=>[row.item.id,row]));
-    assert.equal(all.length,lockedRooms.flatMap(room=>room.keys).length);
-    assert.deepEqual(new Set(all.map(row=>row.room.room)),new Set(lockedRooms));
+    assert.equal(all.length,items.values().filter(item=>item.types.includes('keys')).toArray().length);
+    const authored=all.filter(row=>row.room?.authored);
+    assert.equal(authored.length,lockedRooms.flatMap(room=>room.keys).length);
+    assert.deepEqual(new Set(authored.map(row=>row.room.room)),new Set(lockedRooms));
     assert.ok(all.every(row=>!row.uses.length && !row.now && !row.later));
     for (const room of lockedRooms) if (room.example) assert.ok(byId.get(room.keys[0]).room.examples.some(e=>e.item.id===room.example));
     const medical=byId.get(ultra);
     assert.equal(medical.item.maxKeyUses,40);
     assert.equal(medical.openingCost,medical.quote.price/40);
-    assert.equal(medical.room.test?.mean,mode === 'regular' ? 687465 : mode === 'pve' ? 838564 : undefined);
+    assert.equal(medical.room.test?.mean,mode === 'regular' ? 687465 : mode === 'pve' ? 838564 : 640832);
     const first = all[0];
     assert.ok(first.room.test && Number.isFinite(first.room.afterCost) && !first.room.cheaper);
-    assert.equal(first.room.afterCost,Math.max(...all.filter(r=>Number.isFinite(r.room.afterCost) && !r.gates.length).map(r=>r.room.afterCost)));
+    assert.equal(first.room.afterCost,Math.max(...all.filter(r=>Number.isFinite(r.room?.afterCost) && !r.gates.length).map(r=>r.room.afterCost)));
     assert.equal(first.room.afterCost,first.room.test.mean-first.room.cost);
     const east = [byId.get(east222),byId.get(east226)].sort((a,b)=>a.openingCost-b.openingCost);
     assert.equal(east[0].room.cheaper,undefined);
@@ -50,7 +52,7 @@ for (const mode of ['regular','pve','seasonal']) {
     assert.deepEqual(rows('Interchange').find(r=>r.item.id===kibaInner).room.missing,[]);
     const chek=byId.get(chek15);
     assert.equal(chek.room.test?.mean,mode==='regular' ? 214276 : undefined);
-    assert.ok(!byId.has('63a39fd1c9b3aa4b61683efb'),'The neighboring stair landing does not acquire the apartment loot');
+    assert.ok(!byId.get('63a39fd1c9b3aa4b61683efb')?.room?.test,'The neighboring stair landing does not acquire the apartment loot');
     assert.equal(byId.get(rbGn).room.examples[0].item.name,'6-STEN-140-M military battery');
     assert.equal(items.get('6582dbf0b8d7830efc45016f').maxKeyUses,2);
   });
@@ -59,13 +61,13 @@ for (const mode of ['regular','pve','seasonal']) {
 test('mode, current season, market evidence, door identity and player access bound the comparison',() => {
   const {ctx,rows,items,atlas}=saved('seasonal');
   ctx.data.source={...ctx.data.source,season:{...ctx.data.source.season,id:'later-season'}};
-  assert.ok(rows().every(r=>!r.room.test),'Kord measurements never carry to a later season');
+  assert.ok(rows().every(r=>!r.room?.test),'Kord measurements never carry to a later season');
   ctx.mode='regular';
   assert.deepEqual(rows(),[],'Wrong-mode geometry and items cannot be joined for a room estimate');
   ctx.mode='seasonal';
   const map=atlas.find(m=>m.name==='The Lab');
-  assert.deepEqual(mapKeyValues(ctx,[{...map,name:'The Lab (Dark)'}],null,items,now),[]);
-  assert.deepEqual(mapKeyValues(ctx,[{...map,locks:[]}],null,items,now),[]);
+  assert.ok(mapKeyValues(ctx,[{...map,name:'The Lab (Dark)',slug:'the-lab-dark'}],null,items,now).every(r=>!r.room));
+  assert.ok(mapKeyValues(ctx,[{...map,locks:[]}],null,items,now).every(r=>!r.room));
 
   const regular=saved('regular');
   regular.items.get(rbGn).lastOfferCount=0;
@@ -119,7 +121,7 @@ test('budget covers missing KIBA locks, while a Labs visit accounts for both its
   assert.equal(lab.buyIn,null);
   assert.deepEqual(filtered('The Lab',99999999,'Black'),[]);
   const map=atlas.find(m=>m.name==='The Lab');
-  assert.equal(mapKeyValues(ctx,[{...map,accessKeys:[]}],null,items,now)[0].room.afterCost,null);
+  assert.equal(mapKeyValues(ctx,[{...map,accessKeys:[]}],null,items,now).find(r=>r.item.id===black).room.afterCost,null);
 });
 
 test('named finds are searchable without generating a numeric payout; Kord-only evidence stays tied to that season',() => {
@@ -151,7 +153,7 @@ test('a budget buys whole keys, and absolute after-cost sample value can favor a
   assert.ok(factory.room.test.mean/factory.room.cost < merin.room.test.mean/merin.room.cost);
   assert.ok(factory.room.afterCost > merin.room.afterCost && all.indexOf(factory)<all.indexOf(merin));
   assert.ok(!filterKeyPurchases(all,200000).includes(factory));
-  const cheapest=rows(null,'price').filter(r=>r.buyIn!==null && !r.gates.length && !r.room.cheaper);
+  const cheapest=rows(null,'price').filter(r=>r.buyIn!==null && !r.gates.length && r.locations.length && !r.room?.cheaper);
   assert.deepEqual(cheapest.map(r=>r.buyIn),cheapest.map(r=>r.buyIn).sort((a,b)=>a-b));
   items.get(id).price=50000000;
   assert.ok(rows('Streets of Tarkov').find(r=>r.item.id===id).room.afterCost<0);

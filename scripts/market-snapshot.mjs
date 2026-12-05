@@ -51,10 +51,12 @@ async function updateMarket(mode, localDir) {
     const modified = result.headers.get('last-modified');
     return {data:(await result.json()).data,fetchedAt:new Date().toISOString(),updatedAt:modified ? new Date(modified).toISOString() : null};
   }
-  const names = ['items','traders','traders_en','tasks','barters','crafts','hideout','hideout_en', ...(mode === 'seasonal' ? ['season'] : [])];
+  const before = mode === 'seasonal' ? (await feed('season')).data : null;
+  const names = ['items','traders','traders_en','tasks','barters','crafts','hideout','hideout_en'];
   const payloads = await Promise.all(names.map(feed));
   const input = Object.fromEntries(names.map((name,i) => [name, payloads[i].data]));
-  if (mode === 'seasonal' && (!input.season?.id || input.season.id !== snapshot.source.season?.id)) {
+  if (mode === 'seasonal') input.season = (await feed('season')).data;
+  if (mode === 'seasonal' && (!input.season?.id || input.season.id !== before?.id || input.season.id !== snapshot.source.season?.id)) {
     throw new Error('The market update belongs to a different season. Regenerate the full seasonal snapshot.');
   }
   if (mode === 'seasonal') snapshot.source.season = seasonSchedule({ ...snapshot.source.season, end: input.season.end });
@@ -82,6 +84,9 @@ async function updateMarket(mode, localDir) {
   snapshot.priceHistory = await collectMarketHistory(snapshot);
   const coverage = Object.keys(snapshot.priceHistory).length;
   if (!coverage) throw new Error('No price history received for ' + mode);
+  if (mode === 'seasonal' && (await feed('season')).data.id !== input.season.id) {
+    throw new Error('Season changed while collecting price history. Retry with a matching snapshot.');
+  }
   const compressed = gzipSync(JSON.stringify(snapshot), {level:9});
   await writeFile(new URL(file + '.tmp'), compressed);
   await rename(new URL(file + '.tmp'), file);

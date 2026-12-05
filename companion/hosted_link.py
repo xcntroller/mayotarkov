@@ -10,7 +10,7 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-from local_api import LocalAPI, PROFILE_LIMIT, scope, stream_id
+from local_api import LocalAPI, PROFILE_LIMIT, normalize_pair_code, scope, stream_id
 from quest_inbox import KIND
 
 SCHEMA = """
@@ -136,10 +136,10 @@ class HostedLink(LocalAPI):
                 # A legacy listener collision must not prevent connecting to the Pi.
                 self.listener_issue = 'Same-PC pairing could not open its port. Close the other companion and request a new code.'
 
-    def new_code(self,origin):
+    def new_code(self,origin,*,site_code=None):
         super().start()
         self.listener_issue = ""
-        return super().new_code(origin)
+        return super().new_code(origin,site_code=site_code)
 
     def _can_approve(self,row):
         return row['origin'].startswith('hosted+') or super()._can_approve(row)
@@ -156,8 +156,8 @@ class HostedLink(LocalAPI):
 
     def pair_host(self,site,code,attempt):
         site = site_url(site)
-        code = re.sub(r'[\s-]', '', code, flags=re.ASCII).upper() if isinstance(code,str) and len(code) <= 80 and code.isascii() else ''
-        if not re.fullmatch(r'[A-Z2-7]{16}',code):
+        code = normalize_pair_code(code)
+        if not code:
             raise ValueError('Enter the one-time device code from the hosted journal.')
         result,_ = self.fetch(site,'POST','/device/pair',body={'code':code})
         remote = stream_id(result.get('streamId'))

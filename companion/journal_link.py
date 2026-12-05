@@ -71,9 +71,15 @@ class JournalLink:
                         service = None
                         raise
                 if action == "code":
+                    from hosted_link import site_url
                     from local_api import PRODUCTION_ORIGIN
-                    origin = argument or PRODUCTION_ORIGIN
-                    value = service.new_code(origin)
+                    address, site_code = argument
+                    origin = site_url(address) if address else PRODUCTION_ORIGIN
+                    # The site already knows its code and can redeem it immediately.
+                    with service.lock:
+                        value = service.new_code(origin,site_code=site_code)
+                        status = service.status()
+                    incoming.put(("code",(value,origin,status["codeAttempt"],site_code is not None)))
                 elif action == "host-pair":
                     service.pair_host(*argument)
                 elif action == "cancel":
@@ -85,9 +91,8 @@ class JournalLink:
                     service.select_stream(argument)
                 if action == "reload":
                     loaded = None
-                status = service.status()
-                if action == "code":
-                    incoming.put(("code",(value,origin,status["codeAttempt"])))
+                if action != "code":
+                    status = service.status()
                 if status != previous_status or action != "poll":
                     incoming.put(("state",(service,status)))
                     previous_status = status
@@ -167,7 +172,9 @@ class JournalLink:
             elif event == "pack":
                 self.ready = value
             elif event == "code":
-                self.code, self.origin, attempt = value
+                self.code, self.origin, attempt, from_site = value
+                if from_site and self.window:
+                    self.site_code.delete(0,"end")
                 if self.follow_code and attempt:
                     self.app.config["pendingJournalPair"] = attempt
                     self.app.config["journalApiEnabled"] = True
@@ -273,7 +280,12 @@ class JournalLink:
         self.host_button = ttk.Button(host_row,text="Connect to site",command=self.connect_host,style="Primary.TButton")
         self.host_button.pack(side="left",padx=8)
         self.host_code.bind("<Return>",lambda _:self.connect_host())
-        ttk.Label(local,text="Enter this code on the website under Journal → Desktop companion.",wraplength=480).pack(anchor="w",pady=(3,6))
+        ttk.Label(local,text="Open Journal → Desktop companion in a browser on this PC.",wraplength=480).pack(anchor="w",pady=(3,6))
+        ttk.Label(local,text="Journal site address",style="Muted.TLabel").pack(anchor="w")
+        self.site = ttk.Entry(local,width=45)
+        self.site.pack(fill="x")
+        self.site.insert(0,self.app.config.get("pairingOrigin",""))
+        ttk.Label(local,text="Leave blank to use the default Mayotarkov site.",style="Muted.TLabel").pack(anchor="w",pady=(2,8))
         self.code_var = tk.StringVar(pop)
         code_row = ttk.Frame(local)
         code_row.pack(fill="x")
@@ -283,12 +295,16 @@ class JournalLink:
         self.code_field.pack(side="left",padx=8)
         self.cancel = ttk.Button(code_row,text="Cancel code",command=lambda:self.request("cancel"))
         self.cancel.pack(side="left")
+        ttk.Label(local,text="Or enter a code from the website",style="Muted.TLabel").pack(anchor="w",pady=(10,2))
+        site_code_row = ttk.Frame(local)
+        site_code_row.pack(fill="x")
+        self.site_code = ttk.Entry(site_code_row,width=21)
+        self.site_code.pack(side="left")
+        self.site_code_button = ttk.Button(site_code_row,text="Use website code",command=self.use_site_code)
+        self.site_code_button.pack(side="left",padx=8)
+        self.site_code.bind("<Return>",lambda _:self.use_site_code())
         self.notice = tk.StringVar(pop)
         ttk.Label(local,textvariable=self.notice,style="Muted.TLabel",wraplength=475).pack(anchor="w",pady=(5,12))
-        ttk.Label(local,text="Local development origin (optional)",style="Muted.TLabel").pack(anchor="w")
-        self.site = ttk.Entry(local,width=45)
-        self.site.pack(fill="x")
-        self.site.insert(0,self.app.config.get("pairingOrigin",""))
         self.stream_ids = []
         self._painted = None
         self.paint()
@@ -311,11 +327,16 @@ class JournalLink:
         self.app.save_preferences()
         self.request("host-pair",(site,code,attempt))
 
-    def get_code(self):
+    def use_site_code(self):
+        if self.waiting:
+            return
+        self.get_code(self.site_code.get().strip())
+
+    def get_code(self, site_code=None):
         origin = self.site.get().strip()
         self.app.config["pairingOrigin"] = origin
         self.follow_code = True
-        self.request("code",origin)
+        self.request("code",(origin,site_code))
 
     def use_selected(self):
         i = self.streams.current()
@@ -373,12 +394,13 @@ class JournalLink:
         expiry = self.status.get("codeExpiresAt") or 0
         if self.code:
             minutes,seconds = divmod(max(0,int(expiry-time.time())),60)
-            self.notice.set(f"Expires in {minutes}:{seconds:02d}. Valid for {self.origin or 'the public Mayotarkov journal'}.")
+            self.notice.set(f"Finish pairing on {self.origin}. The code expires in {minutes}:{seconds:02d}.")
         else:
             self.notice.set("Each code pairs one browser journal and expires in five minutes.")
         state = "normal" if not self.waiting else "disabled"
         self.host_button.configure(state=state)
         self.code_button.configure(state=state)
+        self.site_code_button.configure(state=state)
         self.cancel.configure(state=state if self.code else "disabled")
         self.use.configure(state=state if options else "disabled")
         self.unlink.configure(state=state if options else "disabled")
@@ -390,6 +412,7 @@ class JournalLink:
             self.host_url = self.host_code = self.host_button = None
             self.summary = self.code_var = self.notice = None
             self.streams = self.use = self.unlink = self.site = self.code_button = self.code_field = self.cancel = None
+            self.site_code = self.site_code_button = None
 
     def close(self):
         if not self.closed:

@@ -134,10 +134,10 @@ test('web form keeps a typed code through status updates and cancelling forget p
   panel.innerHTML=renderCompanionApi(ctx);bindCompanionApi(ctx,panel);
   const q=sel=>panel.querySelector(sel);
   q('[data-ca-code]').value='abcd';api.activate();assert.equal(q('[data-ca-code]').value,'abcd');
-  await api.pair(code);assert.equal(q('[data-ca-status]').dataset.phase,'connected');assert.ok(q('[data-ca-pair]').hidden);
+  await api.pair(code);assert.equal(q('[data-ca-status]').dataset.phase,'connected');assert.ok(q('[data-ca-setup]').hidden);
   assert.equal(q('[data-ca-code]').value,'');q('[data-ca-forget]').click();assert.ok(!q('[data-ca-forget-confirm]').hidden);
   q('[data-ca-cancel]').click();assert.ok(q('[data-ca-forget-confirm]').hidden);assert.ok(api.status().paired);
-  q('[data-ca-forget]').click();q('[data-ca-confirm-forget]').click();assert.ok(!q('[data-ca-pair]').hidden);
+  q('[data-ca-forget]').click();q('[data-ca-confirm-forget]').click();assert.ok(!q('[data-ca-setup]').hidden);
   assert.ok(q('[data-rb-api-review]'));
 });
 

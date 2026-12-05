@@ -1,3 +1,4 @@
+import { normalizeProgressRecap, recordProgressRecap } from './progression-recap.js';
 import { refreshSweepClocks } from './sweep-clock.js';
 import { normalizeWatchTargets } from './flea-targets.js';
 import { characterKey as storedCharacterKey, isBackupKey, profilePrefix, readBackup } from './profile-backup.js';
@@ -17,6 +18,7 @@ import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MO
 import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, refreshSkillEditor, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
+import { renderGameAmmo, bindGameAmmo } from './game-ammo.js';
 import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
 import { renderKeyring, bindKeyring } from './keyring.js';
 import { renderMaps, bindMaps, loadMaps, hasQuestMap, cachedAtlas } from './maps.js';
@@ -58,7 +60,7 @@ const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
 const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys','receivedQuestKeys'];
 const navigation = [
   ['dashboard','Journal'], ['quests','Quests'], ['squad','Squad'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
-  ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle']
+  ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['ammo','Ammo'], ['crafts','Crafts'], ['cultist','Cultist circle']
 ];
 const readyIndices = new Set();
 const loadingIndices = new Set();
@@ -377,7 +379,7 @@ function readProfile(fallback) {
     ownedKeys:[],receivedQuestKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:[],
     [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, clearedQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
-    watchlist:[], watchTargets:{}
+    watchlist:[], watchTargets:{}, progressRecap:[]
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
@@ -399,6 +401,7 @@ function readProfile(fallback) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
     }
     initial.watchTargets = normalizeWatchTargets(saved.watchTargets,initial.watchlist);
+    initial.progressRecap = normalizeProgressRecap(saved.progressRecap);
     const assigned = new Set();
     for (const key of questStates) {
       initial[key] = initial[key].filter(id => !assigned.has(id));
@@ -505,7 +508,8 @@ function applyProfileChange(latest, previous, patch) {
 }
 function update(patch, traderMeasurements) {
   const previous = state;
-  if ((hostedProfile.status().authenticated || previous.companionStreamId || typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
+  if ((hostedProfile.status().authenticated || previous.companionStreamId || typeof patch === 'function'
+    || Object.hasOwn(patch,'hideoutLevels') || editsStoryBranch(previous,patch)) && window.navigator.locks) {
     const key = storageKey;
     return window.navigator.locks.request(key + '.journal-write',() => {
       if (key === storageKey && !pendingMode) saveChange(previous,patch,traderMeasurements);
@@ -536,6 +540,7 @@ function saveChange(previous,patch,traderMeasurements) {
   state = applyProfileChange(latest,previous,protectManualQuestLogEdits(previous,patch));
   recordManualQuestTimes(latest,state,patch);
   if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);
+  state.progressRecap = recordProgressRecap(data,latest,state,patch);
   if (['activeQuests','failedQuests','completedQuests','completedObjectives','traderLevels','traderStanding','level','confirmedGates'].some(key => Object.hasOwn(patch,key))) {
     state.raidReport = updateRaidReport(data,latest,state,'journal');
   }
@@ -565,6 +570,7 @@ async function recordShoppingBuild(pin) {
     const patch = shoppingBuildPatch({data,state:latest,mode,readOnly:false,traderProgress:traders},pin);
     if (!patch) { state = latest; renderPage(); return false; }
     state = applyProfileChange(latest,latest,patch);
+    state.progressRecap = recordProgressRecap(data,latest,state,patch);
     saveProfile();
     return true;
   }
@@ -577,6 +583,7 @@ async function commitQuestLog(key, makePlan, durableOnly = false) {
     const plan = makePlan(latest);
     if (!plan || !Object.keys(plan.patch).length) return plan;
     const next = applyProfileChange(latest,latest,plan.patch);
+    next.progressRecap = recordProgressRecap(data,latest,next,plan.patch);
     if (plan.rows?.some(row => row.action === 'apply')) next.raidReport = updateRaidReport(data,latest,next,'log');
     // Keep progress and replay receipts together. Failed storage leaves the journal untouched.
     localStorage.setItem(key,JSON.stringify(next));
@@ -665,7 +672,7 @@ function renderPage() {
   const views = {
     squad: [renderSquad,bindSquad], modifiers: [renderSeasonModifiers,bindSeasonModifiers], hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
     dashboard: [renderOverview,bindDebrief], companion:[renderCompanion,bindCompanion], skills: [renderProgress,bindProgress],
-    market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
+    ammo: [renderGameAmmo,bindGameAmmo], market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
   };
   const questViews = {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],

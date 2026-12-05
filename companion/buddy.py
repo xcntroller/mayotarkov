@@ -15,7 +15,7 @@ import desktop_style as theme
 from log_sync_window import LogSync
 from journal_link import JournalLink
 from companion_core import (CATEGORIES, POOL_LABELS, allocation_sections, confidence, cursor_region, drag_region, export_detail_level, export_time, flea_label,
-                            group_quantity, load_pack, market_gate, matches, money, price_candidate_line, read_settings,
+                            group_quantity, load_pack, loot_order, loot_priority, loot_value_label, market_gate, matches, money, price_candidate_line, read_settings,
                             reserve_summary, sales, scan_feedback, scan_scale, source_notes, source_rows, source_title, stash_groups, valid_region, write_settings)
 
 from stash_choices import stash_decisions
@@ -45,6 +45,7 @@ class Companion:
         self.variants = []
         self.groups = {}
         self.decisions = {}
+        self.priorities = {}
         self.last_price = self.unmatched_stash = None
         self.hud = self.selector = None
         theme.configure(root)
@@ -52,6 +53,7 @@ class Companion:
         self.status = tk.StringVar()
         self.reuse = tk.BooleanVar(value=self.config["reuse_region"])
         self.include_future = tk.BooleanVar(value=self.config["include_future"])
+        self.sort_loot = tk.BooleanVar(value=self.config["sort_loot"])
         self.shortcuts = tk.StringVar()
         self.scan_count = tk.StringVar()
         self.selected_name = tk.StringVar(value="Item details")
@@ -94,6 +96,7 @@ class Companion:
         self.variant_button = ttk.Button(section, command=self.review_variant)
         self.scope_toggle = ttk.Checkbutton(section, text="Include Hideout Next", variable=self.include_future, command=self.change_scope)
         self.scope_toggle.pack(side="right")
+        ttk.Checkbutton(section, text="Loot priority", variable=self.sort_loot, command=self.change_loot_order).pack(side="right", padx=8)
         workspace = ttk.Frame(body)
         workspace.pack(fill="both", expand=True)
         workspace.columnconfigure(0, weight=3, minsize=320)
@@ -101,9 +104,9 @@ class Companion:
         workspace.rowconfigure(0, weight=1)
         table = ttk.Frame(workspace, style="Panel.TFrame")
         table.grid(row=0, column=0, sticky="nsew", padx=(0, 9))
-        columns = ["name", "count", "decision"]
+        columns = ["name", "count", "value", "decision"]
         self.table = ttk.Treeview(table, columns=columns, show="headings", selectmode="browse", height=7)
-        for col,label,width,minimum in zip(columns,["Item", "Qty", "Keep / Sell"],[280,55,125],[120,45,95]):
+        for col,label,width,minimum in zip(columns,["Item", "Qty", "₽ / slot", "Keep / Sell"],[230,48,110,125],[100,40,75,95]):
             self.table.heading(col, text=label, anchor="center" if col == "count" else "w")
             self.table.column(col, width=width, minwidth=minimum, stretch=col != "count", anchor="center" if col == "count" else "w")
         self.table.tag_configure("alternate", background=theme.ROW_ALT)
@@ -162,6 +165,11 @@ class Companion:
 
     def change_scope(self):
         self.config["include_future"] = self.include_future.get()
+        self.save_preferences()
+        self.draw_rows(self.selected(), preserve_view=True)
+
+    def change_loot_order(self):
+        self.config["sort_loot"] = self.sort_loot.get()
         self.save_preferences()
         self.draw_rows(self.selected(), preserve_view=True)
 
@@ -468,10 +476,10 @@ class Companion:
             self.price_review.configure(state="normal")
             scale = scan_scale(diagnostic, self.config["cell_size"])
             if rows:
-                lines = [price_candidate_line(self.items[row["itemId"]], row, self.pack) for row in rows[:3]]
+                lines = [price_candidate_line(self.items[row["itemId"]], row, self.pack, include_future=self.include_future.get()) for row in rows[:3]]
                 first = self.items[rows[0]["itemId"]]
                 if len(rows) == 1:
-                    lines.append((market_gate(self.pack) or reserve_summary(first)) + f" · Access at export {export_time(self.pack)}")
+                    lines.append((market_gate(self.pack) or reserve_summary(first, self.include_future.get())) + f" · Access at export {export_time(self.pack)}")
                 self.toast(f"Price candidates · {mode} · {scale}", "\n\n".join(lines), point)
                 self.status.set(f"Last price lookup: {first['name']} · {confidence(rows[0])}. {details} Open Last price to check the item.")
             elif variant:
@@ -523,11 +531,16 @@ class Companion:
                                        else "Link your journal or open a character file to scan a stash."))
             self.empty.place(relx=.47, rely=.5, anchor="center")
         self.decisions = stash_decisions(self.items, self.groups, self.include_future.get(), archived=bool(market_gate(self.pack)))
-        for index, (item_id, group) in enumerate(self.groups.items()):
+        self.priorities = {item_id:loot_priority(self.items[item_id], group, self.decisions[item_id], self.pack)
+                           for item_id, group in self.groups.items()}
+        ordered = sorted(self.groups, key=lambda item_id: loot_order(self.priorities[item_id])) if self.sort_loot.get() else self.groups
+        for index, item_id in enumerate(ordered):
+            group, priority = self.groups[item_id], self.priorities[item_id]
             self.table.insert("", "end", iid=item_id, tags=("alternate",) if index % 2 else (),
-                              values=(self.items[item_id]["name"], group_quantity(group), self.decisions[item_id]["label"]))
+                              values=(self.items[item_id]["name"], group_quantity(group),
+                                      money(priority["value"]["perSlot"]) if priority["value"] else "—", self.decisions[item_id]["label"]))
         if self.groups:
-            key = selected if selected in self.groups else next(iter(self.groups))
+            key = selected if selected in self.groups else next(iter(ordered))
             self.table.selection_set(key)
             if preserve_view:
                 self.table.yview_moveto(first_visible)
@@ -561,7 +574,7 @@ class Companion:
             return
         self.previous_click = target
         item_id, column, _ = target
-        if double or column == "#3":
+        if double or column == "#4":
             self.previous_click = None
             self.table.selection_set(item_id)
             self.open_allocation()
@@ -591,6 +604,8 @@ class Companion:
                         self.detail.insert("end", f"{CATEGORIES.get(key, 'Journal')}   {row['keep']['total']}\n")
                 if decision.get("held"):
                     self.detail.insert("end", f"Conditional uses   {decision['held']}\n")
+            priority = self.priorities[item_id]
+            field("Loot priority", priority["label"] + "\n" + loot_value_label(priority["value"]))
             gate = market_gate(self.pack)
             if gate:
                 field("Market",gate)
@@ -661,6 +676,9 @@ class Companion:
                         if notes:
                             detail.insert("end"," · ".join(notes) + "\n", "detail")
                 detail.configure(state="disabled")
+        priority = self.priorities[item_id]
+        overview.insert("end","Loot priority\n", "heading")
+        overview.insert("end", priority["label"] + "\n" + loot_value_label(priority["value"]) + "\n")
         if not gate:
             trader, _, flea = sales(item, self.pack)
             overview.insert("end","Value per item\n", "heading")
@@ -775,7 +793,7 @@ class Companion:
                     return
                 item = found[selected[0]]
                 observed = next((r for r in self.last_price["rows"] if r["itemId"] == item["id"]), {"method":"manual"})
-                quote.set(price_candidate_line(item, observed, self.pack) + "\n" + reserve_summary(item))
+                quote.set(price_candidate_line(item, observed, self.pack, include_future=self.include_future.get()) + "\n" + reserve_summary(item,self.include_future.get()))
             results.bind("<<ListboxSelect>>", show_price)
             ttk.Label(box, textvariable=quote, wraplength=410).pack(anchor="w", pady=6)
             search()

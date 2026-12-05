@@ -16,6 +16,20 @@
   "ownedKeys": { "type": "array", "items": { "type": "string", "minLength": 1 } },
   "receivedQuestKeys": { "type": "array", "items": { "type": "string", "minLength": 1 } },
   "watchTargets": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 } },
+  "progressRecap": {
+    "type": "array",
+    "maxItems": 4096,
+    "items": {
+      "type": "object",
+      "properties": {
+        "at": { "type": "integer", "minimum": 1, "maximum": 8640000000000000 },
+        "metric": { "enum": ["task", "skill", "hideout", "reputation"] },
+        "id": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$" },
+        "delta": { "type": "integer", "minimum": -1000000000, "maximum": 1000000000 }
+      },
+      "required": ["at", "metric", "id", "delta"]
+    }
+  },
   "watchlist": { "type": "array", "items": { "type": "string", "minLength": 1 } },
   "confirmedGates": { "type": "array", "items": { "type": "string", "minLength": 1 } },
   "hideoutPins": { "type": "array", "items": { "type": "string", "minLength": 1 } },

@@ -27,7 +27,7 @@ test('irrelevant journal edits and simultaneous publishers reuse one calculation
     return {z:3,sub:{y:true,a:'₽'},generatedAt:iso(ms),counter:'stable'};
   }});
   const a=snapshot(ctx);
-  assert.equal(snapshot({...ctx,state:{...ctx.state,watchlist:['bolts'],watchTargets:{bolts:40000},keyLootRuns:[{amount:10}],questLogReceipts:{neverExport:'private'}}}),a);
+  assert.equal(snapshot({...ctx,state:{...ctx.state,watchlist:['bolts'],watchTargets:{bolts:40000},progressRecap:[{at:start,metric:'task',id:'test',delta:1}],keyLootRuns:[{amount:10}],questLogReceipts:{neverExport:'private'}}}),a);
   const first=await a;
   assert.equal(builds,1);
   assert.deepEqual(JSON.parse(first.json),first.pack);

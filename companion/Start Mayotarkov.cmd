@@ -3,6 +3,11 @@ setlocal
 cd /d "%~dp0"
 set "MAYOTARKOV_ENV=%LOCALAPPDATA%\Mayotarkov\Companion\venv-v1"
 if exist "%MAYOTARKOV_ENV%\Scripts\pythonw.exe" goto dependencies
+rem A Python venv cannot be moved. Reuse an existing installation at its original path.
+if exist "%LOCALAPPDATA%\TarkovBuddy\Companion\venv-v1\Scripts\pythonw.exe" (
+  set "MAYOTARKOV_ENV=%LOCALAPPDATA%\TarkovBuddy\Companion\venv-v1"
+  goto dependencies
+)
 echo Preparing the local Mayotarkov companion...
 for %%V in (3.12 3.13 3.11) do (
   py -%%V -c "import tkinter,struct; assert struct.calcsize('P') == 8" >nul 2>nul && (

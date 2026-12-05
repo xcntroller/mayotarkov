@@ -183,9 +183,24 @@ class Host(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         with sqlite3.connect(backup) as copy:
             self.assertEqual(copy.execute("SELECT max(revision) FROM backups").fetchone()[0], 2)
+        later = {**BACKUP, "characters": {"pve": {"name": "After backup"}}}
+        offline = self.save(later, base=2)
         self.stop()
+        backup.replace(self.data / "mayotarkov.sqlite3")
         self.start()
         self.assertEqual(self.browser("GET", "/profile")["profile"], other)
+        restored = self.save(BACKUP, base=2)
+        self.assertEqual(restored["revision"], offline["revision"])
+        self.assertNotEqual(restored["digest"], offline["digest"])
+        self.assertEqual(
+            self.browser("GET", "/profile?since=3&digest=" + offline["digest"])["profile"], BACKUP
+        )
+        self.browser(
+            "PUT",
+            "/profile",
+            {"baseRevision": 3, "baseDigest": offline["digest"], "profile": later},
+            409,
+        )
 
     def test_concurrent_profiles_keep_both_sides_of_conflict(self):
         self.save()

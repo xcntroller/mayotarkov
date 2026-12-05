@@ -14,9 +14,32 @@ export function priceObservations(rows, until, seasonStart = 0) {
     if (!Number.isSafeInteger(time) || time < since || time > until) continue;
     const low = Number.isFinite(row.priceMin) && row.priceMin > 0 ? row.priceMin : null;
     const price = Number.isFinite(row.price) && row.price > 0 ? row.price : null;
-    if (low !== null || price !== null) byTime.set(time, { time, low, price });
+    const count = row.offerCount;
+    const hasCount = Number.isSafeInteger(count) && count >= 0;
+    if (low !== null || price !== null || hasCount) {
+      byTime.set(time, {time, low, price, ...(hasCount && {offerCount:count})});
+    }
   }
   return [...byTime.values()].sort((a, b) => a.time - b.time);
+}
+
+// One range per UTC day keeps frequently scanned hours from dominating the display.
+export function dailyListingRanges(points, scan) {
+  if (!Number.isFinite(scan)) return [];
+  const firstDay = Math.floor(scan / DAY) - 6;
+  const byDay = new Map();
+  for (const point of points || []) {
+    if (!Number.isSafeInteger(point?.time) || point.time > scan) continue;
+    const day = Math.floor(point.time / DAY);
+    const count = point.offerCount;
+    if (day < firstDay || !Number.isSafeInteger(count) || count < 0) continue;
+    const range = byDay.get(day);
+    if (range) {
+      range.low = Math.min(range.low, count);
+      range.high = Math.max(range.high, count);
+    } else byDay.set(day, {day:day * DAY, low:count, high:count});
+  }
+  return [...byDay.values()].sort((a,b) => b.day-a.day);
 }
 
 export async function loadPriceHistory(data, itemId, { fetcher = fetch, signal } = {}) {

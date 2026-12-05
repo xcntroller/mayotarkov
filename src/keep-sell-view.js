@@ -1,5 +1,6 @@
 import { allocateHoldings, createKeepSellPlanner } from './keep-sell.js';
 import { esc, formatMoney, icon } from './ui.js';
+import { lootSlotQuote, lootNeed } from './loot-priority.js';
 
 const format = new Intl.NumberFormat('en-US');
 const date = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'});
@@ -38,7 +39,8 @@ function decision(advice, future, entered) {
     const extra = Math.min(eligible,task.count);
     return extra > 0 ? [`<p class="ks-note">${esc(task.objective)} · ${esc(task.label)} · up to ${count(extra)} surplus ${extra === 1 ? 'copy' : 'copies'}</p>`] : [];
   }).join('') : '';
-  return `<div class="ks-decision"><div><strong>${title}</strong><span>${reserveLine(target) || 'For the selected plan'}</span>${review}</div>${allocation}</div>${saleNotes}`;
+  const priority=lootNeed(advice,stock,future);
+  return `<p class="ks-priority">Loot priority · <b>${esc(priority.label)}</b></p><div class="ks-decision"><div><strong>${title}</strong><span>${reserveLine(target) || 'For the selected plan'}</span>${review}</div>${allocation}</div>${saleNotes}`;
 }
 
 function reasonRow(row) {
@@ -62,14 +64,20 @@ function sources(advice, future) {
     <ul>${rows.map(reasonRow).join('')}</ul></details>`).join('');
 }
 
-function payout(advice) {
+function payout(advice,item) {
   const {trader,flea,caution}=advice.sale;
   const traderName=trader ? esc(trader.vendor)+(trader.currency==='RUB' ? '' : ' · '+count(trader.nativePrice)+' '+esc(trader.currency)+' equivalent') : 'No accessible cash quote';
   const scanned=Date.parse(flea.scannedAt);
   let fleaTerms=flea.reason;
   if (flea.access && flea.fee!==null) fleaTerms=[fleaTerms,formatMoney(flea.gross)+' ask less '+formatMoney(flea.fee)+' listing fee'].filter(Boolean).join(' · ');
+  const ordinary=lootSlotQuote(item,advice.sale);
+  const found=lootSlotQuote(item,advice.sale,true);
+  const slotText=quote=>quote ? formatMoney(quote.value)+' · '+quote.source+' · '+date.format(quote.at)+' UTC' : '—';
+  const differs=found && (!ordinary || found.value!==ordinary.value);
   return `<div class="ks-payouts"><div><span>Best trader payout</span><strong>${trader ? formatMoney(trader.net) : '—'}</strong><small>${traderName}</small></div>
     <div><span>Flea after fee</span><strong>${flea.access ? formatMoney(flea.net) : '—'}</strong><small>${esc(fleaTerms)}</small></div></div>
+    <p class="ks-priority ks-value">Value per slot (one unit)<strong>${esc(slotText(ordinary))}</strong>${differs ? `<small>FiR · ${esc(slotText(found))}</small>` : ''}
+    ${item?.stackMaxSize>1 ? '<small>Stack value depends on the actual quantity.</small>' : ''}</p>
     <p class="ks-note">Per unit · ${esc(flea.quality)}${Number.isFinite(scanned) ? ' · '+date.format(scanned)+' UTC' : ''}. ${esc(caution)}</p>`;
 }
 
@@ -85,7 +93,7 @@ export function renderKeepSell(ctx,id) {
     <details class="ks-quantities"><summary>${icon('boxes',15)} ${hadStock ? 'Check recorded quantities' : 'Enter quantities on hand'}</summary>
     <p>${hadStock ? 'Starts with your recorded hideout stock. ' : ''}Enter the copies you want to check. Adjust these counts for this calculation.</p>
     <div class="ks-inputs">${Object.entries(origins).map(([key,label])=>`<label>${label}<input type="number" step="1" min="0" inputmode="numeric" placeholder="—" data-ks-count="${key}" value="${entered[key]??''}"></label>`).join('')}</div></details>
-    <div data-ks-sources>${sources(advice,false)}</div>${payout(advice)}</section>`;
+    <div data-ks-sources>${sources(advice,false)}</div>${payout(advice,ctx.data.items.find(item=>item.id===id))}</section>`;
 }
 
 export function bindKeepSell(ctx,container,opts) {

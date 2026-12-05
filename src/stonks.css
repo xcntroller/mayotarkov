@@ -8,6 +8,7 @@
 .st-source strong{font:600 .94rem var(--body)}
 .st-source span,.st-source small,.st-result-heading>span,.st-pages>span{color:var(--muted);font:.75rem/1.5 var(--mono)}
 .st-refresh{border:0;background:transparent;color:var(--accent);cursor:pointer;padding:0;display:inline-flex;gap:.32rem;align-items:center;font:500 .85rem/1.4 var(--body)}
+.st-notice-toggle{min-height:1.75rem;margin-top:.25rem}
 .st-refresh:disabled{color:var(--muted);cursor:wait}
 .st-notice,.st-season{border-left:2px solid var(--accent);background:var(--panel);padding:.75rem 1rem;margin:0 0 1rem;color:var(--text)}
 .st-season{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;font-size:.88rem}

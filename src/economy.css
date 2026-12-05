@@ -380,3 +380,22 @@
 .ec-purchase span { font-family:var(--mono); }
 .ec-barter ul { list-style:none; margin:.1rem 0 .5rem 1rem; padding:0; }
 .ec-barter button { color:var(--accent); overflow-wrap:anywhere; }
+
+.ec-chain { grid-column:1/-1; border-top:1px solid var(--line); padding:.75rem 0; min-width:0; }
+.ec-chain summary { color:var(--accent); cursor:pointer; font-weight:600; }
+.ec-chain-summary { margin:.9rem 0 .5rem; }
+.ec-chain-totals { display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; margin:.5rem 0 1rem; }
+.ec-chain-totals dt,.ec-chain-plan small { color:var(--muted); font-size:.82rem; }
+.ec-chain-totals dd { margin:.25rem 0 0; font:600 .95rem var(--mono); }
+.ec-chain-plan { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem 1.5rem; }
+.ec-chain-plan h4 { font-size:.9rem; margin:0 0 .5rem; }
+.ec-chain-plan ul,.ec-chain-steps { padding-left:1.2rem; margin:.3rem 0 1rem; }
+.ec-chain-plan li { overflow-wrap:anywhere; margin:.45rem 0; }
+.ec-chain-plan small { display:block; line-height:1.4; }
+.ec-chain-purchases { list-style:none; padding-left:0 !important; }
+.ec-chain-purchases li { display:flex; justify-content:space-between; gap:.5rem; }
+.ec-chain-purchases span { min-width:0; }
+.ec-chain-purchases strong { flex:none; font-size:.88rem; }
+@container economy (max-width:42rem) {
+  .ec-chain-plan { grid-template-columns:1fr; }
+}

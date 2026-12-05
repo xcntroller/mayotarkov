@@ -57,9 +57,11 @@ test('listing history retains zero, days with counts only and independent daily 
     {timestamp:end,offerCount:0}, {timestamp:end-60_000,price:200,offerCount:12},
     {timestamp:end-day,offerCount:'8',price:100}, {timestamp:end-2*day,offerCount:4},
     {timestamp:end-7*day,offerCount:111}, {timestamp:end+1,offerCount:198},
+    {timestamp:end-3*day,price:150,offerCount:102,offerCountMin:3},
   ];
   const points=priceObservations(rows,end);
   assert.equal(points.find(point => point.time === end).offerCount,0);
+  assert.deepEqual(points.find(point => point.time === end-3*day),{time:end-3*day,low:null,price:150});
   assert.deepEqual(dailyListingRanges(points,end),[
     {day:Date.UTC(2026,11,4),low:0,high:12}, {day:Date.UTC(2026,11,2),low:4,high:4},
   ]);

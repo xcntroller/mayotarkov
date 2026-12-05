@@ -15,7 +15,8 @@ export function priceObservations(rows, until, seasonStart = 0) {
     const low = Number.isFinite(row.priceMin) && row.priceMin > 0 ? row.priceMin : null;
     const price = Number.isFinite(row.price) && row.price > 0 ? row.price : null;
     const count = row.offerCount;
-    const hasCount = Number.isSafeInteger(count) && count >= 0;
+    // Archived daily rows publish an average and minimum, with no observed maximum.
+    const hasCount = !Object.hasOwn(row,'offerCountMin') && Number.isSafeInteger(count) && count >= 0;
     if (low !== null || price !== null || hasCount) {
       byTime.set(time, {time, low, price, ...(hasCount && {offerCount:count})});
     }

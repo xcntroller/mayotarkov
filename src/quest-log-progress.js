@@ -235,7 +235,8 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     let manualAt = state.manualQuestTimes?.[id] || 0;
     const clearedAt = state.clearedQuestTimes?.[id];
     if (approved && current === 'completed' && event.status === current && selected.completionTime &&
-      !draft.questCompletedAt?.[id] && !old && clearedAt >= selected.completionTime && action === 'unchanged') {
+      !draft.questCompletedAt?.[id] && (!old || old.status !== 'completed' && event.time > old.time) &&
+      clearedAt >= selected.completionTime && action === 'unchanged') {
       manualAt = Math.max(manualAt,clearedAt);
       reason = 'You cleared the hand-in time after this notification.';
       resolvable = true;

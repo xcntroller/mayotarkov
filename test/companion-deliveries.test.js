@@ -94,7 +94,8 @@ test('changing an actual story choice records the time on its owning chapter',()
 });
 
 test('honors an explicitly cleared hand-in date while filling an untouched missing time',async()=>{
-  const c=setup({completedQuests:[quest,other],completedObjectives:{[quest]:['manual step']},questCompletedAt:{}});
+  const c=setup({completedQuests:[quest,other],completedObjectives:{[quest]:['manual step']},questCompletedAt:{},
+    questLogReceipts:{[quest]:{time:time-2000,status:'active',owned:false}}});
   recordManualQuestTimes({...c.state,questCompletedAt:{[quest]:time-100}},c.state,{questCompletedAt:{}},time+1000);
   await c.receiver.receive(inbox(event(quest,'completed'),event(other,'completed')),c.scope);
   assert.equal(c.state.questCompletedAt[quest],undefined);assert.equal(c.state.questCompletedAt[other],time);

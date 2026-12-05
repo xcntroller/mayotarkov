@@ -109,6 +109,7 @@ export function questScopes(quests, state, statuses, mode, storySeasonVerified =
 
 function condition(objective, need, route) {
   if (route?.pendingPath) return 'If you choose “' + route.pendingPath + '”';
+  if (route?.requiredOnPath && route.activePath) return '';
   if (objective.endingId && !route?.sharedEnding && !route?.activePath) return objective.section || 'Ending-specific';
   if (need.condition) return need.condition;
   return objective.optional ? 'Optional objective' : '';
@@ -139,7 +140,8 @@ function questDemands(quest, state, scope) {
       const restrictions = conditionText(need);
       const stepCondition = condition(objective,need,route);
       const row = {id:quest.id + '/' + objective.id + '/' + index, quest, objective, need, ids, itemKey, count,
-        restrictions, stepCondition, conditional:stepCondition || scope, checked:checked.has(objective.id)};
+        restrictions, stepCondition, requiredPath:route?.requiredOnPath ? route.activePath : '',
+        conditional:stepCondition || scope, checked:checked.has(objective.id)};
       const stepScope = [quest.kind === 'story' ? objective.sourceQuestId : '', objective.endingId];
       row.pairKey = need.batchId ? 'batch:' + need.batchId
         : JSON.stringify([itemKey,count,restrictions,stepScope,typeof need.foundInRaid === 'boolean' ? need.foundInRaid : null]);
@@ -333,8 +335,11 @@ function breakdown(ctx, group, view) {
 
 function stepText(ctx, step, row) {
   const notes = [];
-  if (step.objective.optional) notes.push('optional');
-  if (step.need.condition && step.need.condition !== row.conditional) notes.push(step.need.condition);
+  if (step.requiredPath) notes.push('Required for “' + step.requiredPath + '”');
+  else {
+    if (step.objective.optional) notes.push('optional');
+    if (step.need.condition && step.need.condition !== row.conditional) notes.push(step.need.condition);
+  }
   const fir = firOf(step.need.foundInRaid);
   if (fir !== row.fir) notes.push(firLabels[fir]);
   return `<p>${step.checked ? ctx.icon('check',13) + ' ' : ''}${ctx.esc(step.objective.description)}${notes.length ? ' <small>(' + ctx.esc(notes.join(' · ')) + ')</small>' : ''}</p>`;

@@ -168,6 +168,7 @@ test('unchecked custody dependencies in The Ticket are labeled and excluded from
   const baseline = el('progress').max;
   ctx.update({ storyChoices: { [caseGroup.id]: given.id } });
   assert.equal(el('progress').max, baseline + later.objectiveIds.length);
+  for (const id of later.requiredOnPathIds) assert.match(step(id).closest('label').textContent, /Required on this path/);
   assert.equal(step(later.objectiveIds[0]).disabled, false);
   ctx.update({ storyChoices: { [caseGroup.id]: 'keep-case' } });
   assert.equal(el('progress').max, baseline);

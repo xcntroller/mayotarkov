@@ -77,12 +77,16 @@ test('keeping the case removes the Lightkeeper recovery supplies from shopping a
   ctx.data = {...data,items:[{id:yellowFlare,name:'Yellow signal flare'},{id:blueFolders,name:'Blue Folders'}]};
   const supplies = () => collectNeededItems(ctx.data,ctx.state).filter(row => row.quest.id === ticket.id);
   assert.ok(supplies().some(r => r.ids.includes(blueFolders)));
+  assert.equal(keepSellAdvice(ctx,blueFolders).reserve.total,0);
   assert.ok(keepSellAdvice(ctx,yellowFlare).reasons.some(r => r.id === ticket.id));
   ctx.state.storyChoices = choice('keep-case');
   assert.ok(!supplies().some(r => r.ids.includes(blueFolders)));
   assert.ok(!keepSellAdvice(ctx,yellowFlare).reasons.some(r => r.id === ticket.id));
   ctx.state.storyChoices = choice('give-prapor');
-  assert.ok(supplies().some(r => r.ids.includes(blueFolders)));
+  assert.equal(supplies().find(r => r.ids.includes(blueFolders)).conditional,'');
+  assert.equal(keepSellAdvice(ctx,blueFolders).reserve.total,3);
+  assert.equal(keepSellAdvice(ctx,yellowFlare).reserve.total,1);
+  assert.match(keepSellAdvice(ctx,blueFolders).reasons[0].note,/Required for “Give the case to Prapor”/);
 });
 
 test('debrief restores keyboard focus after an asynchronous story save rerenders the checklist', async () => {

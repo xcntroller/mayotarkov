@@ -69,6 +69,13 @@
                 "67bc7afbff2e9e386993ea66",
                 "68dacb518adba673600f2536",
                 "68e1d036248463ac81787373"
+              ],
+              "requiredOnPathIds": [
+                "67bc79d9d5807d6fa5b18466",
+                "67bc79ed0e70fe1ee20ca3eb",
+                "67bc7aeb828af7a5f180b291",
+                "67bc7afbff2e9e386993ea66",
+                "68e1d036248463ac81787373"
               ]
             }
           ],
@@ -269,8 +276,7 @@
             "691e693540966bb93bd1d6a6",
             "68f0cfd10cac71bba872ec3e",
             "68f018886f7970e2c2cb4db7",
-            "68f0154a0066922971815219",
-            "68f27802133262374f6aa07e"
+            "68f0154a0066922971815219"
           ],
           "evidenceIds": [
             "691e693540966bb93bd1d6a6",
@@ -317,6 +323,7 @@
           "id": "full",
           "label": "Deliver the full major-evidence set",
           "objectiveIds": [
+            "68f27802133262374f6aa07e",
             "68e90a73a3d110355b03e3a4",
             "68ead7cf17dfeaf7227a5a66",
             "68f107ca9efb74c9cf93f699",

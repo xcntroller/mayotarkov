@@ -162,7 +162,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     const current = statusOf(state,id);
     const old = receipts[id];
     let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve);
-    if (quest.kind === 'story' && event.status === 'completed' && current !== 'completed') {
+    if ((action === 'apply' || resolvable) && quest.kind === 'story' && event.status === 'completed' && current !== 'completed') {
       const block = storyCompletionBlock(draft,id,selected.completionTime);
       if (block) [action,reason,resolvable] = ['conflict',block,false];
     }

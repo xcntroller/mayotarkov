@@ -24,6 +24,7 @@ function reasonFor(row) {
   const uncertain = row.conditional || alternatives || findOnly || !quantity(row.count);
   const notes = [station ? (pinned ? 'Pinned upgrade' : row.next ? 'Next upgrade' : 'Later upgrade') : row.active ? 'Active quest' : 'Future quest'];
   if (row.conditional) notes.push(row.conditional);
+  if (row.requiredPath) notes.push('Required for “' + row.requiredPath + '”');
   if (alternatives) notes.push('One of ' + row.options.length + ' eligible items');
   if (findOnly) notes.push('Collection step only');
   if (!quantity(row.count)) notes.push('Quantity unlisted');

@@ -230,6 +230,20 @@ test('route-dependent materials identify the prior chapter while shared Terminal
   const active = storyObjectiveRoute(selected,dependent.chapterId,dependent.objectiveIds[0]);
   assert.equal(active.activePath,option.label);
   assert.equal(active.pendingPath,undefined);
+  const required = dependent.requiredOnPathIds[0];
+  assert.ok(required);
+  assert.equal(storyObjectiveRoute(selected,dependent.chapterId,required).requiredOnPath,true);
+  assert.equal(storyObjectiveRoute(state,dependent.chapterId,required).requiredOnPath,false);
   const ending = chapterChoices(state,dependent.chapterId).find(g => g.id === 'ticket-ending');
   assert.equal(storyObjectiveRoute(state,ending.chapterId,ending.sharedObjectiveIds[0]).sharedEnding,true);
+});
+
+test('a replay superseded by a manual correction remains ignored when a later choice is incompatible', () => {
+  const state = {...blank(),activeQuests:[id],completedObjectives:{[id]:[given,kept]},
+    questLogReceipts:{[id]:{status:'completed',time:100,owned:false}}};
+  const data = {source:{mode:'pve'},quests:[falling]};
+  const event = {questId:id,profile:'pmc',mode:'pve',status:'completed',time:100,timeSource:'message'};
+  const replay = planQuestLogImport(data,state,[event],{mode:'pve',profile:'pmc',now:1_000});
+  assert.equal(replay.rows[0].action,'unchanged');
+  assert.deepEqual(replay.patch,{});
 });

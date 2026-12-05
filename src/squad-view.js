@@ -44,7 +44,7 @@ function comparisonMarkup(ctx, summary, people) {
   </div>`;
 }
 function hostedTools(state,ctx) {
-  if (state.owner) return `<section class="squad-section"><div class="squad-heading"><h3>${esc(state.roomName || 'Create a squad')}</h3><button type="button" data-squad-refresh class="btn">Refresh progress</button></div>
+  if (state.owner) return `<section class="squad-section"><div class="squad-heading"><h2>${esc(state.roomName || 'Create a squad')}</h2><button type="button" data-squad-refresh class="btn">Refresh progress</button></div>
     <p class="squad-note">Share one invite link with your friends. They join from their own browser and choose which character to share.</p>
     <form data-squad-room class="squad-actions">
       <label>Squad name <input name="name" type="text" maxlength="60" required value="${esc(state.roomName || '')}"></label>
@@ -58,7 +58,7 @@ function hostedTools(state,ctx) {
   if (state.sharing) {
     const sharing=state.sharing;
     const [mode,season]=sharing.scope.split('/');
-    return `<section class="squad-section"><h3>Sharing your progress</h3>
+    return `<section class="squad-section"><h2>Sharing your progress</h2>
       <p class="squad-note">Shared as <b>${esc(sharing.name)}</b> · ${esc(MODES[mode] || mode)}${season?' · Seasonal character':''}</p>
       <p>${!sharing.compatible?'Open the character you shared to resume updates.':ctx.readOnly?'This archived character does not send updates.':sharing.paused?'Automatic updates paused.':'Automatic updates enabled while this journal is open.'}</p>
       <label class="squad-consent"><input type="checkbox" data-squad-preparation${sharing.preparation?' checked':''}> Share raid requirements and my recorded keyring with the squad owner</label>
@@ -69,7 +69,7 @@ function hostedTools(state,ctx) {
       </div></section>`;
   }
   if (ctx.readOnly) return '<p class="squad-note">Switch to an active character to share its progress.</p>';
-  return `<section class="squad-section"><h3>Join a hosted squad</h3>
+  return `<section class="squad-section"><h2>Join a hosted squad</h2>
     <p class="squad-note">${state.pendingInvite ? 'Your invitation is ready. Choose an alias and confirm sharing to join.' : 'Open an invitation link from your squad owner.'} Keep tracking your character on this browser. While sharing is enabled the host owner receives the selected character’s alias, task counts, available tasks and raid options, including updates as your progress changes. The host owner can revoke access.</p>
     <form data-squad-join class="squad-form">
       <label>Your squad name <input type="text" name="name" maxlength="40" required autocomplete="off"></label>
@@ -89,10 +89,10 @@ export function renderSquad(ctx) {
     // A missing/oversized catalogue should never stop the rest of the journal.
   }
   return `<section class="squad-page" data-squad-page>
-    <header class="squad-heading"><h2>Squad</h2><p class="squad-mine">${snapshot?`<b>${snapshot.completed} / ${snapshot.total}</b> tasks completed · Your character`:'Progress unavailable for this catalogue'}</p></header>
+    <header class="squad-heading"><h1>Squad</h1><p class="squad-mine">${snapshot?`<b>${snapshot.completed} / ${snapshot.total}</b> tasks completed · Your character`:'Progress unavailable for this catalogue'}</p></header>
     <p class="squad-note">Compare progress with friends and plan a raid for the tasks you have in common.</p>
     <section class="squad-section">
-      <div class="squad-heading"><h3>Friends</h3><span>${state.selected.length} / ${SQUAD_MAX_FRIENDS} selected</span></div>
+      <div class="squad-heading"><h2>Friends</h2><span>${state.selected.length} / ${SQUAD_MAX_FRIENDS} selected</span></div>
       ${state.members.length?`<ul class="squad-member-list">${state.members.map(row=>memberRow(row,state.selected.length)).join('')}</ul>`:'<p class="squad-note">No friend progress yet. Invite friends or import a progress snapshot below.</p>'}
       ${comparisonMarkup(ctx,summary,state.selected.length)}
     </section>

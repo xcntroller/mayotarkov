@@ -37,7 +37,7 @@ export function questHeader(ctx) {
   const tabs = Object.entries(questTabs).map(([id,label]) =>
     `<a href="${questLink(id)}" data-quest-tab="${id}"${ctx.questTab === id ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   return `<header class="quest-workspace-head"><h1>Quests</h1>
-    <button type="button" class="quest-character" data-q-profile data-overlay="profile" aria-label="View character level and faction">
+    <button type="button" class="quest-character" data-q-profile data-overlay="profile" aria-label="Level ${ctx.state.level} · ${esc(ctx.state.faction || 'Set faction')} · View character profile">
     ${icon('user-round',16)} Level ${ctx.state.level} · ${esc(ctx.state.faction || 'Set faction')} ${icon('chevron-down',13)}</button></header>
     <label class="quest-view-picker"><span>Quest view</span><select data-quest-view>${Object.entries(questTabs).map(([id,label]) => `<option value="${id}"${ctx.questTab === id ? ' selected' : ''}>${label}</option>`).join('')}</select>${icon('chevron-down',15)}</label>
     <nav class="quest-workspace-nav" aria-label="Quest tools">${tabs}</nav>`;

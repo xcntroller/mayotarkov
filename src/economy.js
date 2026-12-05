@@ -11,12 +11,16 @@ import { activeSeasonModifiers } from './season-modifiers.js';
 import { characterBuyPrice, peaceMarketNote, seasonCraftQuotes, seasonalTraderOffer } from './season-market.js';
 
 const PAGE_SIZE = 24;
-const filters = {
+const defaults = {
   market: { query: '', category: '', sort: 'name', watched: false, metOnly: false, page: 0 },
   items: { query: '', category: '', sort: 'name', watched: false, page: 0 },
   crafts: { query: '', station: '', access: 'character', maxLevel: '', maxCost: '', minRoi: '', sort: 'profitPerHour', profitable: true, limitsOpen:false, page: 0 },
   cultist: { query: '', target: 400000 },
 };
+const filters = Object.fromEntries(Object.entries(defaults).map(([route,values]) => [route,{...values}]));
+const offeringUndo = new Map();
+const offeringKey = ctx => ctx.characterKey || ctx.mode || 'regular';
+const resetFilters = '<button class="btn" type="button" data-ec-reset>Reset filters</button>';
 
 // Community-documented one-time recipes and full-condition inputs for threshold offerings.
 // https://tarkov.aquapado.com/guide/en/hideout/cultist-circle/
@@ -60,8 +64,8 @@ function search(ctx, placeholder) {
   const query = filters[ctx.route].query;
   return `<label class="ec-search">${ctx.icon('search', 17)}<input data-ec-query type="search" value="${ctx.esc(query)}" placeholder="${placeholder}" aria-label="${placeholder}"></label>`;
 }
-function empty(title, detail) {
-  return `<div class="ec-empty"><strong>${title}</strong><p>${detail}</p></div>`;
+function empty(title, detail, action = '') {
+  return `<div class="ec-empty"><strong>${title}</strong><p>${detail}</p>${action}</div>`;
 }
 function questUnlock(ctx, id) {
   if (!id) return '';
@@ -85,7 +89,7 @@ function pageHeader(title) {
 }
 function watchButton(ctx, item) {
   const active = (ctx.state.watchlist || []).includes(item.id);
-  const title = active && ctx.state.watchTargets?.[item.id] ? 'Remove from watchlist and clear buy target' : active ? 'Remove from watchlist' : 'Add to watchlist';
+  const title = active && ctx.state.watchTargets?.[item.id] ? 'Remove from watchlist · Buy target kept' : active ? 'Remove from watchlist' : 'Add to watchlist';
   return `<button type="button" class="ec-watch ${active ? 'is-on' : ''}"${ctx.readOnly ? ' disabled' : ''} data-econ-watch="${ctx.esc(item.id)}" aria-label="Watch ${ctx.esc(item.name)}" title="${title}" aria-pressed="${active}">${ctx.icon('star', 17)}</button>`;
 }
 const scanStamp = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
@@ -158,8 +162,9 @@ function catalogResults(ctx) {
     return a.name.localeCompare(b.name);
   });
   const paged = pageSlice(ctx, items);
-  if (!paged.length && matchingTarget) return empty('No matching buy targets', 'Turn off Met at last scan to see the rest of your watchlist.');
-  if (!paged.length) return empty('No matching items', f.watched ? 'Star an item to add it to your watchlist, or adjust the filters.' : 'Try a different search or category.');
+  if (!paged.length && f.watched && !watch.size) return empty('Your watchlist is empty', 'Add items you want to follow.', resetFilters.replace('Reset filters','Browse items'));
+  if (!paged.length && matchingTarget) return empty('No matching buy targets', 'Turn off Met at last scan to see the rest of your watchlist.',resetFilters);
+  if (!paged.length) return empty('No matching items', 'Try a different search or category.',f.query || f.category || f.watched ? resetFilters : '');
   if (!market) {
     return `
       <div class="ec-item-grid">${paged.map(item => `
@@ -230,7 +235,7 @@ export function renderItem(ctx, id) {
         <div>
           <div class="ec-kicker">${ctx.esc(item.category || 'Item')}</div><h2>${ctx.esc(item.name)}</h2></div>${watchButton(ctx, item)}
       </header><p class="ec-description">${ctx.esc(item.description || '')}</p>
-      ${ctx.state.watchlist?.includes(id) && (fleaAllowed(item) || ctx.state.watchTargets?.[id]) ? buyTarget(ctx,item,Date.now(),'sheet') : ''}
+      ${ctx.state.watchTargets?.[id] || ctx.state.watchlist?.includes(id) && fleaAllowed(item) ? buyTarget(ctx,item,Date.now(),'sheet') : ''}
       ${renderKeepSell(ctx,id)}
       ${renderPurchaseComparison(ctx,item)}
       <dl class="ec-metrics">${[['Flea price', fleaAllowed(item) ? money(ctx, fleaPrice(item)) : 'Restricted'], ['24h average', money(ctx, fleaAllowed(item) && positive(item.averagePrice) ? item.averagePrice : null)], ['48h change', fleaAllowed(item) ? change(item.change) : '—'], ['Base value', money(ctx, item.basePrice)], ['Dimensions', `${item.width ?? '—'} × ${item.height ?? '—'}`], ['Weight', missing(item.weight) ? '—' : `${item.weight} kg`]].map(([k,v]) => `
@@ -302,10 +307,14 @@ const craftPercent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, 
 function craftResults(ctx) {
   const access = craftAccess(ctx);
   const rows = craftRows(seasonCraftQuotes(ctx.data,activeSeasonModifiers(ctx)), access, filters.crafts);
-  if (!rows.length) return filters.crafts.access === 'character'
-    ? empty('No matching crafts in your hideout', 'Record your station levels and quest progress, adjust your filters, or browse all recipes.') +
-      '<button class="btn" type="button" data-ec-all-crafts>Browse all recipes</button>'
-    : empty('No matching crafts', 'Try a different search, adjust your limits or include unprofitable crafts.');
+  if (!rows.length) {
+    const f = filters.crafts;
+    const reset = f.query || f.station || f.maxLevel || f.maxCost !== '' || f.minRoi !== '' || !f.profitable || f.access !== defaults.crafts.access ? resetFilters : '';
+    return f.access === 'character'
+      ? empty('No matching crafts in your hideout', 'Record your station levels and quest progress, adjust your filters, or browse all recipes.',
+        '<button class="btn" type="button" data-ec-all-crafts>Browse all recipes</button>' + reset)
+      : empty('No matching crafts', 'Try a different search, adjust your limits or include unprofitable crafts.',reset);
+  }
   const paged = pageSlice(ctx, rows);
   return `<div class="ec-table-wrap"><table class="ec-table ec-craft-table" aria-label="Craft profitability">
     <thead><tr>${['Craft', 'Craft cost', 'Sale proceeds', 'Est. profit', 'Profit %', 'Profit / hour'].map(s => `<th scope="col">${s}</th>`).join('')}</tr></thead>
@@ -404,21 +413,23 @@ function plannerSearch(ctx, full) {
   const rows = plannerCandidates(ctx).filter(item => `${item.name} ${item.shortName}`.toLowerCase().includes(q));
   if (!rows.length) return empty('No matching offerings', 'Try another item from the suggested offerings.');
   return `
-    <div class="ec-offering-picks">${rows.map(item => `<button type="button" class="ec-pick"${ctx.readOnly ? ' disabled' : ''} data-ec-add="${ctx.esc(item.id)}" aria-label="Add ${ctx.esc(item.name)} to the offering table">${image(ctx, item)}<span><strong>${ctx.esc(item.name)}</strong><small>${money(ctx, item.basePrice)} base</small></span>${ctx.icon('plus', 16)}</button>`).join('')}
+    <div class="ec-offering-picks">${rows.map(item => `<button type="button" class="ec-pick"${ctx.readOnly ? ' disabled' : ''} data-ec-add="${ctx.esc(item.id)}" aria-label="Add ${ctx.esc(item.name)} · ${money(ctx, item.basePrice)} base">${image(ctx, item)}<span><strong>${ctx.esc(item.name)}</strong><small>${money(ctx, item.basePrice)} base</small></span>${ctx.icon('plus', 16)}</button>`).join('')}
     </div>`;
 }
 function offeringSlot(ctx, item, index, next) {
   const number = String(index + 1).padStart(2, '0');
-  const marker = `<small aria-hidden="true">${number}</small>`;
+  const marker = `<small aria-hidden="true">${number}</small> `;
   if (item) {
-    const label = ctx.readOnly ? `Slot ${index + 1}: ${item.name}` : `Remove ${item.name} from slot ${index + 1}`;
-    return `<button type="button" class="ec-slot filled" data-ec-remove="${index}"${ctx.readOnly ? ' disabled' : ''} aria-label="${ctx.esc(label)}" title="${ctx.esc(item.name)}">${marker}${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span class="ec-slot-remove" aria-hidden="true">×</span></button>`;
+    const label = `${number} ${item.shortName}${ctx.readOnly ? '' : ' · Remove offering'}`;
+    return `<button type="button" class="ec-slot filled" data-ec-remove="${index}"${ctx.readOnly ? ' disabled' : ''} aria-label="${ctx.esc(label)}" title="${ctx.esc(item.name)}">${marker}${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span class="ec-slot-remove" aria-hidden="true">${ctx.icon('x',14)}</span></button>`;
   }
   if (index === next && !ctx.readOnly) {
-    return `<button type="button" class="ec-slot is-next" data-ec-choose aria-label="Choose an offering for slot ${index + 1}">${marker}${ctx.icon('plus', 20)}<b>Add item</b></button>`;
+    return `<button type="button" class="ec-slot is-next" data-ec-choose aria-label="${number} Add item · Offering slot">${marker}${ctx.icon('plus', 20)}<b>Add item</b></button>`;
   }
   return `<div class="ec-slot vacant" aria-label="Slot ${index + 1} is empty">${marker}<span aria-hidden="true">·</span><b>Empty</b></div>`;
 }
+const sameOfferings = (left,right) => left?.length === right.length && right.every((id,index) => id === left[index]);
+
 function cultist(ctx) {
   const modifiers = activeSeasonModifiers(ctx);
   const purchase = item => characterBuyPrice(item,modifiers,ctx.data.fleaMarket);
@@ -426,6 +437,8 @@ function cultist(ctx) {
   const bySlug = new Map(ctx.data.items.map(i => [i.slug, i]));
   const candidates = plannerCandidates(ctx);
   const ids = savedOfferingIds(ctx, candidates);
+  const undo = offeringUndo.get(offeringKey(ctx));
+  const canUndo = !ctx.readOnly && undo && sameOfferings(ctx.state.cultistSlots,undo.replacement);
   const selected = ids.map(id => candidates.find(i => i.id === id)).filter(Boolean);
   const total = selected.reduce((sum, i) => sum + i.basePrice, 0);
   const cost = selected.every(i => positive(purchase(i))) ? selected.reduce((sum, i) => sum + purchase(i), 0) : null;
@@ -442,6 +455,7 @@ function cultist(ctx) {
       <section class="ec-ritual-table" aria-labelledby="offering-table-title">
         <header><h2 id="offering-table-title">Offering table</h2><span>${selected.length} / 5 slots</span></header>
         <div class="ec-slots" role="group" aria-label="Five offering slots">${Array.from({length: 5}, (_, index) => offeringSlot(ctx, selected[index], index, selected.length)).join('')}</div>
+        ${canUndo ? '<p class="ec-note" role="status">Offerings replaced. <button type="button" class="btn" data-ec-undo-offerings>Undo replacement</button></p>' : ''}
       </section>
       <section class="ec-threshold" aria-labelledby="sacrifice-target-title">
         <div class="ec-section-heading"><h2 id="sacrifice-target-title">Sacrifice target</h2>
@@ -457,7 +471,7 @@ function cultist(ctx) {
       <section class="ec-section ec-offering-library"><h2>Choose offerings</h2>${search(ctx, 'Search suggested offerings…')}
         <div data-ec-results>${plannerSearch(ctx, selected.length >= 5)}</div></section>
       <section class="ec-section ec-recommendations"><h2>Low-cost combinations</h2><p class="ec-note">Lowest quoted costs for reaching this target with a single item type. Selecting a combination replaces the table.</p>
-        <div class="ec-suggestion-list">${suggestions.length ? suggestions.map(s => `<button type="button" class="ec-suggestion"${ctx.readOnly ? ' disabled' : ''} data-ec-use="${ctx.esc(s.item.id)}" data-ec-count="${s.count}" title="Use this combination in the planner">${image(ctx,s.item)}<span><strong>${s.count} × ${ctx.esc(s.item.shortName)}</strong><small>${money(ctx, s.count*s.item.basePrice)} base</small></span><b>${money(ctx,s.count*s.price)}</b></button>`).join('') : empty('No priced combinations', 'Current quotes do not cover a suggested offering.')}
+        <div class="ec-suggestion-list">${suggestions.length ? suggestions.map(s => `<button type="button" class="ec-suggestion"${ctx.readOnly ? ' disabled' : ''} data-ec-use="${ctx.esc(s.item.id)}" data-ec-count="${s.count}">${image(ctx,s.item)}<span><strong>${s.count} × ${ctx.esc(s.item.shortName)}</strong><small>${money(ctx, s.count*s.item.basePrice)} base · ${ids.length ? 'Replace offerings' : 'Use combination'}</small></span><b>${money(ctx,s.count*s.price)}</b></button>`).join('') : empty('No priced combinations', 'Current quotes do not cover a suggested offering.')}
         </div><p class="ec-note">Random rewards have no guaranteed sale value.</p></section>
     </div>
     <section class="ec-section ec-fixed"><h2>One-time recipes</h2><p class="ec-note">Each recipe yields its listed reward on first use and takes 66 minutes. Margin uses the cheapest quoted input and the highest trader payout for the reward.</p>
@@ -538,23 +552,39 @@ export function bindEconomy(ctx, container) {
     ctx.rerender();
     container.querySelector(`[data-ec-filter="${key}"]`)?.focus({preventScroll:true});
   }, opts);
-  container.addEventListener('click', event => {
+  container.addEventListener('click', async event => {
     const button = event.target.closest('button');
     if (!button || button.disabled || !container.contains(button)) return;
     const d = button.dataset;
-    if ('ecAllCrafts' in d) {
+    if ('ecReset' in d) {
+      Object.assign(f,defaults[ctx.route]);
+      ctx.rerender();
+      container.querySelector('[data-ec-query]')?.focus({preventScroll:true});
+    } else if ('ecAllCrafts' in d) {
       f.access = 'all'; f.page = 0; ctx.rerender();
       container.querySelector('[data-ec-filter="access"]')?.focus({preventScroll:true});
     } else if ('econWatch' in d) {
       const watched = button.getAttribute('aria-pressed') !== 'true';
-      ctx.update(latest => setItemWatched(latest,d.econWatch,watched));
+      const doc = container.ownerDocument;
+      const hadFocus = doc.activeElement === button;
+      const stars = hadFocus ? [...container.querySelectorAll('[data-econ-watch]')] : [];
+      const position = stars.indexOf(button);
+      const neighbor = stars[position + 1]?.dataset.econWatch || stars[position - 1]?.dataset.econWatch;
+      const starById = id => container.querySelector(`[data-econ-watch="${CSS.escape(id)}"]`);
+      await ctx.update(latest => setItemWatched(latest,d.econWatch,watched));
+      if (hadFocus && doc.activeElement === doc.body) {
+        (starById(d.econWatch) || (neighbor && starById(neighbor)) ||
+          container.querySelector('[data-econ-watch], [data-ec-reset]') ||
+          container.querySelector('[data-ec-toggle="watched"], [data-dismiss]'))?.focus({preventScroll:true});
+      }
     } else if (d.ecClearTarget) {
       void saveTarget(button.closest('form'),null);
     } else if (d.ecItem) ctx.openItem(d.ecItem);
     else if (d.ecPage && f) {
       f.page = Math.max(0, f.page + Number(d.ecPage));
       ctx.rerender();
-      document.querySelector('.ec-toolbar')?.scrollIntoView({block: 'nearest'});
+      (container.querySelector(`[data-ec-page="${d.ecPage}"]:enabled`) ||
+        container.querySelector('[data-ec-page]:enabled'))?.focus();
     } else if (d.ecToggle && f && Object.hasOwn(f,d.ecToggle)) {
       f[d.ecToggle] = !f[d.ecToggle];
       if (d.ecToggle === 'watched' && !f.watched && ctx.route === 'market') f.metOnly = false;
@@ -566,16 +596,33 @@ export function bindEconomy(ctx, container) {
         return;
       }
       const ids = savedOfferingIds(ctx, plannerCandidates(ctx));
+      const key = offeringKey(ctx);
       if (d.ecAdd && ids.length < 5) {
+        offeringUndo.delete(key);
         ctx.update({cultistSlots: [...ids, d.ecAdd]});
         const next = container.querySelector(`[data-ec-add="${CSS.escape(d.ecAdd)}"]`) || container.querySelector('[data-ec-remove="4"]');
         next?.focus();
       } else if ('ecRemove' in d) {
+        offeringUndo.delete(key);
         ctx.update({cultistSlots: ids.filter((_, i) => i !== Number(d.ecRemove))});
         const next = container.querySelector(`[data-ec-remove="${Number(d.ecRemove)}"]`) || container.querySelector('[data-ec-choose]');
         next?.focus({preventScroll: true});
       } else if (d.ecUse) {
-        ctx.update({cultistSlots: Array(Number(d.ecCount)).fill(d.ecUse)});
+        await ctx.update(latest => {
+          const previous = savedOfferingIds({...ctx,state:latest},plannerCandidates(ctx));
+          const replacement = Array(Number(d.ecCount)).fill(d.ecUse);
+          if (sameOfferings(previous,replacement)) return;
+          if (previous.length) offeringUndo.set(key,{previous,replacement});
+          else offeringUndo.delete(key);
+          return {cultistSlots:replacement};
+        });
+        (container.querySelector('[data-ec-undo-offerings]') || container.querySelector('[data-ec-remove="0"]'))?.focus();
+      } else if ('ecUndoOfferings' in d) {
+        const undo = offeringUndo.get(key);
+        await ctx.update(latest => {
+          offeringUndo.delete(key);
+          if (undo && sameOfferings(latest.cultistSlots,undo.replacement)) return {cultistSlots:undo.previous};
+        });
         container.querySelector('[data-ec-remove="0"]')?.focus();
       }
     }

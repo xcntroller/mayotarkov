@@ -71,6 +71,10 @@ let storageKey = profilePrefix;
 let currentRoute, questTab, requestedQuestId;
 readRoute();
 let routeEntry = Symbol('route entry');
+let questIndexEntry = false;
+let questIndexFocus = '';
+let recoveryCharacter = '';
+let failedModePreference = true;
 let displayedReadOnly = false;
 const companionBridge = createPackLink({
   current:() => data && !pendingMode ? context() : null,
@@ -179,6 +183,7 @@ function context(journal = state) {
   return {route: currentRoute, mode, data, state:journal, squad, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
     characterKey:key,companionBridge,companionApi,hostedProfile,hostedCompanion,openVault:()=>showOverlay('vault'),ensureCompanionStream:() => ensureCompanionStream(key),
     bindCompanionReview:container => bindDeliveryReview(context(),container,deliveryJournal.resolve),unlockParams:params,recordShoppingBuild,
+    openRestock: currentRoute === 'stonks' && params.get('view') === 'restock',
     get untarDraft() {
       if (modifierView(mode,data.source.season) !== 'character') return [];
       const draftKey = storedCharacterKey('seasonal.' + KORD_SEASON_ID);
@@ -204,6 +209,7 @@ function context(journal = state) {
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability,journal); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
     questTab, eventEntry: routeEntry, eventParams: params, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
+    questIndexEntry, questIndexFocus, questFromIndex: window.history.state?.questIndexMode === mode,
     openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: params, mapEntry: routeEntry, setMapParams,
     get hideoutProgress() { return hideout ??= hideoutProgress(data,journal,this.traderProgress); },
     get traderProgress() { return traders ??= traderProgress(data,journal); },
@@ -244,10 +250,24 @@ function setTaskKind(kind) {
   const tab = kind === 'story' ? 'storyline' : 'side';
   if (tab !== questTab) navigateHash(questLink(tab));
 }
-function setSelectedQuest(id) {
+function setSelectedQuest(id, action) {
   if (!isDossier()) return;
   const target = questLink(questTab, id ? {quest:id} : {});
-  if (target !== location.hash) window.history.replaceState(window.history.state,'',target);
+  if (target === location.hash) return;
+  const entry = window.history.state;
+  const fromIndex = entry?.questIndexMode === mode;
+  if (action === 'index' && entry?.questIndexMode) {
+    if (fromIndex) window.history.back();
+    else navigateHash(target);
+    return true;
+  }
+  if (action === 'open' && !new URLSearchParams(location.hash.split('?')[1]).has('quest')) {
+    window.history.replaceState({...entry,questIndexFocus:id},'');
+    window.history.pushState({journalMode:mode,questIndexMode:mode},'',target);
+  } else {
+    if (action === 'open' && fromIndex) window.history.replaceState(entry,'',target);
+    else window.history.replaceState({journalMode:mode},'',target);
+  }
 }
 function showQuestMap(id) {
   navigateHash(questLink('map', {quest:id,mode}));
@@ -300,6 +320,14 @@ function preferredMode() {
   } catch { /* Browser storage is optional. */ }
   return 'regular';
 }
+function rememberRouteMode() {
+  const entry = window.history.state;
+  if (entry?.journalMode !== mode) window.history.replaceState({...entry,journalMode:mode},'');
+}
+function routeMode() {
+  const saved = window.history.state?.journalMode;
+  return linkedMode() || (Object.hasOwn(MODES,saved) ? saved : '');
+}
 function isSeasonReadOnly() {
   const season = data?.source.season;
   return Boolean(season && (Date.now() >= season.end || Date.now() < season.start));
@@ -334,6 +362,7 @@ async function switchMode(target, remember = true) {
   const job = ++generation;
   pendingMode = target;
   failedMode = '';
+  failedModePreference = remember;
   if (dialog.open) dialog.close();
   setNav(false);
   renderPage();
@@ -342,6 +371,7 @@ async function switchMode(target, remember = true) {
     if (job !== generation) return;
     if (next.source.mode !== target) throw new Error('Unexpected game mode in snapshot');
     useData(next);
+    rememberRouteMode();
     if (isDossier()) requestedQuestId = new URLSearchParams(location.hash.split('?')[1]).get('quest');
     if (questTab === 'map' && linkedMode() !== mode) {
       const params = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -401,7 +431,7 @@ function readProfile(fallback) {
     for (const key of [...selections, ...questStates]) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
     }
-    initial.watchTargets = normalizeWatchTargets(saved.watchTargets,initial.watchlist);
+    initial.watchTargets = normalizeWatchTargets(saved.watchTargets);
     initial.progressRecap = normalizeProgressRecap(saved.progressRecap);
     const assigned = new Set();
     for (const key of questStates) {
@@ -559,8 +589,8 @@ function saveProfile(onlySkillLevels = false) {
     storageFailed = true;
   }
   queueCompanion();
-  if (!onlySkillLevels || currentRoute !== 'skills' || previouslyFailed !== storageFailed || !refreshSkillEditor(context(),content)) renderPage();
-  if (dialog.open && overlay === 'item') fillItem();
+  if (!onlySkillLevels || currentRoute !== 'skills' || previouslyFailed !== storageFailed || !refreshSkillEditor(context(),content)) preserveInteraction(content,renderPage,false);
+  if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem,false);
 }
 async function recordShoppingBuild(pin) {
   const key = storageKey;
@@ -612,7 +642,7 @@ function renderShell() {
       <img src="/assets/brand.svg" alt="" width="34" height="38"><span>Mayo<em>tarkov</em></span></a>
       <label class="mode-control"><span>Mode</span><select data-mode-select aria-label="Game mode">${Object.entries(MODES).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select>${icon('chevron-down',13)}</label>
       <div class="raid-clock" title="Current in-game raid times"><span>Raid time</span><div class="clock-times" aria-label="Tarkov raid times"></div></div>
-      <div class="head-tools"><button class="global-search" data-overlay="search" aria-label="Search Mayotarkov">${icon('search',17)}<span>Search</span><kbd>Ctrl K</kbd></button>
+      <div class="head-tools"><div class="search-control"><button class="global-search" data-overlay="search" aria-label="Search Mayotarkov" aria-keyshortcuts="Control+k Meta+k">${icon('search',17)}<span>Search</span></button><kbd aria-hidden="true">Ctrl K</kbd></div>
       <button class="profile-btn" data-overlay="profile" aria-label="Open character profile">${icon('user-round',16)}<span class="profile-name"></span>${icon('chevron-down',13)}</button><button class="btn" data-host-conflict data-overlay="vault" hidden>Resolve journal copies</button>
       <button class="nav-toggle icon-btn" data-nav-toggle aria-controls="tool-nav" aria-expanded="false" aria-label="Toggle tools menu">${icon('menu',22)}<span class="nav-toggle-label">Tools</span></button></div>
     </div>
@@ -655,6 +685,7 @@ function renderPage() {
   content.setAttribute('aria-busy',String(Boolean(pendingMode)));
   content.classList.toggle('is-journal',currentRoute === 'dashboard');
   document.querySelector('.profile-name').textContent = unavailable ? 'Operator' : state.name;
+  shell.querySelector('.profile-btn').setAttribute('aria-label','Open character profile · ' + (unavailable ? 'Operator' : state.name));
   for (const a of shell.querySelectorAll('[data-nav]')) {
     if (a.dataset.nav === currentRoute) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
@@ -696,6 +727,8 @@ function renderPage() {
   const [render,bind] = inQuests ? questViews[questTab] : views[currentRoute];
   content.innerHTML = notices + (inQuests ? questHeader(ctx) : '') + render(ctx);
   bind?.(ctx,content);
+  questIndexEntry = false;
+  questIndexFocus = '';
   if (isDossier() || questTab === 'unlock' || questTab === 'keyring') prepareQuestIndex();
 }
 function setNav(open) {
@@ -724,12 +757,23 @@ function resultList(query) {
   const q = query.trim().toLowerCase();
   const toolPages = Object.entries(routes).filter(([id]) => id !== 'maps' && (id !== 'modifiers' || modifierView(mode,data.source.season))).map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
   const questPages = Object.entries(questTabs).map(([tab,name]) => ({id:questLink(tab).slice(1),name,kind:'Tool',glyph:tab === 'map' ? 'map' : 'quests'}));
+  const workflows = [
+    {kind:'Action',id:'vault',name:'Journal backups',glyph:'book-open',aliases:['restore','backup','recover a journal']},
+    {kind:'Action',id:'log-sync',name:'Game log sync',glyph:'file-text',aliases:['logs','import logs']},
+    {kind:'View',id:'#stonks?view=restock',name:'Trader restock watch',glyph:'clock',aliases:['trader restock','restock timers']},
+    {kind:'View',id:'#hideout?view=shopping',name:'Hideout shopping list',glyph:'factory',aliases:['hideout shopping','shopping list']},
+  ];
+  const aliases = {ammo:['ammo'],companion:['scanner','stash scanner','screenshot','hotkey','raid price lookup']};
   const button = (r,label) => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span>${label ? '<small>' + esc(label) + '</small>' : ''}</button>`;
   if (!q) {
-    const groups = [['Tools',toolPages],['Quest views',questPages.filter(row => row.id !== 'quests')]];
+    const groups = [['Tools',toolPages],['Journal actions',workflows],['Quest views',questPages.filter(row => row.id !== 'quests')]];
     return groups.map(([name,rows]) => `<section class="search-group"><h3>${name}</h3><div>${rows.map(row => button(row)).join('')}</div></section>`).join('');
   }
-  const result = [...toolPages,...questPages].filter(row => row.name.toLowerCase().includes(q) || row.id === 'companion' && ['scanner','stash scanner','screenshot','hotkey','raid price lookup'].some(term => term.includes(q)));
+  const atlas = cachedAtlas(mode,data.source.season?.id);
+  const mapNames = atlas ? atlas.maps.map(map => map.name) : [...new Set(data.quests.flatMap(quest => quest.maps || []))];
+  const maps = mapNames.map(map => ({kind:'View',id:questLink('map',{map,mode}),name:map,glyph:'map',label:'Quest map'}));
+  const terms = row => [row.name.toLowerCase(),...(row.aliases || aliases[row.id] || [])];
+  const result = [...workflows,...toolPages,...questPages,...maps].filter(row => terms(row).some(term => term.includes(q)));
   for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.hideoutStations || [],'Station','hideout'],[data.items,'Item','items']]) {
     for (const row of source) {
       if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) {
@@ -738,7 +782,8 @@ function resultList(query) {
       }
     }
   }
-  const rank = r => r.name.toLowerCase() === q || r.shortName?.toLowerCase() === q ? 0 : r.name.toLowerCase().startsWith(q) ? 1 : 2;
+  const rank = r => terms(r).includes(q) ? (['Tool','Action','View'].includes(r.kind) ? -1 : 0)
+    : r.shortName?.toLowerCase() === q ? 0 : terms(r).some(term => term.startsWith(q)) ? 1 : 2;
   const list = result.sort((a,b) => rank(a)-rank(b)).slice(0,18);
   return list.map(r => button(r,r.label || r.kind)).join('') || '<p class="no-results">No results found.</p>';
 }
@@ -755,6 +800,8 @@ function usesDefaultStanding(input) {
   return input.value === '' || (input.dataset.baseline !== '' && input.valueAsNumber === Number(input.dataset.baseline));
 }
 function showOverlay(kind, traderId, traderMetric) {
+  const replacing = dialog.open;
+  if (kind === 'vault' && replacing && overlay === 'setup') recoveryCharacter = storageKey;
   overlay = kind;
   let traderFocus;
   dialog.className = 'modal modal-'+kind;
@@ -788,6 +835,7 @@ function showOverlay(kind, traderId, traderMetric) {
     bindVault(dialog.querySelector('[data-vault]'),{host:hostedProfile,exportLocal:()=>readBackup(localStorage,unsavedProfiles),
       afterRestore:reloadHostedJournal,canRestore:()=>!unsavedProfiles.size,
       restoreLock:(scopes,fn)=>journalLocks(scopes.map(storedCharacterKey),fn)});
+    traderFocus = dialog.querySelector('[data-vault] h2');
   }
   if (kind === 'item') fillItem();
   if (kind === 'log-sync') fillLogSync();
@@ -915,8 +963,8 @@ function showOverlay(kind, traderId, traderMetric) {
     });
   }
   if (kind === 'source') fillSource();
-  if (!dialog.open) dialog.showModal();
-  traderFocus?.focus();
+  if (!replacing) dialog.showModal();
+  (traderFocus || (replacing ? dialog.querySelector('[data-dismiss]') : null))?.focus();
   if (kind === 'search') dialog.querySelector('input').focus();
 }
 function fillSource() {
@@ -951,7 +999,7 @@ function fillSource() {
   dialog.querySelector('#sync-data').addEventListener('click',() => sync(true));
 }
 // A price refresh keeps expanded recipes, the active control and its in-progress input.
-function preserveInteraction(container, render) {
+function preserveInteraction(container, render, keepDraft = true) {
   const active = container.contains(document.activeElement) ? document.activeElement : null;
   const selectorFor = el => {
     if (!el) return null;
@@ -960,7 +1008,7 @@ function preserveInteraction(container, render) {
     return attrs.length ? el.tagName + attrs.map(a => '[' + a.name + '="' + CSS.escape(a.value) + '"]').join('') : null;
   };
   const selector = active?.closest('[data-st-results]') ? null : selectorFor(active);
-  const draft = active?.tagName === 'INPUT' ? active.value : null;
+  const draft = keepDraft && active?.tagName === 'INPUT' ? active.value : null;
   const caret = draft !== null ? [active.selectionStart,active.selectionEnd] : null;
   const openDetails = [...container.querySelectorAll('details[open]')].map(el => el.querySelector('summary')?.textContent);
   preserveStonksResults(container,render);
@@ -1015,7 +1063,7 @@ shell.addEventListener('click', e => {
   const el = e.target.closest('button,a');
   if (!el) return;
   if (el.hasAttribute('data-refresh-mode')) void sync(true);
-  if (el.hasAttribute('data-retry-mode') && failedMode) void switchMode(failedMode);
+  if (el.hasAttribute('data-retry-mode') && failedMode) void switchMode(failedMode,failedModePreference);
   if (el.hasAttribute('data-nav-toggle')) setNav(!shell.classList.contains('nav-open'));
   if (el.matches('a[href^="#"]')) setNav(false);
   if (el.dataset.overlay) showOverlay(el.dataset.overlay);
@@ -1032,20 +1080,32 @@ dialog.addEventListener('click', e => {
   if (!el?.dataset.result) return;
   const {kind,result} = el.dataset;
   if (kind === 'Tool') go(result);
+  else if (kind === 'Action') showOverlay(result);
+  else if (kind === 'View') navigateHash(result);
   else if (kind === 'Quest') visitQuest(result);
   else if (kind === 'Station') navigateHash('#hideout?' + new URLSearchParams({station:result}));
   else if (kind === 'Skill') { focusSkill(result); go('skills'); }
   else openItem(result);
 });
 dialog.addEventListener('cancel',() => { if (overlay === 'setup') deferSetup(); });
-dialog.addEventListener('close',() => { if (!dialog.open) overlay = ''; });
+dialog.addEventListener('close',() => {
+  if (dialog.open) return;
+  const returnToSetup = recoveryCharacter === storageKey && overlay === 'vault';
+  recoveryCharacter = '';
+  overlay = '';
+  if (returnToSetup) promptForProfile();
+});
 document.querySelector('.skip').addEventListener('click', e => {
   e.preventDefault();
   content?.focus();
 });
 matchMedia('(max-width:740px)').addEventListener('change',() => setNav(false));
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && data && !pendingMode) { e.preventDefault(); if (!dialog.open || overlay !== 'setup') showOverlay('search'); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && data && !pendingMode) {
+    e.preventDefault();
+    if (!dialog.open) showOverlay('search');
+    else if (overlay === 'search') dialog.querySelector('input').focus();
+  }
   if (e.key === 'Escape') setNav(false);
   if (overlay !== 'search' || !dialog.open || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
   const field = dialog.querySelector('input');
@@ -1087,14 +1147,20 @@ window.addEventListener('hashchange',event => {
   const keepMapPosition = event.oldURL && new URL(event.oldURL).hash.split('?')[0] === '#quests/map' && location.hash.split('?')[0] === '#quests/map';
   readRoute();
   routeEntry = Symbol('route entry');
+  questIndexEntry = isDossier() && !requestedQuestId;
+  questIndexFocus = questIndexEntry ? window.history.state?.questIndexFocus || '' : '';
+  const returningToIndex = Boolean(questIndexFocus);
   setNav(false); if (dialog.open && overlay !== 'setup') dialog.close();
-  const target = linkedMode();
-  if (target && target !== (pendingMode || mode)) void switchMode(target);
-  else renderPage();
-  if (!keepStationPosition && !keepMapPosition) window.scrollTo(0,0);
+  const target = routeMode() || pendingMode || mode;
+  if (target !== (pendingMode || mode)) void switchMode(target,false);
+  else {
+    if (!pendingMode) rememberRouteMode();
+    renderPage();
+  }
+  if (!keepStationPosition && !keepMapPosition && !returningToIndex) window.scrollTo(0,0);
 });
 renderShell();
-await switchMode(linkedMode() || preferredMode(),Boolean(linkedMode()));
+await switchMode(routeMode() || preferredMode(),false);
 void hostedProfile.detect().then(()=>{ void hostedCompanion.poll(); tickSquad(); if (squadVisible()) queueSquadPaint(); });
 setInterval(()=>{if (!document.hidden && hostedProfile.status().authenticated) void hostedProfile.flush();},30_000);
 setInterval(()=>{if (!document.hidden) void hostedCompanion.poll();},8_000);

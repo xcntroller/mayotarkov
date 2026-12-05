@@ -3,16 +3,16 @@ import { fleaGates, marketState, quoteStatus } from './stonks-strategies.js';
 const validAmount = value => Number.isSafeInteger(value) && value > 0;
 const validId = id => typeof id === 'string' && id.length > 0 && id !== 'prototype' && !Object.hasOwn(Object.prototype,id);
 
-export function normalizeWatchTargets(targets, watchlist) {
+export function normalizeWatchTargets(targets) {
   if (!targets || typeof targets !== 'object' || Array.isArray(targets)) return {};
-  const watched = new Set(watchlist);
   return Object.fromEntries(Object.entries(targets).filter(([id,amount]) =>
-    validId(id) && watched.has(id) && validAmount(amount)));
+    validId(id) && validAmount(amount)));
 }
 
 export function setWatchTarget(latest, id, amount) {
-  if (!validId(id) || !latest.watchlist?.includes(id) || (amount !== null && !validAmount(amount))) return {};
   const current = latest.watchTargets || {};
+  if (!validId(id) || (!latest.watchlist?.includes(id) && !Object.hasOwn(current,id)) ||
+    (amount !== null && !validAmount(amount))) return {};
   if ((current[id] ?? null) === amount) return {};
   const watchTargets = {...current};
   if (amount === null) delete watchTargets[id];
@@ -25,7 +25,7 @@ export function setItemWatched(latest, id, watched) {
   const current = latest.watchlist || [];
   if (current.includes(id) === watched) return {};
   if (watched) return {watchlist:[...current,id]};
-  return {watchlist:current.filter(entry => entry !== id), ...setWatchTarget(latest,id,null)};
+  return {watchlist:current.filter(entry => entry !== id)};
 }
 
 export function watchTargetObservation(item, ctx, now = Date.now()) {

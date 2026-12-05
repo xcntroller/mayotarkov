@@ -866,6 +866,8 @@ test('quest lists and recorded objectives follow each character, including after
     return current.get(`[data-quest="${quest}"][data-objective="${objective}"]`);
   }
   async function changeCharacter(mode) {
+    // Happy DOM queues a hashchange after pushState. Let it settle before changing mode.
+    await new Promise(resolve => page.window.setTimeout(resolve));
     selectMode(page, mode);
     await waitForState(
       () => page.window.document.querySelector('[data-quest-total]')?.textContent === String(sideTasks(data[mode]).length),
@@ -931,7 +933,7 @@ test('Flea targets persist, match the observed ask, and can be changed or cleare
   await waitForState(()=>page.profile().watchTargets?.[bolts.id]===bolts.price+1,'item sheet saved');
   page.get('dialog [data-econ-watch="'+bolts.id+'"]').click();
   await waitForState(()=>!page.profile().watchlist.includes(bolts.id),'unstarred');
-  assert.equal(page.profile().watchTargets[bolts.id],undefined);
+  assert.equal(page.profile().watchTargets[bolts.id],bolts.price+1);
   page.get('[data-dismiss]').click();
   const restricted=data.regular.items.find(item=>item.types.includes('noFlea'));
   page=await load('market',{level:42,watchlist:[restricted.id],watchTargets:{[restricted.id]:1000}});
@@ -1346,6 +1348,7 @@ test('prestige and Edge of Darkness are optional and persist for the correct cha
   assert.equal(page.window.document.activeElement,page.get('[name="eodEntitlement"]'));
   set('eodEntitlement','yes'); set('prestige','2'); submit();
   assert.equal(page.profile().eodEntitlement,true);
+  await new Promise(resolve => page.window.setTimeout(resolve));
   selectMode(page,'pve');
   await waitForState(() => page.window.document.title.includes('PvE') && page.window.document.querySelector('.q-filters'),'Expected PvE quest catalogue');
   edit();
@@ -1470,7 +1473,8 @@ test('the tool palette groups destinations and supports keyboard navigation to S
   const {get,window} = page;
   globalSearch(page,'');
   const dialog = get('dialog[open]');
-  assert.equal(dialog.querySelectorAll('.search-group').length,2);
+  assert.deepEqual([...dialog.querySelectorAll('.search-group h3')].map(heading=>heading.textContent),
+    ['Tools','Journal actions','Quest views']);
   assert.equal(dialog.querySelectorAll('[data-result="quests"]').length,1);
   const key = name => window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown',{key:name,bubbles:true}));
   const search = get('dialog input');

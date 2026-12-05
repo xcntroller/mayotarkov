@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { KORD_SEASON_ID } from '../src/modes.js';
 import { normalizeWatchTargets, setItemWatched, setWatchTarget, watchTargetObservation } from '../src/flea-targets.js';
 
-test('watchlist targets accept positive integer roubles and clear alongside an explicitly removed star',() => {
+test('buy targets accept positive integer roubles and survive removing the star until explicitly cleared',() => {
   const base = {watchlist:['key','bolts'], watchTargets:{key:40000}};
   const next = {...base,...setWatchTarget(base,'bolts',2500)};
   assert.deepEqual(next.watchTargets,{key:40000,bolts:2500});
@@ -11,13 +11,15 @@ test('watchlist targets accept positive integer roubles and clear alongside an e
   for (const bad of [false,'10',0,1.1,-1,Infinity,Number.MAX_SAFE_INTEGER+1]) assert.deepEqual(setWatchTarget(next,'key',bad),{});
   assert.deepEqual(setWatchTarget(next,'bolts',null),{watchTargets:{key:40000}});
   const removed = {...next,...setItemWatched(next,'key',false)};
-  assert.deepEqual(removed,{watchlist:['bolts'],watchTargets:{bolts:2500}});
-  assert.deepEqual(setWatchTarget(removed,'key',4000),{},'another tab removed this star');
+  assert.deepEqual(removed,{watchlist:['bolts'],watchTargets:{key:40000,bolts:2500}});
+  assert.deepEqual(setWatchTarget(removed,'key',4000),{watchTargets:{key:4000,bolts:2500}});
+  assert.deepEqual(setWatchTarget(removed,'key',null),{watchTargets:{bolts:2500}});
+  assert.deepEqual(setWatchTarget(removed,'other',4000),{});
   assert.deepEqual(setItemWatched(removed,'key',false),{});
-  assert.deepEqual({...removed,...setItemWatched(removed,'key',true)}, {watchlist:['bolts','key'],watchTargets:{bolts:2500}});
-  assert.deepEqual(normalizeWatchTargets(undefined,['old']),{});
+  assert.deepEqual({...removed,...setItemWatched(removed,'key',true)}, {watchlist:['bolts','key'],watchTargets:{key:40000,bolts:2500}});
+  assert.deepEqual(normalizeWatchTargets(undefined),{});
   const raw = JSON.parse('{"bolts":1,"retired":2,"unexpected":true,"__proto__":9,"constructor":5}');
-  assert.deepEqual(normalizeWatchTargets(raw,['bolts','unexpected','__proto__','constructor']),{bolts:1});
+  assert.deepEqual(normalizeWatchTargets(raw),{bolts:1,retired:2});
 });
 const now = Date.parse('2026-12-10T12:15:00Z'), hour=3600000;
 const date = value=>new Date(value).toISOString();

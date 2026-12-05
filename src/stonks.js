@@ -19,7 +19,7 @@ const filtersByCharacter = new Map();
 
 function filtersFor(ctx) {
   const key = ctx.characterKey || ctx.mode + '/' + (ctx.data.source?.season?.id || '');
-  if (!filtersByCharacter.has(key)) filtersByCharacter.set(key,{strategy:'all',access:'character',sort:'rank',search:'',budget:'',page:0});
+  if (!filtersByCharacter.has(key)) filtersByCharacter.set(key,{strategy:'all',access:'character',sort:'rank',search:'',budget:'',budgetDraft:null,page:0});
   return filtersByCharacter.get(key);
 }
 
@@ -121,6 +121,8 @@ function results(ctx, analysis, filters) {
   const selection = rows.slice(page * pageSize,(page+1) * pageSize);
   const summary = rows.length ? `${whole.format(page * pageSize+1)}–${whole.format(page * pageSize+selection.length)} of ${whole.format(rows.length)}` : '0 comparisons';
   const locked = !rows.length && filters.access === 'character' && selectStonks(analysis.rows,{...filters,access:'locked'}).length;
+  const canReset = analysis.rows.length && !analysis.market.modeMismatch && analysis.market.rules.enabled === true &&
+    (filters.search || filters.budget !== '' || filters.access !== 'character' || filters.strategy !== 'all');
   let empty = locked ? 'Your character has no unlocked matches.' : 'Try another strategy, search term, or access filter.';
   if (analysis.market.modeMismatch || typeof analysis.market.rules.enabled !== 'boolean') empty = 'Market rules and prices for this mode are unavailable.';
   else if (!analysis.market.rules.enabled) empty = 'The provider reports that the flea market is closed for this mode.';
@@ -128,7 +130,7 @@ function results(ctx, analysis, filters) {
   else if (filters.strategy === 'discount' && !analysis.totals.discount) empty = 'No sampled item clears both the historical discount and listing fee at its last observed ask.';
   return `<div class="st-result-heading"><h2 id="st-results-title" tabindex="-1">${filters.strategy === 'all' ? 'All opportunities' : strategies[filters.strategy].name}</h2><span aria-live="polite">${summary}</span></div>
     ${selection.length ? `<div class="st-list">${selection.map(row => signalRow(row,ctx,analysis.market)).join('')}</div>` :
-    `<div class="st-empty">${icon('search',25)}<div><strong>No matching opportunities</strong><p>${empty}</p>${locked ? '<button class="btn" type="button" data-st-locked>Show locked offers and requirements</button>' : ''}</div></div>`}
+    `<div class="st-empty">${icon('search',25)}<div><strong>No matching opportunities</strong><p>${empty}</p>${locked ? '<button class="btn" type="button" data-st-locked>Show locked offers and requirements</button>' : ''}${canReset ? '<button class="btn" type="button" data-st-reset>Reset filters</button>' : ''}</div></div>`}
     ${pages > 1 ? `<nav class="st-pages" aria-label="Stonks results pages"><button class="btn" type="button" id="st-prev-page" data-st-page="-1" ${page === 0 ? 'disabled' : ''}>${icon('chevron-left',15)} Previous</button>
     <span>Page ${page+1} of ${pages}</span><button class="btn" id="st-next-page" data-st-page="1" type="button" ${page + 1 >= pages ? 'disabled' : ''}>Next ${icon('chevron-right',15)}</button></nav>` : ''}`;
 }
@@ -221,11 +223,12 @@ export function renderStonks(ctx) {
     </div>
     <div class="st-source">${icon('radio',16)}<div><strong>${esc(modeName)}</strong><span>tarkov.dev · ${sourceName(market.source.status)}</span><small>${date(market.feedTime)}</small><button type="button" class="st-refresh" data-st-refresh>${icon('refresh-cw',12)} Refresh prices</button></div></div></header>
     ${closed}${!market.closed && !market.untar && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. Record your current level to check access. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
-    ${notice ? `<div id="st-season-notice">${notice}</div>` : ''}${renderTraderRestockWatch()}${rewardControls(ctx)}
+    ${notice ? `<div id="st-season-notice">${notice}</div>` : ''}${renderTraderRestockWatch(ctx.openRestock)}${rewardControls(ctx)}
     <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(counts.all)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>
     <label>Access<select data-st-select="access">${choices({character:'My character',unlocked:'Unlocked only',actionable:'Recent + unlocked',locked:'Locked or unverified',all:'All'},filters.access)}</select></label>
-    <label>Sort<select data-st-select="sort">${choices({rank:'Recommended',margin:'Highest net per unit',roi:'Highest ROI',cost:'Lowest buy price',listingsHigh:'Most listings',listingsLow:'Fewest listings'},filters.sort)}</select></label><details class="st-budget" ${filters.budget ? 'open' : ''}><summary>Budget${filters.budget ? ' · '+money(Number(filters.budget)) : ''}</summary><label>Max buy + fee (₽)<input type="number" step="1" min="0" placeholder="Unlimited" data-st-budget value="${esc(filters.budget)}"></label></details></div>
+    <label>Sort<select data-st-select="sort">${choices({rank:'Recommended',margin:'Highest net per unit',roi:'Highest ROI',cost:'Lowest buy price',listingsHigh:'Most listings',listingsLow:'Fewest listings'},filters.sort)}</select></label><details class="st-budget"${filters.budget || filters.budgetDraft !== null ? ' open' : ''}><summary>Budget${filters.budget ? ' · '+money(Number(filters.budget)) : ''}</summary><label>Max buy + fee (₽)<input type="text" inputmode="numeric" placeholder="Unlimited" data-st-budget aria-describedby="st-budget-error"${filters.budgetDraft !== null ? ' aria-invalid="true"' : ''} value="${esc(filters.budgetDraft ?? filters.budget)}"></label>
+    <small id="st-budget-error" role="status"${filters.budgetDraft === null ? ' hidden' : ''}>Enter a whole rouble amount of zero or more.</small></details></div>
     <div data-st-results>${results(ctx,analysis,filters)}</div>
     <details class="st-method"><summary>${icon('circle-help',15)} How margins are calculated</summary>
     <p>Values are per unit in roubles. Flea prices are observed asking prices. Listing counts show competing offers in the last scan. The provider does not publish sales volume or time to sell. Compare the in-game listing and trader stock before buying. The recent filter requires provider data updated within 24 hours (live or retrieved into this browser within 15 minutes), a scan within 6 hours and at least two observed offers. Saved copies and thin markets are labeled.</p>
@@ -275,10 +278,19 @@ export function bindStonks(ctx, container) {
     }
     root.querySelector('[data-st-results]').innerHTML = results(ctx,analysis,filters);
   },preserveFocus);
+  const budget = root.querySelector('[data-st-budget]');
+  const budgetError = root.querySelector('#st-budget-error');
+  const budgetSummary = root.querySelector('.st-budget summary');
   root.addEventListener('input',event => {
-    if (event.target.matches('[data-st-budget]')) {
-      filters.budget = event.target.value;
-      root.querySelector('.st-budget summary').textContent = filters.budget ? 'Budget · '+money(Number(filters.budget)) : 'Budget';
+    if (event.target === budget) {
+      const value = budget.value.trim();
+      const valid = value === '' || (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)));
+      filters.budgetDraft = valid ? null : budget.value;
+      budgetError.hidden = valid;
+      if (!valid) { budget.setAttribute('aria-invalid','true'); return; }
+      budget.removeAttribute('aria-invalid');
+      filters.budget = value;
+      budgetSummary.textContent = filters.budget ? 'Budget · '+money(Number(filters.budget)) : 'Budget';
     } else if (event.target.matches('[data-st-search]')) filters.search = event.target.value;
     else return;
     filters.page = 0;
@@ -312,6 +324,20 @@ export function bindStonks(ctx, container) {
   root.addEventListener('click',event => {
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.hasAttribute('data-st-reset')) {
+      Object.assign(filters,{strategy:'all',access:'character',sort:'rank',search:'',budget:'',budgetDraft:null,page:0});
+      for (const select of root.querySelectorAll('[data-st-select]')) select.value = filters[select.dataset.stSelect];
+      for (const tab of root.querySelectorAll('[data-st-strategy]')) tab.setAttribute('aria-pressed',String(tab.dataset.stStrategy === 'all'));
+      budget.value = '';
+      budget.removeAttribute('aria-invalid');
+      budgetError.hidden = true;
+      budgetSummary.textContent = 'Budget';
+      const search = root.querySelector('[data-st-search]');
+      search.value = '';
+      paint();
+      search.focus();
+      return;
+    }
     if (button.dataset.stShowReward) {
       root.querySelector('[data-st-rewards]').open = true;
       root.querySelector('[data-st-reward="'+button.dataset.stShowReward+'"]')?.focus();

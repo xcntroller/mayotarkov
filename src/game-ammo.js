@@ -70,7 +70,7 @@ function accessCell(row,readOnly) {
 }
 
 function results(ctx, rows) {
-  if (!rows.length) return '<p class="ammo-empty">No matching ammunition records.</p>';
+  if (!rows.length) return '<div class="ammo-empty"><p>No matching ammunition records.</p><button class="btn" type="button" data-ammo-reset>Reset filters</button></div>';
   return `<div class="ammo-table-wrap"><table class="ammo-table" aria-label="Escape from Tarkov game ammunition">
     <thead><tr><th scope="col">Game item</th><th scope="col">Damage</th><th scope="col">Penetration</th><th scope="col">Armour dmg</th><th scope="col">Direct quote / round</th><th scope="col">Character access</th></tr></thead>
     <tbody>${rows.map(row=>`<tr><th scope="row"><button type="button" data-ammo-item="${esc(row.item.id)}"><span class="thumb">${row.item.image ? '<img src="'+esc(row.item.image)+'" alt="" loading="lazy">' : ''}</span><span><strong>${esc(row.item.name)}</strong><small>${esc(gameCaliberLabel(row.caliber))}</small></span></button></th>
@@ -118,6 +118,15 @@ export function bindGameAmmo(ctx,root) {
     root.querySelector('[data-ammo-'+control+']').addEventListener('change',event=>{f[control]=event.target.value;redraw();});
   }
   root.querySelector('[data-ammo-results]').addEventListener('click',event=>{
+    if (event.target.closest('[data-ammo-reset]')) {
+      Object.assign(f,{query:'',caliber:'',access:'all',sort:'caliber'});
+      const search = root.querySelector('[data-ammo-search]');
+      search.value = '';
+      for (const field of ['caliber','sort','access']) root.querySelector('[data-ammo-'+field+']').value = f[field];
+      redraw();
+      search.focus();
+      return;
+    }
     const button=event.target.closest('[data-ammo-item]');
     if (button) ctx.openItem(button.dataset.ammoItem);
   });

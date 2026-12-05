@@ -1,3 +1,4 @@
+import { activeSeasonModifiers } from './season-modifiers.js';
 import { lootJournal } from './key-loot-journal-ui.js';
 import { personalLootOrder } from './key-loot-journal.js';
 import { filterKeyPurchases, mapKeyValues } from './key-value.js';
@@ -77,6 +78,7 @@ function costDetail(ctx,row,items) {
   const at = Number.isFinite(quote?.at) ? stamp.format(quote.at)+' UTC' : 'Scan date unavailable';
   const lines = [quote ? `${mode} flea · ${quote.quality} · ${at}. Lowest observed ask ${money(quote.price)}.` : `No eligible flea ask for this key in ${mode}.`];
   if (item.maxKeyUses) lines.push(`A full key has ${item.maxKeyUses} ${item.maxKeyUses === 1 ? 'use' : 'uses'}. Check remaining uses on the listing.`);
+  if (room && activeSeasonModifiers(ctx)?.has('safecracker')) lines.push('Safecracker halves the expected durability cost per opening. Entry items consumed on admission still cost their full price.');
   if (row.gates.length) lines.push(row.gates.join(' · ')+'.');
   if (row.archived) lines.push('Archived market. Prices are historical.');
   if (row.now && quote && !row.owned) lines.push(money(quote.price / row.now)+' per current objective.');

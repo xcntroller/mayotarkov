@@ -112,8 +112,8 @@ function findValue(ctx,market,item,source) {
   return {item, source, bid:bids[0] || null};
 }
 
-export function fullKeyOpening(quote, item) {
-  return quote && Number.isSafeInteger(item?.maxKeyUses) && item.maxKeyUses > 0 ? quote.price / item.maxKeyUses : null;
+export function fullKeyOpening(quote, item, safecracker = false) {
+  return quote && Number.isSafeInteger(item?.maxKeyUses) && item.maxKeyUses > 0 ? quote.price / item.maxKeyUses * (safecracker ? .5 : 1) : null;
 }
 
 export function datedKeyQuote(quote,now) {
@@ -178,7 +178,7 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       const parts = roomKeys.map(key => ({id:key})).concat(entry?.parts || []);
       const components = parts.map(part => {
         const item = items.get(part.id), quote = item && quoteFor(part.id);
-        const unit = part.kind === 'admission' ? quote?.price ?? null : fullKeyOpening(quote,item);
+        const unit = part.kind === 'admission' ? quote?.price ?? null : fullKeyOpening(quote,item,market.untar?.has('safecracker'));
         return {...part,item,quote,unit,dated:datedKeyQuote(quote,market.now),owned:owned.has(part.id),entry:Boolean(part.kind)};
       });
       const dated = components.every(c => c.dated);
@@ -189,7 +189,7 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       const quote = components[0].quote;
       const cheaper = room.access === 'either' && cost && dated ? other.map(key => {
         const alternative = quoteFor(key);
-        return {key,quote:alternative,unit:fullKeyOpening(alternative,items.get(key))};
+        return {key,quote:alternative,unit:fullKeyOpening(alternative,items.get(key),market.untar?.has('safecracker'))};
       }).filter(a => a.unit && a.unit < components[0].unit && datedKeyQuote(a.quote,market.now) && a.quote.quality === quote.quality
         && (!a.quote.gates.length || a.quote.gates.join('|') === quote.gates.join('|')))
         .sort((a,b)=>a.unit-b.unit || a.key.localeCompare(b.key))[0]?.key : null;

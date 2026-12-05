@@ -1,3 +1,4 @@
+import { retiredQuestIds } from './quest-retirements.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { thumb } from './ui.js';
 import { currentQuest } from './event-catalog.js';
@@ -70,7 +71,7 @@ function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
     }
   }
   if (faction && !state.faction && statuses.get(quest.id) !== 'active') return faction + ' only';
-  if (statuses.get(quest.id) !== 'active' && excludes.some(g => !['complete','failed'].includes(statuses.get(g.id)))) return 'Alternative quest route';
+  if (statuses.get(quest.id) !== 'active' && excludes.some(g => !retiredQuestIds(mode).has(g.id) && !['complete','failed'].includes(statuses.get(g.id)))) return 'Alternative quest route';
   return editionRule;
 }
 

@@ -157,13 +157,13 @@ for (const mode of Object.keys(MODES)) {
     const keeper = planUnlock(ctx,{kind:'trader',id:'638f541a29ffd1183d187f57',level:1});
     assert.ok(keeper.requirements.some(r=>r.label.includes('loyalty level') && r.label.includes('3')));
     assert.ok(keeper.steps.some(r=>r.questId || r.traderId));
-    const jammer = data.items.find(i=>i.name === 'Signal Jammer');
-    const start = jammer.buyOffers.find(o => o.unlockStages?.includes('start'));
+    const camera = data.items.find(i=>i.name === 'WI-FI Camera');
+    const start = camera.buyOffers.find(o => o.unlockStages?.includes('start'));
     assert.ok(start);
-    const startGoal = {kind:'purchase',id:jammer.id,traderId:start.traderId,level:start.level,questId:start.taskUnlock};
+    const startGoal = {kind:'purchase',id:camera.id,traderId:start.traderId,level:start.level,questId:start.taskUnlock};
     const accepted = forData(data,{activeQuests:[start.taskUnlock],traderLevels:{[start.traderId]:start.level}});
     assert.equal(planUnlock(accepted,startGoal).status,'ready');
-    assert.ok(planUnlock(accepted,startGoal).requirements.some(r => r.label.startsWith('Accept Signal')));
+    assert.ok(planUnlock(accepted,startGoal).requirements.some(r => r.label === 'Accept ' + (mode === 'seasonal' ? 'The Door' : 'Informed Means Armed')));
     const morphine = data.items.find(i=>i.name==='Morphine injector'), offer = morphine.buyOffers.find(o=>o.taskUnlock);
     const target = {kind:'purchase',id:morphine.id,traderId:offer.traderId,level:offer.level,questId:offer.taskUnlock};
     assert.equal(planUnlock(ctx,target).offer.vendor,offer.vendor);
@@ -193,4 +193,15 @@ test('an unmatched purchase stage stays uncertain even with a recorded completio
   assert.equal(result.status,'needs-confirmation');
   assert.match(result.steps[0].label,/Verify the offer/);
   assert.equal(result.sweepTargets.size,0);
+});
+
+test('a pinned retired quest can be removed without directing the player to a sweep', () => {
+  const retired = '639135b04ed9512be67647d7';
+  const ctx = context([quest('current')],{unlockGoal:goal(retired)});
+  const page = renderUnlockPlan(ctx);
+  assert.match(page,/Quest outside the current catalogue/);
+  assert.match(page,/data-unpin-unlock/);
+  assert.doesNotMatch(page,/Open Next Sweep/);
+  ctx.state.unlockGoal = goal('current');
+  assert.match(renderUnlockPlan(ctx),/Open Next Sweep/);
 });

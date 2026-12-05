@@ -172,7 +172,7 @@ test('candidate history enriches an open desk without blocking initial results o
   assert.equal(count(),'1');assert.deepEqual(ctx.data.priceHistory,{});
   await win.happyDOM.abort();
 });
-test('Kord M67 retains its observed shop gates and cap after closure, while earlier quotes retain permanent requirements',async t=>{
+test('Kord M67 preserves the temporary shop rules while its pre-finale quest gate remains unverified',async t=>{
   const start = Date.parse('2026-12-04T12:04:48Z'), end = Date.parse('2026-12-07T12:00:00Z');
   const season = {id:'69e232a764dfe95549003f0f',name:'Kord Breach',start:start-200*day,end};
   const task = '5a03173786f77451cb427172', trader = '5935c25fb3acc3127c3d8cd9';
@@ -181,7 +181,7 @@ test('Kord M67 retains its observed shop gates and cap after closure, while earl
     id:'58d3db5386f77426186285a0',name:'M67 hand grenade',minFleaLevel:25,updatedAt:iso(captured),
     price:4444,averagePrice:62620,basePrice:8020,lastOfferCount:41,
     buyOffers:[offer(trader,15,{vendor:'Peacekeeper',nativePrice:1,currency:'USD',level:3,taskUnlock:task,unlockStages:['finish']})],sellOffers:[]}});
-  ctx.data.quests=[{id:task,name:'Spa Tour - Part 2'}];
+  ctx.data.quests=[];
   ctx.traderProgress = new Map([[trader,{level:1,accessible:true}]]);
   const filter={access:'unlocked',sort:'rank',search:'M67',strategy:'trader'};
 
@@ -204,7 +204,7 @@ test('Kord M67 retains its observed shop gates and cap after closure, while earl
   ctx.data.items[0].buyOffers[0].buyLimit=3;
   for (const time of [start-1,start,start+60_000,end]) {
     const analysis=stonksAnalysis(ctx,time),row=find(analysis,'trader');
-    assert.deepEqual(row.gates,['Peacekeeper LL3','Complete Spa Tour - Part 2','PMC level 25']);
+    assert.deepEqual(row.gates,['Peacekeeper LL3','Current unlock unverified. The source lists a retired quest.','PMC level 25']);
     assert.equal(row.finaleQuote,false);assert.equal(row.actionable,false);
     assert.equal(selectStonks(analysis.rows,filter).length,0);
     if(time>=start && time<end) assert.equal(row.quality,'Before finale');
@@ -213,8 +213,11 @@ test('Kord M67 retains its observed shop gates and cap after closure, while earl
   root.innerHTML=renderStonks(ctx);
   assert.match(root.textContent,/Personal cap 3 per restock/);assert.match(root.textContent,/Peacekeeper LL3/);
   assert.doesNotMatch(root.textContent,/No purchase cap during the finale/);
-  // Even a qualified pre-finale character cannot act on an obsolete quote at the exact transition.
+  // A historical Spa Tour completion cannot establish the current permanent unlock.
   ctx.state.level=25;ctx.state.completedQuests=[task];ctx.traderProgress.get(trader).level=3;
+  assert.equal(find(stonksAnalysis(ctx,start-1),'trader').actionable,false);
+  // A quote with no quest gate still switches regimes at the exact finale boundary.
+  delete ctx.data.items[0].buyOffers[0].taskUnlock;
   assert.equal(find(stonksAnalysis(ctx,start-1),'trader').actionable,true);
   assert.equal(find(stonksAnalysis(ctx,start),'trader').actionable,false);
   ctx.data.source.updatedAt=iso(start);

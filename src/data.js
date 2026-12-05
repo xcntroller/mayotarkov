@@ -3,6 +3,7 @@ import { itemMarket, marketRules } from './market-data.js';
 import { questStanding, traderProgressionData } from './trader-data.js';
 export { enrichDiscountHistory, loadPriceHistory } from './market-history.js';
 import { withTaskCatalog } from './task-catalog.js';
+import { outdatedQuestVersion } from './quest-retirements.js';
 import { hideoutSource, normalizeHideout, withHideoutCatalog } from './hideout-data.js';
 import { missingGateFields, objectiveFacts, questFacts } from './quest-objectives.js';
 import storyReference from './story-chapters.json' with { type: 'json' };
@@ -298,7 +299,17 @@ async function loadProviderData(mode) {
   return { ...cached, source: { ...cached.source, status: 'cached' } };
 }
 
-function withCatalogs(data) {
+async function withCatalogs(data) {
+  // An older cache (or a regressed upstream release) can still serve the old
+  // numbered tasks under IDs now used for different objectives. Keep the rest
+  // of that feed, and recover just those definitions from the same-mode bundle.
+  if (data.quests.some(outdatedQuestVersion)) {
+    const snapshot = await bundledData(data.source.mode).catch(() => null);
+    if (snapshot && (data.source.mode !== 'seasonal' || data.source.season?.id === snapshot.source.season?.id)) {
+      const current = new Map(snapshot.quests.filter(q => !outdatedQuestVersion(q)).map(q => [q.id, q]));
+      data = { ...data, quests: data.quests.map(q => outdatedQuestVersion(q) ? current.get(q.id) || q : q) };
+    }
+  }
   return withTaskCatalog(withHideoutCatalog(data), storyReference);
 }
 

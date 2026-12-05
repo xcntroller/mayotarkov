@@ -7,7 +7,7 @@ import { questAvailability } from './availability.js';
 import { calibrateTraderMeasurements, initializeTraderCalibrations, questStandingTotals, traderProgress } from './quest-milestones.js';
 import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MODES, providerMode } from './modes.js';
 import { loadData, refreshData } from './data.js';
-import { renderProgress, bindProgress, focusQuest, focusSkill } from './progress.js';
+import { renderProgress, bindProgress, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
 import { renderBuilds, bindBuilds } from './builds.js';
@@ -81,6 +81,7 @@ function context() {
       const raidPlan = saveSweep(plan);
       if (raidPlan && !isSeasonReadOnly()) { update({raidPlan}); go('dashboard'); }
     },
+    updateSideQuest:update,
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability,state); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
@@ -369,7 +370,7 @@ function applyProfileChange(latest, previous, patch) {
 }
 function update(patch, traderMeasurements) {
   const previous = state;
-  if (editsStoryBranch(previous,patch) && window.navigator.locks) {
+  if ((typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
     const key = storageKey;
     return window.navigator.locks.request(key + '.journal-write',() => {
       if (key === storageKey && !pendingMode) saveChange(previous,patch,traderMeasurements);
@@ -384,6 +385,11 @@ function saveChange(previous,patch,traderMeasurements) {
     return;
   }
   const latest = storageFailed ? state : readProfile(state);
+  if (typeof patch === 'function') {
+    previous = latest;
+    patch = patch(latest);
+    if (!patch || !Object.keys(patch).length) return;
+  }
   state = applyProfileChange(latest,previous,protectManualQuestLogEdits(previous,patch));
   if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);
   if (['activeQuests','failedQuests','completedQuests','completedObjectives','traderLevels','traderStanding','level','confirmedGates'].some(key => Object.hasOwn(patch,key))) {
@@ -506,8 +512,13 @@ function renderPage() {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],
     events: [renderEvents,bindEvents], unlock:[renderUnlockPlan,bindUnlockPlan], map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep],
   };
+  const notices = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '');
   if (requestedQuestId && isDossier()) {
     const quest = data.quests.find(q => q.id === requestedQuestId);
+    if (!quest && Object.hasOwn(data.retiredQuestHistory || {},requestedQuestId)) {
+      content.innerHTML = notices + questHeader(ctx) + renderRetiredQuest(ctx);
+      return;
+    }
     if (quest?.kind === 'event') { visitQuest(quest.id); return; }
     if (quest && (quest.kind === 'story') === (questTab === 'storyline')) focusQuest(quest.id);
     else setSelectedQuest('');
@@ -515,8 +526,7 @@ function renderPage() {
   }
   const inQuests = currentRoute === 'quests';
   const [render,bind] = inQuests ? questViews[questTab] : views[currentRoute];
-  content.innerHTML = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '') +
-    (inQuests ? questHeader(ctx) : '') + render(ctx);
+  content.innerHTML = notices + (inQuests ? questHeader(ctx) : '') + render(ctx);
   bind?.(ctx,content);
   if (isDossier() || questTab === 'unlock') prepareQuestIndex();
 }

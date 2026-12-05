@@ -1,4 +1,4 @@
-import { offerQuestRule } from './market-data.js';
+import { offerQuestRule, retiredUnlockNotice } from './market-data.js';
 import { fleaFee } from './data.js';
 import { KORD_SEASON_ID, KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
 
@@ -100,7 +100,9 @@ export function traderGates(offer, selling, env) {
   if (!trader?.accessible) gates.push('Unlock ' + offer.vendor);
   if (!selling && !Number.isInteger(offer.level)) gates.push(offer.vendor + ' loyalty unverified');
   else if (!selling && offer.level > (trader?.level || 0)) gates.push(offer.vendor + ' LL' + offer.level);
-  if (!selling && offer.taskUnlock) {
+  const retired = retiredUnlockNotice(offer.taskUnlock,env.market.source?.mode);
+  if (retired) gates.push(retired);
+  else if (!selling && offer.taskUnlock) {
     const rule = offerQuestRule(offer);
     const id = offer.taskUnlock;
     const status = env.completed.has(id) ? 'completed' : env.failed?.has(id) ? 'failed' : env.active?.has(id) ? 'active' : '';

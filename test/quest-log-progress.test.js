@@ -14,7 +14,7 @@ const initial = { trackedQuests:['first','second','chapter'],completedObjectives
 const event = (questId, status, time, extra = {}) => ({questId,status,time,mode:'regular',profile:'pmc1',timeSource:'message',...extra});
 const plan = (state, events, options = {}) => planQuestLogImport(data,state,events,{...scope,...options});
 
-test('applies each latest absolute state once, preserving route choices and unrelated manual progress', () => {
+test('applies each latest status once, completing all side objectives and preserving story choices', () => {
   const before = structuredClone(initial);
   const notifications = [event('first','completed',300),event('chapter','completed',400),event('first','active',100),event('second','failed',250)];
   const result = plan(initial,notifications);
@@ -22,7 +22,7 @@ test('applies each latest absolute state once, preserving route choices and unre
   assert.deepEqual(result.counts,{apply:3,unchanged:0,conflict:0,ignored:0});
   assert.deepEqual(result.rows.map(row => row.questId),['chapter','first','second']);
   assert.deepEqual(result.patch.completedQuests,['first','chapter']);
-  assert.deepEqual(result.patch.completedObjectives,{first:['optional','required'],chapter:['choice']});
+  assert.deepEqual(result.patch.completedObjectives,{first:['optional','required','one-route'],chapter:['choice']});
   assert.deepEqual(result.patch.trackedQuests,['second']);
   assert.deepEqual(result.patch.activeQuests,[]);
   assert.deepEqual(result.patch.failedQuests,['second']);

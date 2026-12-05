@@ -63,11 +63,11 @@ function planDetails(ctx, model) {
   const quest = model.goal.kind === 'quest' ? questHref(catalog,model.goal.id) : '';
   return `<article class="up-detail" aria-labelledby="up-goal-name"><header><p class="up-kicker">${isPinned ? 'Pinned' : 'Preview'} · ${esc(kinds[model.goal.kind])}</p>
     <h3 id="up-goal-name">${esc(model.title)}</h3><p class="up-status">${esc(states[model.status])}${model.offer ? ' · ' + esc(model.offer.vendor) + ' LL' + model.offer.level : ''}</p>
-    <div class="up-actions">${isPinned ? `<a href="${questLink('sweep')}" class="btn primary">Open Next Sweep</a><button type="button" class="btn" data-unpin-unlock${disabled}>Unpin goal</button>` :
+    <div class="up-actions">${isPinned && model.targetKnown ? `<a href="${questLink('sweep')}" class="btn primary">Open Next Sweep</a>` : ''}${isPinned ? `<button type="button" class="btn" data-unpin-unlock${disabled}>Unpin goal</button>` :
       model.targetKnown ? `<button type="button" class="btn primary" data-pin-unlock${disabled}>${pinned ? 'Replace pinned goal' : 'Pin this goal'}</button>` : ''}
     ${quest ? `<a class="up-inline" href="${esc(quest)}">Quest dossier</a>` : ''}
     ${model.goal.kind === 'purchase' && ctx.data.items?.some(item => item.id === model.goal.id) ? `<button class="up-inline" type="button" data-unlock-item="${esc(model.goal.id)}">Item details</button>` : ''}</div></header>
-    ${model.alternatives?.length ? `<details class="up-checks"><summary>Other published offers for this item</summary><ul>${model.alternatives.map(o => `<li><div>${o.goal ? `<a href="${esc(unlockLink(o.goal))}">${esc(o.vendor)} LL${o.level}</a>` : esc(o.vendor)}<small>${o.questName ? esc(o.action || 'Verify the in-game offer linked to') + ' ' + esc(o.questName) : 'No quest unlock listed'}</small></div></li>`).join('')}</ul></details>` : ''}
+    ${model.alternatives?.length ? `<details class="up-checks"><summary>Other published offers for this item</summary><ul>${model.alternatives.map(o => `<li><div>${o.goal ? `<a href="${esc(unlockLink(o.goal))}">${esc(o.vendor)} LL${o.level}</a>` : esc(o.vendor)}<small>${o.notice ? esc(o.notice) : o.questName ? esc(o.action || 'Verify the in-game offer linked to') + ' ' + esc(o.questName) : 'No quest unlock listed'}</small></div></li>`).join('')}</ul></details>` : ''}
     ${model.notices.map(n => `<p class="up-note">${esc(n)}</p>`).join('')}
     ${count ? `<section class="up-section"><h4>${model.status === 'unavailable' ? 'Recorded conditions' : 'Next steps'}</h4>
       <ul class="up-steps">${model.steps.slice(0,6).map(r => action(ctx,catalog,r)).join('')}</ul>

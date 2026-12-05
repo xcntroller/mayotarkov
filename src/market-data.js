@@ -1,3 +1,9 @@
+import { retiredQuestIds } from './quest-retirements.js';
+
+export function retiredUnlockNotice(questId, mode) {
+  return questId && retiredQuestIds(mode).has(questId) ? 'Current unlock unverified. The source lists a retired quest.' : '';
+}
+
 const positive = value => Number.isFinite(value) && value > 0;
 const amount = value => positive(value) ? value : null;
 const quantity = value => Number.isInteger(value) && value >= 0 ? value : null;

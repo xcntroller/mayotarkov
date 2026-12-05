@@ -1,3 +1,4 @@
+import { retiredQuestIds } from './quest-retirements.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { eventStatus, nextEventBoundary } from './event-catalog.js';
 import { eodQuestEntitlement, isEdition, traderStanding } from './editions.js';
@@ -205,6 +206,11 @@ function evaluate(quest, context) {
       const details = { excludedQuest:excluded, allowedStatuses:statuses, ...(related ? { questId: requirement.id } : {}), ...(requirement.source ? { source: requirement.source } : {}) };
       const current = recorded.get(requirement.id);
       const satisfies = statuses.some(status => status === current);
+      if (!related && retiredQuestIds(mode).has(requirement.id)) {
+        if (!excluded) add('Current prerequisite unverified. The source lists a retired quest.', 'unknown', {unknownKind:'source',source:requirement.source || quest.url});
+        else if (satisfies) add('Your recorded outcome on a retired alternative conflicts with this task.', 'unmet', details);
+        continue;
+      }
       const alternative = !excluded && conflicts.find(c => c.kind === 'alternatePrerequisite'
         && c.nativeQuestId === requirement.id && byId.has(c.alternateQuestId)
         && statuses.length && statuses.every(status => c.nativeStatuses?.includes(status))

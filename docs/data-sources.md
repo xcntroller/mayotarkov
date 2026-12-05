@@ -44,3 +44,7 @@ The Hideout illustration is a Battlestate Games promotional screenshot, reproduc
 The Cultist Circle planner uses the in-game station icon and an altar screenshot by カレンの探索ログ (@k4ren_log). Game artwork by Battlestate Games. [Hideout station icon](https://assets.tarkov.dev/station-cultist-circle.png) · [Original altar screenshot](https://pbs.twimg.com/media/G9J2zdHa4AAzcRt?format=jpg&name=orig)
 
 The journal photograph is *Ground Zero Showcase 20* by Battlestate Games, cropped from the Escape from Tarkov Wiki. The vector map artwork is distributed under CC BY-NC-SA 4.0 with attribution in the atlas. [Original Ground Zero image](https://escapefromtarkov.fandom.com/wiki/File:Ground_Zero_Showcase_20.png) · [Escape from Tarkov SVG Maps Project](https://github.com/the-hideout/tarkov-dev-svg-maps)
+
+## Ammo reference
+
+The Ammo page reads virtual balance ratings from the mode-specific tarkov.dev `items` catalogue's `ItemPropertiesAmmo` rows. Its older-snapshot supplement contains 200 individual game items whose published values matched across PvP, PvE and Kord Breach on 5 December 2026. The supplement records the last observed item update and applies only to those modes and the verified seasonal identity. New live or generated snapshots carry their own dated catalogue. The direct quote and character access columns use the same market and unlock checks as Barter or buy. [tarkov.dev data feeds](https://json.tarkov.dev/endpoints)

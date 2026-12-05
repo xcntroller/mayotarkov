@@ -142,3 +142,30 @@ test('an unrecorded Tour access milestone adds a journal link and preserves the 
   assert.ok(markup.includes(`data-sweep-quest="${tour.id}"`));
   ctx.state.completedObjectives={[tour.id]:[step.id]};assert.doesNotMatch(renderSweep(ctx),/Map access is unconfirmed/);
 });
+
+test('the optional keyring filter honors each required lock, accepts an alternate entrance and keeps other objectives in the ranking', () => {
+  const shorelineKey = '5a13eebd86f7746fd639aa93', balcony = '5a0ee37f86f774023657a86f';
+  const rooms = quest('rooms',[
+    objective('office',{keyGroups:[['a','b'],['security']]}),
+    objective('outside'),
+    objective('resort',{keyGroups:[[shorelineKey]]},{maps:['Shoreline']}),
+  ]);
+  const ctx=profile([rooms],{},{ownedKeys:['b',balcony]});
+  ctx.data.items=[{id:'a',name:'A'},{id:'b',name:'B'},{id:'security',name:'Security key'}];
+  assert.deepEqual(ids(planSweep(ctx).plans[0]),['office','outside']);
+  const filtered=planSweep(ctx,true,{useKeyring:true});
+  assert.deepEqual(filtered.keyBlocked.map(r=>[r.o.id,r.map,r.missing]),[['office','Woods',['Security key']]]);
+  assert.deepEqual(filtered.plans.flatMap(p=>ids(p)).sort(),['outside','resort']);
+  ctx.state.ownedKeys.push('security');
+  assert.deepEqual(planSweep(ctx,true,{useKeyring:true}).keyBlocked,[]);
+});
+
+test('the keyring filter preserves documented outdoor loot alternatives and does not substitute balcony access for explicit key use', () => {
+  const q = quest('64f5e20652fc01298e2c61e3',[objective('64f6a9e6dd44b6417729b535',{keyGroups:[['64ccc1fe088064307e14a6f7']]},
+    {maps:['Streets of Tarkov'],description:'Locate and obtain information on culinary secrets at the Beluga restaurant on Streets of Tarkov'})]);
+  const exact = quest('exact',[objective('use',{keyGroups:[['5a13eebd86f7746fd639aa93']]},{type:'useItem',maps:['Shoreline']})]);
+  const ctx=profile([q,exact],{},{ownedKeys:['5a0ee37f86f774023657a86f']});
+  const result=planSweep(ctx,true,{useKeyring:true});
+  assert.deepEqual(result.keyBlocked.map(r=>r.o.id),['use']);
+  assert.deepEqual(result.plans.map(p=>p.map),['Streets of Tarkov']);
+});

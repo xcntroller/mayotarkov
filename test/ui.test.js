@@ -2231,3 +2231,21 @@ test('Sources & data exposes the selected mode’s catalogues and retains the ma
   assert.ok(!links.some(url => url.startsWith('https://json.tarkov.dev/regular/')));
   assert.ok(page.get('#source-credits').closest('details').querySelector('a[href="/data/maps/CREDITS.txt"]'));
 });
+
+test('Desktop companion inbox imports only after review and remembers the source on the same journal', async t => {
+  const page=await browser(t)('companion',{faction:'USEC',edition:'standard'});
+  page.get('.rb-companion [data-overlay="log-sync"]').click();
+  const file=page.get('[data-ls-inbox-file]');
+  const profile='abcdef0123456789abcdef01';
+  const date=Date.now()-3*86400000;
+  const approved={kind:'mayotarkov.quest-inbox',schemaVersion:1,profile,mode:'regular',seasonId:null,
+    events:[{questId:logQuests.cans,status:'completed',timeSource:'message',time:date}]};
+  Object.defineProperty(file,'files',{value:[new File([JSON.stringify(approved)],'mayotarkov-regular-quest-inbox.json')]});
+  file.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  await waitForState(()=>page.window.document.querySelector('.ls-rows')?.textContent.includes('Shooting Cans'),'Expected the approved quest to be previewed');
+  assert.equal(page.profile().completedQuests?.includes(logQuests.cans) || false,false);
+  page.get('[data-ls-apply]').click();
+  await waitForState(()=>page.profile().questInboxProfile===profile,'Expected the approved inbox to pair with this journal');
+  assert.ok(page.profile().completedQuests.includes(logQuests.cans));
+  assert.equal(page.profile().questCompletedAt[logQuests.cans],date);
+});

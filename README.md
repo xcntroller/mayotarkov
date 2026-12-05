@@ -29,6 +29,8 @@ Open **Raid journal → Desktop companion** for the Windows x64 download and you
 
 ## Personal game log sync
 
+The Windows companion can watch EFT while your browser is closed. Open **Game logs** in the companion, select your character and Logs folder, then approve the changes you want to send. In **Journal → Game log sync**, choose **Open inbox file** for a preview, or **Link inbox folder** and **Apply & watch** to receive future approvals while the site is open. An inbox belongs to one game character, mode and season.
+
 Open **Journal → Game log sync** on the computer where you play. Select the folder named **Logs**, usually under the EFT installation or its `build` directory. Mayotarkov reads existing files locally. The import needs no game login or API token.
 
 1. Switch Mayotarkov to the character’s game mode. Choose the source character if the folder contains more than one. The date starts at today. For older retained sessions, choose your character’s current wipe or prestige start date.

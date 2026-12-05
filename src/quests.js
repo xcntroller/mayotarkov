@@ -342,7 +342,7 @@ function dossier(ctx, q, result) {
     ${story && q.description ? `<p class="q-chapter-description">${esc(q.description)}</p>` : ''}
     ${story ? storyFacts(ctx, q) : `<dl class="q-facts"><div><dt>Location</dt><dd>${esc(maps.length ? maps.join(', ') : q.map || 'Unlisted')}</dd></div><div><dt>Minimum PMC level</dt><dd>${q.level ?? (q.gates?.minimumLevel === 0 ? 'No listed minimum' : 'Unknown')}</dd></div><div><dt>Faction</dt><dd>${esc(q.faction === 'Any' ? 'Both' : q.faction || 'Unlisted')}</dd></div><div><dt>Experience</dt><dd>${Number(q.xp || 0).toLocaleString('en-US')} XP</dd></div></dl>`}
     <div class="q-links"><button type="button" data-track="${esc(q.id)}" aria-pressed="${tracked}"${disabled}>${ctx.icon('bookmark', 16)}${tracked ? 'Tracked' : story ? 'Track chapter' : 'Track quest'}</button>
-      ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}${eventArchiveLinks(ctx,q)}${sourceLink(ctx, q.wikiUrl || q.url, story ? 'Chapter source' : q.wikiUrl ? 'Wiki reference' : 'Quest reference')}</div>
+      ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}<a href="${esc(questLink('unlock',{quest:q.id}))}">Plan access</a>${eventArchiveLinks(ctx,q)}${sourceLink(ctx, q.wikiUrl || q.url, story ? 'Chapter source' : q.wikiUrl ? 'Wiki reference' : 'Quest reference')}</div>
     ${story ? statusSections + objectiveSection : objectiveSection + statusSections}
   </article>`;
 }

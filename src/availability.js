@@ -196,7 +196,7 @@ function evaluate(quest, context) {
       const names = statuses.map(s => taskStates[s] || s);
       const name = related?.name || 'Referenced quest';
       const label = name + (excluded ? ' must not be ' : ' must be ') + (names.join(' or ') || 'in the required state');
-      const details = { ...(related ? { questId: requirement.id } : {}), ...(requirement.source ? { source: requirement.source } : {}) };
+      const details = { excludedQuest:excluded, allowedStatuses:statuses, ...(related ? { questId: requirement.id } : {}), ...(requirement.source ? { source: requirement.source } : {}) };
       const current = recorded.get(requirement.id);
       const satisfies = statuses.some(status => status === current);
       const alternative = !excluded && conflicts.find(c => c.kind === 'alternatePrerequisite'
@@ -228,7 +228,7 @@ function evaluate(quest, context) {
     && ((['>=','=','=='].includes(r.compare) && r.value >= 1) || (r.compare === '>' && r.value >= 0)));
   if (ownAccess && !ownAccess.accessible && !giver.direct && !hasLoyaltyGate) {
     add(ownAccess.name + ' trader access', 'unmet', {
-      traderId:ownAccess.id, traderMetric:'level', evidenceLabel:ownAccess.evidenceLabel,
+      traderId:ownAccess.id, traderMetric:'level', accessRequirement:true, evidenceLabel:ownAccess.evidenceLabel,
       source:ownAccess.source, questId:ownAccess.questId, objectiveId:ownAccess.objectiveId,
     });
   }
@@ -245,7 +245,7 @@ function evaluate(quest, context) {
     const standing = req.type === 'reputation' ? loyalty?.standing ?? traderStanding(profile,req.traderId,mode) : null;
     const value = standing ? standing.value : loyalty?.level;
     const state = Number.isFinite(value) ? met(comparisons[req.compare](value, req.value)) : 'unknown';
-    const details = { traderId: req.traderId, traderMetric: req.type, source:req.source || quest.url };
+    const details = { traderId: req.traderId, traderMetric: req.type, comparison:req.compare, threshold:req.value, source:req.source || quest.url };
     if (standing && standing.value !== null) {
       details.evidenceLabel = standing.evidenceLabel;
       if (standing.source && !req.source) details.source = standing.source;

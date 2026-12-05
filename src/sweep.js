@@ -1,6 +1,7 @@
 import { esc } from './ui.js';
+import { planUnlock, unlockLink } from './unlock-goals.js';
 import { goalTags } from './quest-labels.js';
-import { objectiveAccessOptions } from './quest-access.js';
+import { objectiveKeyEvidence } from './quest-access.js';
 import { loadMaps } from './maps.js';
 import { providerMode } from './modes.js';
 import { currentQuest } from './event-catalog.js';
@@ -187,14 +188,19 @@ function jointlyAllowedByQuests(rows) {
 }
 
 function prefer(a, b) {
-  return b.rows.length - a.rows.length || b.active - a.active || b.tracked - a.tracked;
+  return b.goalCount - a.goalCount || b.rows.length - a.rows.length || b.active - a.active || b.tracked - a.tracked;
 }
 
 function bestForMap(map, rows) {
-  let best = { map, rows: [], active: 0, tracked: 0 };
+  let best = { map, rows: [], active: 0, tracked: 0, goalCount:0 };
+  const hasGoal = rows.some(row => row.goal);
+  function cannotImprove(eligible) {
+    const possibleGoals = hasGoal ? eligible.reduce((n,row) => n + Number(row.goal),0) : 0;
+    return possibleGoals < best.goalCount || (possibleGoals === best.goalCount && eligible.length < best.rows.length);
+  }
   const axes = ['weapon', 'outfit', 'mods', 'exit', 'outcome'];
   function score(eligible, choices) {
-    if (eligible.length < best.rows.length) return;
+    if (cannotImprove(eligible)) return;
     const available = new Set(eligible.map(row => row.q.id + ':' + row.o.id));
     eligible = eligible.filter(row => !row.pickups.length || row.pickups.some(id => available.has(row.q.id + ':' + id)));
     const conflict = jointlyAllowedByQuests(eligible);
@@ -207,11 +213,11 @@ function bestForMap(map, rows) {
       if (!uniqueRows.has(row.o.id)) uniqueRows.set(row.o.id, row);
     }
     const distinct = [...uniqueRows.values()];
-    const proposal = { map, rows: distinct, choices, active: distinct.filter(r => r.status === 'active').length, tracked: distinct.filter(r => r.tracked).length };
+    const proposal = { map, rows: distinct, choices, goalCount:distinct.filter(r => r.goal).length, active: distinct.filter(r => r.status === 'active').length, tracked: distinct.filter(r => r.tracked).length };
     if (prefer(proposal, best) < 0) best = proposal;
   }
   function choose(eligible, axis, choices) {
-    if (!eligible.length || eligible.length < best.rows.length) return;
+    if (!eligible.length || cannotImprove(eligible)) return;
     if (axis === axes.length) return score(eligible, choices);
     const key = axes[axis];
     const values = unique(eligible.flatMap(row => row[key]));
@@ -229,7 +235,7 @@ function bestForMap(map, rows) {
       choose(subset, axis + 1, {...choices, [key]: value});
     }
   }
-  const ordered = [...rows].sort((a,b) => Number(b.status === 'active') - Number(a.status === 'active') || Number(b.tracked) - Number(a.tracked) || collate(a.q.name,b.q.name) || collate(a.o.id,b.o.id));
+  const ordered = [...rows].sort((a,b) => Number(b.goal) - Number(a.goal) || Number(b.status === 'active') - Number(a.status === 'active') || Number(b.tracked) - Number(a.tracked) || collate(a.q.name,b.q.name) || collate(a.o.id,b.o.id));
   const hours = unique([0, ...ordered.map(row => row.time?.from).filter(Number.isFinite)]).sort((a,b) => a-b);
   for (const hour of hours) choose(ordered.filter(row => allowedAt(row.time, hour)), 0, {});
   return best;
@@ -237,8 +243,11 @@ function bestForMap(map, rows) {
 
 export function planSweep(ctx, includeAvailable = true) {
   const { candidates, held, unmapped, activeFailures } = collect(ctx, includeAvailable);
+  const goal = planUnlock(ctx,ctx.state.unlockGoal);
   const byMap = new Map();
   candidates.forEach((row, index) => {
+    const targets = goal?.sweepTargets.get(row.q.id);
+    row.goal = targets === null || Boolean(targets?.has(row.o.id));
     row.index = index;
     for (const map of row.maps) {
       if (!byMap.has(map)) byMap.set(map, []);
@@ -262,7 +271,7 @@ export function planSweep(ctx, includeAvailable = true) {
     best.omitted = achievable.filter(row => !included.has(row.o.id));
     return best;
   }).filter(plan => plan.rows.length).sort((a,b) => prefer(a,b) || collate(a.map,b.map));
-  return { plans, held, unmapped, activeFailures };
+  return { plans, held, unmapped, activeFailures, goal };
 }
 
 function clock(hour) {
@@ -343,7 +352,7 @@ function addKey(target, ids, quest, note = '', sourceUrl = '') {
 
 const coversKeyGroup = (required, group) => required.ids.every(id => group.ids.includes(id));
 
-export function sweepSupplies(plan, state = {}) {
+export function sweepSupplies(plan, state = {}, items = new Map()) {
   const pack = new Map(), collect = new Map(), required = new Map(), optional = new Map(), references = new Map();
   const quests = new Map(plan.rows.map(r => [r.q.id,r.q]));
   const onMap = new Map();
@@ -354,8 +363,14 @@ export function sweepSupplies(plan, state = {}) {
     }
   }
   for (const r of plan.rows) {
-    for (const ids of r.o.raid?.keyGroups || []) addKey(required,ids,r.q);
-    for (const access of objectiveAccessOptions(r.q,r.o,plan.map)) addKey(optional,access.itemIds,r.q,access.note,access.sourceUrl);
+    const {groups,options,correction} = objectiveKeyEvidence(items,r.q,r.o,plan.map);
+    for (const group of groups) {
+      // Structured item uses retain their quantity and conditions in the packing list.
+      if (group.role === 'use') continue;
+      const note = group.condition || (r.o.optional ? 'Optional objective · ' + r.o.description : '');
+      addKey(note ? optional : required,group.itemIds,r.q,note,correction?.source);
+    }
+    for (const access of options) addKey(optional,access.itemIds,r.q,access.note,access.sourceUrl);
     for (const need of r.o.itemNeeds || []) {
       const key = pickupKey(r,need);
       if (!packRoles.has(need.role)) continue;
@@ -373,10 +388,12 @@ export function sweepSupplies(plan, state = {}) {
     const attributed = new Set();
     const done = state.completedObjectives?.[quest.id] || [];
     for (const objective of quest.objectives || []) {
-      for (const ids of objective.raid?.keyGroups || []) {
-        ids.forEach(id => attributed.add(id));
+      const {groups,options,correction} = objectiveKeyEvidence(items,quest,objective,plan.map);
+      if (correction?.remove) attributed.add(correction.remove);
+      for (const group of [...groups,...options]) {
+        group.itemIds.forEach(id => attributed.add(id));
         if (objective.optional && !done.includes(objective.id) && objective.maps?.includes(plan.map)) {
-          addKey(optional,ids,quest,'Optional objective · ' + objective.description);
+          addKey(optional,group.itemIds,quest,group.note || group.condition || 'Optional objective · ' + objective.description,group.sourceUrl || correction?.source);
         }
       }
     }
@@ -471,7 +488,7 @@ function accessSupplies(plan, items, map, mode) {
 }
 
 function preparation(plan, items, state) {
-  const gear = sweepSupplies(plan,state);
+  const gear = sweepSupplies(plan,state,items);
   const choices = plan.choices || {};
   const equipped = unique(nonempty([choices.weapon, choices.outfit, ...(choices.mods || '').split('|')]));
   const excluded = unique(plan.rows.flatMap(row => [...row.forbidden]));
@@ -513,7 +530,7 @@ function journal(plan) {
     const {q,status} = rows[0];
     const label = status === 'active' ? 'Active' : `Accept from ${q.trader || 'the trader'} before the raid`;
     return `<article class="sw-quest"><header><h4>${questButton(q)}${goalTags(q)}</h4><span class="sw-state${status === 'active' ? ' sw-active' : ''}">${esc(label)}</span></header>
-      <ul>${rows.sort((a,b) => phase(a.o) - phase(b.o)).map(({o,pickups}) => {
+      <ul>${rows.sort((a,b) => phase(a.o) - phase(b.o)).map(({o,pickups,goal}) => {
         const raid = o.raid || {};
         const details = nonempty(raid.conditions);
         const zones = unique((raid.zones || []).filter(z => z.map === plan.map).map(z => z.name).filter(Boolean));
@@ -523,7 +540,7 @@ function journal(plan) {
         if (raid.targets?.some(t => t !== 'Any target')) details.push('Target · ' + raid.targets.join(' / '));
         if (pickups.length) details.unshift('After collecting the matching quest item in this raid');
         if (o.count > 1) details.unshift(`Objective target ×${o.count}`);
-        return `<li><span>${esc(o.description)}</span>${details.length ? `<small>${esc(unique(details).join(' · '))}</small>` : ''}</li>`;
+        return `<li><span>${esc(o.description)}</span>${goal ? '<small class="sw-goal-marker">Pinned goal</small>' : ''}${details.length ? `<small>${esc(unique(details).join(' · '))}</small>` : ''}</li>`;
       }).join('')}</ul><p class="sw-attribution">${esc(questAttribution(q))}</p></article>`;
   }).join('')}</section>`;
 }
@@ -576,6 +593,8 @@ export function renderSweep(ctx) {
   if (ctx.readOnly) return '<section class="sw-page"><h2>Optimal Next Sweep</h2><p class="sw-empty">Seasonal raids are unavailable for this character. Its recorded progress is available in the <a class="sw-link" href="#quests">quest log</a>.</p></section>';
   const view = viewFor(ctx);
   const model = planSweep(ctx, view.includeAvailable);
+  const goalKey = model.goal ? unlockLink(model.goal.goal) : '';
+  if (view.goalKey !== goalKey) { view.goalKey = goalKey; view.map = ''; }
   const plan = model.plans.find(p => p.map === view.map) || model.plans[0];
   const items = new Map((ctx.data.items || []).map(item => [item.id,item]));
   const alternativeMaps = model.plans.filter(p => p !== plan);
@@ -583,12 +602,14 @@ export function renderSweep(ctx) {
   return `<section class="sw-page" aria-labelledby="sw-title"><header class="sw-heading"><div><h2 id="sw-title">Optimal Next Sweep</h2>
     <p>Required objectives you can advance in one PMC raid.</p></div>
     <label class="sw-scope"><input type="checkbox" data-sweep-available${view.includeAvailable ? ' checked' : ''}>Include quests to accept</label></header>
+    ${model.goal ? `<p class="sw-goal">Pinned goal · <a href="${esc(goalKey)}">${esc(model.goal.title)}</a> · ${model.plans[0]?.goalCount ? 'Eligible goal steps take priority.' : 'No eligible goal steps in this sweep.'}</p>` : ''}
     ${plan ? `<div class="sw-layout"><div><section class="sw-plan" aria-labelledby="sw-map"><span class="sw-caption">${plan === model.plans[0] ? 'Recommended map' : 'Alternative map'}</span>
-      <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button></div><p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.</p>
+      <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button>${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}</div>
+      ${ctx.state.raidPlan ? '<a href="#dashboard" class="sw-link">View saved raid plan</a>' : ''}<p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.${plan.goalCount ? ' ' + quantity(plan.goalCount,'goal objective') + '.' : ''}</p>
       ${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
       ${failureNotice(model, plan.map)}
-      ${journal(plan)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
-      <details class="sw-method"><summary>How the sweep is ranked</summary><p>Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. The planner uses published objective locations, a shared time window, one weapon configuration, one prescribed outfit, and a compatible extraction. Unknown gear combinations and unresolved story steps stay outside the count.</p><p>Confirm map access and inventory before entry. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
+      ${journal(plan)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
+      <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. The planner uses published objective locations, a shared time window, one weapon configuration, one prescribed outfit, and a compatible extraction. Unknown gear combinations and unresolved story steps stay outside the count.</p><p>Confirm map access and inventory before entry. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
       `<div class="sw-empty"><h3>No verified raid objectives</h3><p>${view.includeAvailable ? 'Record your active quests and completed steps, or review the quest requirements.' : 'Include quests to accept or record an active quest with a published raid location.'}</p><a class="sw-link" href="#quests">Open quest log</a></div>${failureNotice(model)}`}
     ${otherConditions(model, plan)}</section>`;
 }
@@ -632,6 +653,9 @@ export function bindSweep(ctx, container) {
     view.map = button.dataset.sweepAlternative;
     ctx.rerender();
     container.querySelector('[data-sweep-map]')?.focus();
+  });
+  container.querySelector('[data-save-raid-plan]')?.addEventListener('click',() => {
+    if (prepared && !ctx.readOnly) ctx.saveRaidPlan?.(prepared.plan);
   });
   container.querySelector('[data-sweep-map]')?.addEventListener('click', () => {
     const {plan} = prepared;

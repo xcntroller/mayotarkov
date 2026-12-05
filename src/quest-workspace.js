@@ -7,6 +7,7 @@ export const questTabs = {
   events: 'Events',
   map: 'Quest map',
   sweep: 'Optimal Next Sweep',
+  unlock: 'Plan an unlock',
 };
 
 export function questLink(tab, params) {

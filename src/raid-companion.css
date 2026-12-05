@@ -1,0 +1,14 @@
+.rb-section{margin:1.75rem 0;border-block:1px solid var(--line);padding:.8rem 0}
+.rb-section summary{display:flex;align-items:center;gap:.8rem;cursor:pointer;min-height:44px}
+.rb-section summary::before{content:'▸';color:var(--accent)}
+.rb-section details[open]>summary::before{content:'▾'}
+.rb-section h2{margin:0;font:700 1.6rem/1.1 var(--heading)}.rb-section h3{margin:.8rem 0;font-size:1.18rem}
+.rb-section small,.rb-section summary span,.rb-section li span{color:var(--muted);font-size:.86rem;font-weight:400}
+.rb-section ul{padding:0;list-style:none}.rb-report li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1px solid var(--line);padding:5px 0}
+.rb-report ul,.rb-plan{max-height:24rem;overflow:auto}.rb-link{padding:.25rem 0;border:0;background:transparent;color:var(--accent);font:inherit;text-align:left;cursor:pointer}
+.rb-link:hover,.rb-link:focus-visible{text-decoration:underline}.rb-objective{display:flex;align-items:baseline;gap:8px;margin:.3rem 0}
+.rb-plan>.btn,.rb-report>.btn{margin:.5rem 0}.rb-section h4{margin:1rem 0 .25rem}
+.rb-companion{max-width:49rem}.rb-companion h1{font:700 clamp(2.5rem,5vw,4.4rem)/1.08 var(--heading);margin:.45rem 0}
+.rb-companion section{border-top:1px solid var(--line);padding:.8rem 0 1.1rem}.rb-companion h2{margin:.45rem 0;font:700 1.45rem var(--heading)}
+.rb-companion p,.rb-companion ol{line-height:1.5}.rb-companion li+li{margin-top:.4rem}.rb-companion small,.rb-back,.rb-companion [role=status]{color:var(--muted)}
+.rb-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.rb-actions [hidden]{display:none}

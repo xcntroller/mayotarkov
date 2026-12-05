@@ -1,4 +1,7 @@
-import { objectiveAccessOptions } from './quest-access.js';
+import { keyQuote, mapKeyValues } from './key-value.js';
+import { objectiveKeyEvidence } from './quest-access.js';
+import { questLink } from './quest-workspace.js';
+import { MODES, providerMode } from './modes.js';
 
 const itemIndexes = new WeakMap();
 export function mapItems(items) {
@@ -23,21 +26,13 @@ function keyList(ctx, title, rows) {
 }
 
 export function objectiveKeys(ctx, items, quest, objective, map) {
-  const groups = new Map();
-  for (const ids of objective.raid?.keyGroups || []) {
-    if (ids.length) groups.set([...ids].sort().join(','), {itemIds:ids});
-  }
-  for (const need of objective.itemNeeds || []) {
-    if (need.role === 'use' && need.itemIds?.length && need.itemIds.every(id => items.get(id)?.types?.includes('keys'))) {
-      groups.set([...need.itemIds].sort().join(','),need);
-    }
-  }
-  const lines = [...groups.values()].map(need => {
+  const {groups,options:routes} = objectiveKeyEvidence(items,quest,objective,map.name);
+  const lines = groups.map(need => {
     const quantity = Number.isInteger(need.count) && need.count > 0 ? `${need.count} × ` : '';
     const condition = [need.consumed === true && 'Consumed',need.condition].filter(Boolean).map(ctx.esc).join(' · ');
     return quantity + alternatives(ctx,items,need.itemIds) + (condition ? ` <small>${condition}</small>` : '');
   });
-  const options = objectiveAccessOptions(quest,objective,map.name).map(({itemIds,note,sourceUrl}) =>
+  const options = routes.map(({itemIds,note,sourceUrl}) =>
     alternatives(ctx,items,itemIds) + ' · ' + ctx.esc(note) + ` <a class="qm-ref-source" href="${ctx.esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Access source ${ctx.icon('external-link',11)}</a>`);
   return keyList(ctx,'Objective access keys',lines) + keyList(ctx,'Optional access',options);
 }
@@ -48,7 +43,9 @@ export function questKeys(ctx, items, quest, map, objectives) {
   // The quest-level list discards alternative-key logic. Restore alternatives only from this map's objective groups.
   const rows = [];
   for (const {objective} of objectives) {
-    for (const group of objective.raid?.keyGroups || []) {
+    const evidence = objectiveKeyEvidence(items,quest,objective,map.name);
+    if (evidence.correction?.remove && ids.delete(evidence.correction.remove) && evidence.correction.add) ids.add(evidence.correction.add);
+    for (const {itemIds:group} of evidence.groups) {
       if (group.length > 1 && group.every(id => ids.has(id))) {
         rows.push(alternatives(ctx,items,group));
         for (const id of group) ids.delete(id);
@@ -57,6 +54,53 @@ export function questKeys(ctx, items, quest, map, objectives) {
   }
   for (const id of ids) rows.push(itemLink(ctx,items,id));
   return keyList(ctx,`Quest keys on ${map.name}`,rows);
+}
+
+const buckets = {now:'Now', later:'Later', partial:'Needs another key', covered:'Already covered', optional:'Optional', uncertain:'Unconfirmed', unverified:'Quest reference'};
+const rubles = new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+const stamp = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+
+function keyRow(ctx,row,items,view) {
+  const {item,owned,uses} = row;
+  const quote = keyQuote(ctx,item);
+  const amount = quote ? '₽' + rubles.format(quote.price) : 'Price unavailable';
+  const actions = owned ? 'Remove from owned keys' : 'Mark owned';
+  const open = view.keyRow === item.id;
+  const value = row.now || row.later ? `${row.now} now · ${row.later} later` : 'Conditional or unconfirmed';
+  const details = uses.map(use => {
+    const {quest,objective} = use;
+    const params = quest.kind === 'event' ? {event:quest.eventId,quest:quest.id} : {quest:quest.id};
+    const tab = quest.kind === 'event' ? 'events' : quest.kind === 'story' ? 'storyline' : 'side';
+    const href = questLink(tab,params);
+    const alternative = use.alternatives.length ? ' · Alternative to ' + use.alternatives.map(id => items.get(id)?.name || 'another key').join(' or ') : '';
+    return `<li><span class="qm-key-stage">${buckets[use.category]}</span><div><a href="${ctx.esc(href)}">${ctx.esc(quest.name)}</a>
+      ${objective ? '<span>' + ctx.esc(objective.description) + '</span>' : ''}
+      <small>${ctx.esc([...use.maps].join(' / ') + ' · ' + use.reason + alternative)}</small>
+      ${use.source?.startsWith('https://') ? '<a class="qm-ref-source" href="'+ctx.esc(use.source)+'" target="_blank" rel="noopener noreferrer">Access source</a>' : ''}</div></li>`;
+  }).join('');
+  const date = Number.isFinite(quote?.at) ? stamp.format(quote.at) + ' UTC' : 'Scan time unavailable';
+  const mode = ctx.mode || 'regular';
+  const info = quote ? `${MODES[mode]} flea · ${quote.quality} · ${date}${quote.gates.length ? ' · '+quote.gates.join(' · ') : ''}` : 'No eligible flea quote for this item in the selected mode';
+  return `<div class="qm-key-row"><button type="button" class="qm-key-summary" data-qm-key-row="${ctx.esc(item.id)}" aria-expanded="${open}">
+    <span><strong>${ctx.esc(item.name)}</strong><small>${ctx.esc(value)}${owned ? ' · Owned' : ''}</small></span><span class="qm-key-price"><b>${ctx.esc(amount)}</b>${quote ? '<small>' + ctx.esc(quote.gates[0] || quote.quality) + '</small>' : ''}</span>${ctx.icon('chevron-down',13)}</button>
+    ${open ? `<div class="qm-key-detail"><p>${ctx.esc(info)}. ${quote && row.now && !owned ? '₽' + rubles.format(Math.ceil(quote.price / row.now)) + ' per current objective. ' : ''}${quote ? 'Check remaining uses on the listing. <a class="qm-ref-source" href="https://json.tarkov.dev/'+providerMode(mode)+'/items" target="_blank" rel="noopener noreferrer">tarkov.dev price feed</a>' : ''}</p>
+      <div class="qm-key-actions"><button type="button" class="btn" data-qm-own="${ctx.esc(item.id)}" aria-pressed="${owned}"${ctx.readOnly || !ctx.update ? ' disabled' : ''}>${ctx.icon(owned ? 'check' : 'plus',13)} ${actions}</button>
+      ${ctx.openItem ? '<button type="button" class="qm-item" data-qm-item="'+ctx.esc(item.id)+'">Item details</button>' : ''}</div><ul>${details}</ul></div>` : ''}</div>`;
+}
+
+export function keyComparison(ctx,model,maps,view) {
+  let content = '';
+  if (view.keysOpen) {
+    const values = mapKeyValues(ctx,maps,view.allKeyMaps ? null : model.map.name,model.items);
+    const shown = values.slice(0,view.keyLimit);
+    const expanded = values.find(row => row.item.id === view.keyRow);
+    if (expanded && !shown.includes(expanded)) shown.push(expanded);
+    content = `<div class="qm-key-content"><label>Compare keys for <select data-qm-key-scope><option value="map"${!view.allKeyMaps ? ' selected' : ''}>${ctx.esc(model.map.name)}</option><option value="all"${view.allKeyMaps ? ' selected' : ''}>All maps</option></select></label>
+      <p>Counts cover unfinished objectives behind each key. The current count includes quests you can accept. Check map entry, equipment and listing uses separately.</p>
+      ${shown.map(row => keyRow(ctx,row,model.items,view)).join('') || '<p>No objective access keys are documented for this character here.</p>'}
+      ${shown.length < values.length ? '<button type="button" class="qm-quest-link" data-qm-more-keys>Show more keys ('+(values.length - shown.length)+' remaining)</button>' : ''}</div>`;
+  }
+  return `<details class="qm-key-comparison"${view.keysOpen ? ' open' : ''}><summary>${ctx.icon('key-round',17)}<strong>Which key is worth buying?</strong>${ctx.icon('chevron-down',14)}</summary>${content}</details>`;
 }
 
 const operatorNames = {pmc:'PMC', scav:'Scav', shared:'PMC and Scav'};

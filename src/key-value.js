@@ -1,0 +1,127 @@
+import { currentQuest } from './event-catalog.js';
+import { editionObjectiveWaiver } from './editions.js';
+import { questScopes } from './needed-items.js';
+import { objectiveKeyEvidence, questMapLayout } from './quest-access.js';
+import { recordedQuestStates } from './quest-milestones.js';
+import { objectiveDone } from './quests.js';
+import { fleaGates, marketState, quoteStatus } from './stonks-strategies.js';
+
+function timing(quest, objective, result, scope, checked) {
+  if (scope || !result || result.status === 'needs-confirmation' || result.reasons?.some(r => r.state === 'unknown') && result.status !== 'active') {
+    return ['uncertain',scope || 'Quest availability needs confirmation'];
+  }
+  if (result.status === 'blocked') return ['later', result.reasons?.find(r => r.state === 'unmet')?.label || 'Quest prerequisites remain'];
+  if (!['active','available'].includes(result.status)) return ['uncertain','Quest availability unverified'];
+  if (objective.raid?.unverified) return ['uncertain','Verify the objective’s raid conditions'];
+  if (quest.kind === 'story') {
+    if (objective.section || objective.endingId || objective.parentObjectiveId) return ['uncertain','Depends on the chapter route'];
+    if (Array.isArray(objective.raidPrerequisiteIds)) {
+      if (!objective.raidPrerequisiteIds.every(id => checked.has(id))) return ['later','An earlier chapter step is still open'];
+    } else {
+      const first = quest.objectives.find(o => o.type !== 'section' && !o.optional && !checked.has(o.id));
+      if (quest.branching || quest.referenceCoverage?.partial) return ['uncertain','Confirm the current chapter step'];
+      if (first !== objective) return ['later','An earlier chapter step is still open'];
+    }
+    if (result.status !== 'active') return ['later','Start the chapter first'];
+  }
+  return ['now', result.status === 'available' ? 'Accept the available quest first' : 'Active quest'];
+}
+
+function mapMatches(name, selected, level) {
+  if (selected && name !== selected) return false;
+  return !(name === 'Ground Zero' && level >= 21 || name === 'Ground Zero 21+' && level < 21);
+}
+
+// A key's value is its marginal coverage: another owned key may already open
+// this door, or buying this key may still leave a second locked door in the way.
+export function mapKeyValues(ctx, maps, selected, items, now = Date.now()) {
+  const {data,state} = ctx, owned = new Set(state.ownedKeys || []);
+  const statuses = recordedQuestStates(state);
+  const quests = (data.quests || []).filter(q => currentQuest(q,data,now));
+  const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular');
+  const mapNames = new Set(maps.map(m => m.name));
+  const assigned = new Map();
+  for (const map of maps) {
+    if (!mapMatches(map.name,selected,state.level)) continue;
+    for (const p of [...map.locations || [], ...map.unpositioned || []]) {
+      const key = p.questId + '/' + p.objectiveId;
+      if (!assigned.has(key)) assigned.set(key, new Set());
+      assigned.get(key).add(map.name);
+    }
+  }
+  const keys = new Map();
+  function record(id,quest,objective,map,category,reason,alternatives,source) {
+    if (!items.has(id)) return;
+    if (!keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
+    const uses = keys.get(id).uses, token = quest.id + '/' + (objective?.id || '');
+    const previous = uses.get(token);
+    if (previous) { previous.maps.add(map); return; }
+    uses.set(token,{quest,objective,maps:new Set([map]),category,reason,alternatives,source});
+  }
+  for (const q of quests) {
+    const scope = scopes.get(q.id), result = ctx.availability?.get(q.id);
+    const mode = ctx.mode || 'regular';
+    if (scope === null || ['completed','failed'].includes(result?.status) ||
+      q.gates?.modes?.length && !q.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode)) continue;
+    const checked = new Set(state.completedObjectives?.[q.id] || []);
+    const described = new Map();
+    for (const o of q.objectives || []) {
+      if (editionObjectiveWaiver(state,q.id,o.id)) checked.add(o.id);
+    }
+    for (const o of q.objectives || []) {
+      const names = o.maps?.length ? o.maps : assigned.get(q.id + '/' + o.id) || [];
+      for (const name of names) {
+        if (!mapNames.has(name) || !mapMatches(name,selected,state.level)) continue;
+        const {groups,options,correction} = objectiveKeyEvidence(items,q,o,name);
+        if (!groups.length && !options.length && !correction) continue;
+        if (!described.has(name)) described.set(name,new Set());
+        const used = described.get(name);
+        if (correction?.remove) used.add(correction.remove);
+        for (const group of [...groups,...options]) for (const id of group.itemIds) used.add(id);
+        if (checked.has(o.id) || objectiveDone(state,q.id,o,q.kind)) continue;
+        const [stage,why] = ctx.readOnly ? ['uncertain','Archived character'] : timing(q,o,result,scope,checked);
+        const multipleLayouts = new Set([...names].map(questMapLayout)).size > 1;
+        for (const group of groups) for (const id of group.itemIds) {
+          const alternatives = group.itemIds.filter(other => other !== id);
+          const missing = groups.filter(other => !other.condition && !other.itemIds.includes(id) && !other.itemIds.some(key => owned.has(key)));
+          let category = stage, reason = why;
+          if (multipleLayouts) { category = 'uncertain'; reason = 'Objective spans multiple maps; exact access route unconfirmed'; }
+          else if (o.optional || o.route || group.condition) { category = 'optional'; reason = group.condition || 'Optional objective or route'; }
+          else if (alternatives.some(key => owned.has(key))) { category = 'covered'; reason = 'An owned alternative already opens this route'; }
+          else if ((group.count || 1) > 1 && group.consumed !== false) { category = 'partial'; reason = 'Needs ' + group.count + ' units or uses; verify quantity'; }
+          else if (missing.length) {
+            category = 'partial';
+            reason = 'Also needs ' + missing.map(g => g.itemIds.map(key => items.get(key)?.name || 'unidentified key').join(' or ')).join(' and ');
+          }
+          if (category !== stage && stage !== 'now') reason += ' · ' + why;
+          const source = correction?.source || q.wikiUrl || q.url;
+          record(id,q,o,name,category,reason,alternatives,source);
+        }
+        for (const option of options) for (const id of option.itemIds) {
+          record(id,q,o,name,'optional',option.note,[],option.sourceUrl);
+        }
+      }
+    }
+    // Broad quest-level key lists cannot identify which objective is behind a door.
+    // Suppress keys already accounted for, including those for completed objectives.
+    for (const group of q.neededKeys || []) {
+      if (!mapNames.has(group.map) || !mapMatches(group.map,selected,state.level)) continue;
+      for (const id of group.itemIds || []) if (!described.get(group.map)?.has(id)) {
+        record(id,q,null,group.map,'unverified','Quest-level reference; no objective confirmed',[],q.wikiUrl || q.url);
+      }
+    }
+  }
+  return [...keys.values()].map(row => {
+    const uses = [...row.uses.values()];
+    const count = category => uses.filter(u => u.category === category).length;
+    return {...row,uses,now:count('now'),later:count('later')};
+  }).sort((a,b) => Number(a.owned) - Number(b.owned) || b.now-a.now || b.later-a.later ||
+    (a.item.price || Infinity)-(b.item.price || Infinity) || a.item.name.localeCompare(b.item.name));
+}
+
+export function keyQuote(ctx, item, now = Date.now()) {
+  const market = marketState(ctx,now);
+  if (market.modeMismatch || market.rules.enabled !== true || item.fleaEligible !== true || !(item.price > 0) || item.lastOfferCount === 0) return null;
+  const at = Date.parse(item.updatedAt);
+  return {price:item.price, at, quality:quoteStatus(market,at,item.lastOfferCount), gates:fleaGates(ctx,market,item)};
+}

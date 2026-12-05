@@ -2,7 +2,7 @@ import { focusQuest, objectiveDone } from './quests.js';
 import { MODES, questMapFile } from './modes.js';
 import { statusNames } from './quest-labels.js';
 import { currentQuest } from './event-catalog.js';
-import { mapItems, objectiveKeys, questKeys, extractRows, extractList, extractPins, extractName, validPoint, mapAnchor, markerOffset } from './map-reference.js';
+import { mapItems, objectiveKeys, questKeys, keyComparison, extractRows, extractList, extractPins, extractName, validPoint, mapAnchor, markerOffset } from './map-reference.js';
 
 const atlases = new Map();
 const requests = new Map();
@@ -11,6 +11,7 @@ let currentEntry;
 let viewMode;
 const questScopes = new Map([['available','Available'], ['active','Active'], ['playable','Active + available'], ['tracked','Tracked'], ['all','All quests']]);
 const view = {mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, faction:'all', extractId:'', extractsOpen:null, zoom: 1, dx: 0, dy: 0};
+const keyView = {keysOpen:false, allKeyMaps:false, keyRow:'', keyLimit:6};
 
 class SeasonUnavailable extends Error {}
 
@@ -125,6 +126,7 @@ function compatibleWithFloor(map, point, floorId) {
 function resetCamera() { Object.assign(view, {zoom: 1, dx: 0, dy: 0}); }
 function setMap(map) {
   Object.assign(view, {mapId: map.id, quest: '', floor: map.baseFloor || 'base', point: -1, extractId:'', extractsOpen:null});
+  Object.assign(keyView,{keyRow:'',keyLimit:6});
   resetCamera();
 }
 function destinationFloor(map, point) {
@@ -433,7 +435,7 @@ function viewer(ctx) {
   const floor = activeFloor(map).name;
   return `${toolbar(ctx, model)}<div class="qm-layout">${canvas(ctx, model)}<aside class="qm-inspector">
     ${selection(ctx,model)}${extractList(ctx,model,view,floorLabel)}${questList(ctx,model)}
-  </aside></div><div class="qm-footer"><span>${ctx.icon('layers',14)} ${ctx.esc(map.name)} · ${ctx.esc(floor)}</span><a href="https://tarkov.dev/map/${encodeURIComponent(map.slug)}" target="_blank" rel="noopener noreferrer">Source map ${ctx.icon('external-link',12)}</a></div>`;
+  </aside></div>${keyComparison(ctx,model,mapsFor(ctx),keyView)}<div class="qm-footer"><span>${ctx.icon('layers',14)} ${ctx.esc(map.name)} · ${ctx.esc(floor)}</span><a href="https://tarkov.dev/map/${encodeURIComponent(map.slug)}" target="_blank" rel="noopener noreferrer">Source map ${ctx.icon('external-link',12)}</a></div>`;
 }
 export function renderMaps(ctx) {
   return `<div class="qm-page"><h2 class="quest-tool-heading">Quest map</h2><section class="panel qm-atlas" data-qm-atlas>${mapsFor(ctx) ? viewer(ctx) : '<div class="qm-loading" role="status">Loading quest maps…</div>'}</section></div>`;
@@ -656,6 +658,11 @@ export function bindMaps(ctx, container) {
     if (event.target.matches?.('.qm-extract-directory') && surface.contains(event.target)) view.extractsOpen = event.target.open;
   }, true);
   surface.addEventListener('change', event => {
+    if (event.target.matches('[data-qm-key-scope]')) {
+      Object.assign(keyView,{allKeyMaps:event.target.value === 'all',keyRow:'',keyLimit:6});
+      draw('[data-qm-key-scope]');
+      return;
+    }
     const key = event.target.dataset.qmSelect;
     if (key === 'map') {
       const map = mapsFor(ctx).find(m => m.id === event.target.value);
@@ -670,6 +677,12 @@ export function bindMaps(ctx, container) {
     draw(`[data-qm-select="${key}"]`);
   });
   surface.addEventListener('click', event => {
+    if (event.target.closest('.qm-key-comparison > summary')) {
+      event.preventDefault();
+      keyView.keysOpen = !keyView.keysOpen;
+      draw('.qm-key-comparison > summary');
+      return;
+    }
     const area = event.target.closest('[data-qm-area]');
     if (area) {
       setPoint(activeMap(), Number(area.dataset.qmArea));
@@ -679,6 +692,27 @@ export function bindMaps(ctx, container) {
     const button = event.target.closest('button');
     if (!button) return;
     const d = button.dataset;
+    if (d.qmKeyRow) {
+      keyView.keyRow = keyView.keyRow === d.qmKeyRow ? '' : d.qmKeyRow;
+      draw('[data-qm-key-row="'+surface.ownerDocument.defaultView.CSS.escape(d.qmKeyRow)+'"]');
+      return;
+    }
+    if ('qmMoreKeys' in d) {
+      const current = surface.querySelectorAll('[data-qm-key-row]').length;
+      keyView.keyLimit += 10;
+      draw();
+      surface.querySelectorAll('[data-qm-key-row]')[current]?.focus({preventScroll:true});
+      return;
+    }
+    if (d.qmOwn && ctx.update && !ctx.readOnly) {
+      const owned = new Set(ctx.state.ownedKeys || []);
+      if (owned.has(d.qmOwn)) owned.delete(d.qmOwn);
+      else owned.add(d.qmOwn);
+      ctx.update({ownedKeys:[...owned]});
+      const selector = '[data-qm-own="'+surface.ownerDocument.defaultView.CSS.escape(d.qmOwn)+'"]';
+      (container.querySelector(selector) || container.querySelector('.qm-key-comparison > summary'))?.focus({preventScroll:true});
+      return;
+    }
     if ('qmRetry' in d) { requestData(); return; }
     if ('qmInfo' in d) {
       if (view.extractId) {

@@ -1,0 +1,131 @@
+import { createKeepSellPlanner } from './keep-sell.js';
+import { esc, icon } from './ui.js';
+import { MODES } from './modes.js';
+
+export function makeCompanionPack(ctx, now = Date.now()) {
+  const planner = createKeepSellPlanner(ctx,now);
+  const season = ctx.data.source.season;
+  return {schemaVersion:1,profile:{name:ctx.state.name,mode:ctx.mode,seasonId:season?.id || null,seasonName:season?.name || null},
+    seasonEndsAt:Number.isFinite(season?.end) ? new Date(season.end).toISOString() : null,
+    generatedAt:new Date(now).toISOString(),dataAsOf:ctx.data.source.updatedAt,sourceStatus:ctx.data.source.status,readOnly:ctx.readOnly,
+    items:ctx.data.items.map(item => ({
+      id:item.id,name:item.name,shortName:item.shortName,width:item.width,height:item.height,stackMaxSize:item.stackMaxSize ?? null,
+      image:item.image?.startsWith('/data/images/') ? 'https://assets.tarkov.dev/' + item.image.split('/').pop() : item.image,
+      advice:planner.summary(item.id),
+    }))};
+}
+
+export const packFilename = ctx => 'tarkov-buddy-' + ctx.mode + (ctx.data.source.season?.id ? '-' + ctx.data.source.season.id : '') + '.json';
+
+// The handle belongs to the selected character for this tab's session. Serialize
+// writes and coalesce updates while a write is in flight.
+export function createPackLink({current, changed, makePack = makeCompanionPack}) {
+  let link, dirty = false, writing = false, timer, picking = false, revision = 0, message = '';
+  const status = () => ({linked:Boolean(link),name:link?.handle.name || '',writing:writing || picking,message});
+  const emit = () => changed?.(status());
+  function disconnect() {
+    revision++;
+    link = null;
+    dirty = false;
+    picking = false;
+    clearTimeout(timer);
+    message = '';
+    emit();
+  }
+  async function flush() {
+    if (writing || !link || !dirty) return;
+    writing = true;
+    emit();
+    try {
+      while (dirty && link) {
+        dirty = false;
+        const dest = link, ctx = current();
+        if (!ctx || dest.key !== ctx.characterKey) { disconnect(); break; }
+        const json = JSON.stringify(makePack(ctx));
+        const stream = await dest.handle.createWritable();
+        try {
+          if (dest !== link) { await stream.abort(); continue; }
+          await stream.write(json);
+          if (dest !== link) { await stream.abort(); continue; }
+          await stream.close();
+        } catch (error) {
+          await stream.abort().catch(() => {});
+          throw error;
+        }
+        if (dest === link) message = 'Last written ' + new Date().toLocaleTimeString();
+      }
+    } catch {
+      disconnect();
+      message = 'Could not update the linked file. Link it again or download a copy.';
+    } finally { writing = false; emit(); }
+  }
+  function queue() {
+    if (!link) return;
+    dirty = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => { void flush(); },350);
+  }
+  async function choose(picker) {
+    if (picking || writing) return;
+    const ctx = current();
+    if (!ctx) return;
+    const attempt = ++revision;
+    picking = true;
+    emit();
+    try {
+      const handle = await picker({suggestedName:packFilename(ctx),types:[{description:'Buddy character file',accept:{'application/json':['.json']}}]});
+      if (attempt !== revision || current()?.characterKey !== ctx.characterKey) return;
+      link = {key:ctx.characterKey,handle}; dirty = true;
+      await flush();
+    } catch (error) {
+      if (attempt === revision && error.name !== 'AbortError') message = 'File linking is unavailable here. Download a character file instead.';
+    } finally { if (attempt === revision) picking = false; emit(); }
+  }
+  return {status,disconnect,queue,choose};
+}
+
+export function renderCompanion(ctx) {
+  return `<section class="rb-companion"><a class="rb-back" href="#dashboard">← Raid journal</a><h1>Desktop companion</h1>
+    <p>Check part of your stash or look up an item’s price during a raid with a keyboard shortcut.</p>
+    <section><h2>Windows 10 / 11 · x64</h2><p>Extract the ZIP and open <strong>Start Tarkov Buddy.cmd</strong>. The launcher uses 64-bit Python and installs the scanner’s dependencies on first use.</p>
+    <a class="btn primary" href="/downloads/tarkov-buddy-companion.zip" download>${icon('package',16)} Download companion</a></section>
+    <section><h2>Character file</h2><p>${esc(ctx.state.name)} · ${esc(ctx.data.source.season?.name || MODES[ctx.mode])}. Open this file in the companion to load prices and your character’s reservations.</p>
+    <div class="rb-actions"><button type="button" class="btn" data-rb-export>Download character file</button>
+    ${typeof window.showSaveFilePicker === 'function' ? '<button type="button" class="btn" data-rb-link>Link a file for updates</button>' : ''}
+    <button type="button" class="btn" data-rb-unlink hidden>Unlink file</button></div><p data-rb-link-status role="status"></p>
+    <small>Linking keeps the file current while Buddy is open on this character. Download a fresh copy if you use a different browser or mode.</small></section>
+    <section><h2>Your first scan</h2><ol><li>Open the exported character file in the companion. You can change both shortcuts in Settings.</li>
+    <li>In your stash, press <kbd>Ctrl+Shift+F8</kbd> and drag a box around the inventory cells you want to check. Review the item matches, quantities and FiR marks before using the keep and sell totals.</li>
+    <li>In raid, hover over an item and press <kbd>Ctrl+Shift+F9</kbd> for its flea and trader prices. Screenshots are processed on your computer.</li></ol></section></section>`;
+}
+
+export function paintLinkStatus(container, state) {
+  const root = container?.querySelector('.rb-companion');
+  if (!root) return;
+  const link = root.querySelector('[data-rb-link]');
+  if (link) {
+    link.disabled = state.writing;
+    link.textContent = state.linked ? 'Choose another file' : 'Link a file for updates';
+  }
+  root.querySelector('[data-rb-unlink]').hidden = !state.linked;
+  root.querySelector('[data-rb-link-status]').textContent = [state.linked && state.name,state.writing ? 'Updating…' : state.message].filter(Boolean).join(' · ');
+}
+
+export function bindCompanion(ctx, container) {
+  const bridge = ctx.companionBridge;
+  paintLinkStatus(container,bridge.status());
+  container.querySelector('[data-rb-link]')?.addEventListener('click',() => bridge.choose(window.showSaveFilePicker.bind(window)));
+  container.querySelector('[data-rb-unlink]').addEventListener('click',bridge.disconnect);
+  container.querySelector('[data-rb-export]').addEventListener('click',event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(makeCompanionPack(ctx))],{type:'application/json'}));
+      const link = document.createElement('a');
+      link.href = url; link.download = packFilename(ctx);
+      document.body.append(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url),30_000);
+    } catch { container.querySelector('[data-rb-link-status]').textContent = 'Could not create the character file. Reload and try again.'; }
+    finally { button.disabled = false; }
+  });
+}

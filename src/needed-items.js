@@ -3,6 +3,7 @@ import { currentQuest } from './event-catalog.js';
 import { editionObjectiveWaiver, eodQuestEntitlement, isEdition } from './editions.js';
 import { supplementalQuestGates } from './quest-gates.js';
 import { recordedQuestStates } from './quest-milestones.js';
+import { upgradeKey } from './hideout-shopping.js';
 import { remainingHideoutMaterials } from './hideout-progress.js';
 
 const pageSize = 24;
@@ -22,7 +23,7 @@ const sources = {all:'All sources', quests:'All quests', side:'Side tasks', stor
 function scopeChoices(kind) {
   const values = {all:'All unfinished'};
   if (kind !== 'hideout') Object.assign(values,{active:'Active quests',tracked:'Tracked quests'});
-  if (kind === 'all' || kind === 'hideout') values.next = 'Next station upgrades';
+  if (kind === 'all' || kind === 'hideout') Object.assign(values,{next:'Next station upgrades',pinned:'Pinned upgrades'});
   return values;
 }
 
@@ -71,7 +72,7 @@ function questScope(quest, state, statuses, mode, eod) {
 }
 
 // A later task can depend on one exclusive handover several quests back in the chain.
-function questScopes(quests, state, statuses, mode) {
+export function questScopes(quests, state, statuses, mode) {
   const byId = new Map(quests.map(q => [q.id,q]));
   const { value:eod } = eodQuestEntitlement(state,byId,statuses,mode);
   const resolved = new Map(), visiting = new Set();
@@ -198,12 +199,13 @@ export function collectNeededItems(data, state, now = Date.now()) {
       demands.push({...row,options,active:statuses.get(quest.id) === 'active',tracked:(state.trackedQuests || []).includes(quest.id)});
     }
   }
+  const pins = new Set(state.hideoutPins || []);
   for (const { station, level, material, next } of remainingHideoutMaterials(data,state)) {
     const item = items.get(material.itemId);
     if (!material.itemId) continue;
     const consumed = material.consumed !== false;
     const role = !consumed ? 'tool' : item?.category === 'Money' ? 'payment' : 'construction';
-    demands.push({id:`hideout/${station.id}/${level}/${material.id || material.itemId}`, itemKey:material.itemId, station, level, next,
+    demands.push({id:`hideout/${station.id}/${level}/${material.id || material.itemId}`, itemKey:material.itemId, station, level, next, pinned:pins.has(upgradeKey(station.id,level)),
       need:{role,consumed}, count:material.count, fir:firOf(material.foundInRaid),
       options:[item || {id:material.itemId,name:'Unlisted construction item',unlisted:true}]});
   }
@@ -227,6 +229,7 @@ export function groupNeededItems(demands, filters = {}) {
     if (filters.kind === 'quests' && !row.quest) continue;
     if (filters.kind && !['all','quests',kind].includes(filters.kind)) continue;
     if (filters.station && filters.station !== row.station?.id) continue;
+    if (filters.scope === 'pinned' && !row.pinned) continue;
     if (filters.scope === 'active' && !row.active || filters.scope === 'tracked' && !row.tracked || filters.scope === 'next' && !row.next) continue;
     if (filters.fir && filters.fir !== 'all' && filters.fir !== row.fir) continue;
     const sourceTerms = row.station ? [row.station.name, row.station.name + ' level ' + row.level]
@@ -286,10 +289,13 @@ function options(ctx, group, view) {
 
 function upgradeDetails(ctx, rows) {
   const { station, level, next } = rows[0];
+  const params = new URLSearchParams({station:station.id});
+  if (!next || rows[0].pinned) params.set('level',String(level));
+
   const type = {tool:'Reusable tool', payment:'Construction payment', construction:'Consumed material'};
   return `<section class="ni-quest ni-upgrade"><div class="ni-byline">${ctx.icon('hammer',15)}
     <span>Hideout construction · ${next ? 'Next upgrade' : 'Later upgrade'}</span></div>
-    <a class="ni-quest-link" data-ni-station="${ctx.esc(station.id)}" href="#hideout?station=${encodeURIComponent(station.id)}">${ctx.esc(station.name)} · Level ${level}${ctx.icon('arrow-up-right',14)}</a>
+    <a class="ni-quest-link" data-ni-station="${ctx.esc(station.id)}" href="#hideout?${ctx.esc(params.toString())}">${ctx.esc(station.name)} · Level ${level}${ctx.icon('arrow-up-right',14)}</a>
     <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)} ×</b><span>${type[row.need.role]}</span>${firBadge(ctx,row.fir)}</div></li>`).join('')}</ul></section>`;
 }
 function breakdown(ctx, group, view) {
@@ -358,8 +364,9 @@ function results(ctx, groups, view) {
   const upgrades = new Set(groups.flatMap(g => [...g.upgrades])).size;
   const noHideout = ctx.data.hideoutSource?.status === 'unavailable' && (view.kind === 'all' || view.kind === 'hideout');
   return `${noHideout ? '<p class="ni-coverage">Hideout construction data is unavailable for this character’s mode or season.</p>' : ''}
+    ${view.scope === 'pinned' ? '<p class="ni-coverage">Pin quantities are shown before stock allocation. <a href="#hideout?view=shopping">Check missing materials</a></p>' : ''}
     <p class="ni-match" role="status"><strong>${number.format(groups.length)}</strong> item ${groups.length === 1 ? 'entry' : 'entries'}${groups.length ? ' across ' + sourceCounts(quests,upgrades) : ''}</p>
-    ${visible.length ? `<div class="ni-thead" aria-hidden="true"><span>Item or choice</span><span>Found in raid</span><span>Sources</span><span>Outstanding</span><span></span></div>
+    ${visible.length ? `<div class="ni-thead" aria-hidden="true"><span>Item or choice</span><span>Found in raid</span><span>Sources</span><span>${view.scope === 'pinned' ? 'Required' : 'Outstanding'}</span><span></span></div>
     <ul class="ni-ledger">${visible.map((g,i) => summary(ctx,g,view,start+i)).join('')}</ul>` :
     `<div class="ni-empty">${ctx.icon('backpack',28)}<h3>No matching item requirements</h3><p>Try another search, source or planning scope.</p><button type="button" class="btn" data-ni-clear>Reset filters</button></div>`}
     ${pages > 1 ? `<nav class="ni-pages" aria-label="Item requirement pages"><button type="button" class="btn" data-ni-page="-1" aria-label="Previous page"${view.page === 0 ? ' disabled' : ''}>${ctx.icon('chevron-left',16)}</button><span>Page ${view.page+1} of ${pages}</span><button type="button" class="btn" data-ni-page="1" aria-label="Next page"${view.page + 1 === pages ? ' disabled' : ''}>${ctx.icon('chevron-right',16)}</button></nav>` : ''}`;
@@ -370,7 +377,7 @@ export function renderNeededItems(ctx) {
   const groups = groupNeededItems(demands,view);
   renders.set(ctx,{demands,groups});
   const partial = ctx.data.quests?.some(q => q.kind === 'story' && q.plannerReference?.itemCoverage === 'partial');
-  return `<section class="ni-page"><header class="page-heading ni-heading"><h1>Needed items</h1><p>Quantities follow recorded quests and upgrades. Check your stash for items you already have.${partial ? ' Story item coverage is partial.' : ''}</p></header>
+  return `<section class="ni-page"><header class="page-heading ni-heading"><h1>Needed items</h1><a class="ni-shopping-link" href="#hideout?view=shopping">${ctx.icon('shopping-cart',15)} Hideout shopping list ${ctx.icon('arrow-right',13)}</a><p>Quantities follow recorded quests and upgrades. Check your stash for items you already have.${partial ? ' Story item coverage is partial.' : ''}</p></header>
     <div class="ni-controls">${filters(ctx,view)}</div><div data-ni-results>${results(ctx,groups,view)}</div></section>`;
 }
 

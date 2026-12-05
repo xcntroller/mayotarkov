@@ -19,6 +19,14 @@ npm start
 
 Open `http://localhost:3000`. Set `PORT` to choose another port. The build outputs static files to `dist/` and can be served from the root of a static host. No API credentials are required.
 
+## Desktop companion
+
+Open **Raid journal → Desktop companion** for the Windows x64 download and your character’s item file. Extract the ZIP, run **Start Tarkov Buddy.cmd** and select **Open journal file…**. The first launch installs the Python image libraries. Chrome and Edge can keep a linked character file updated while Buddy is open. Other browsers can download a fresh file.
+
+- Press **Ctrl+Shift+F8** and drag across the visible stash or container cells you want to check. Review the identities, counts and Found in Raid status before relying on the keep/sell totals. Choose whether to reserve for immediate needs or future plans. Unscanned areas stay unknown.
+- Hover over an item and press **Ctrl+Shift+F9** for a price lookup. The result uses your character’s exported flea and trader quotes. You can change both hotkeys in Settings.
+- Matching runs locally on captured pixels. The ZIP includes starter item artwork. Settings can download additional catalogued templates. [Desktop setup and recognition guide](companion/README.md)
+
 ## Personal game log sync
 
 Open **Journal → Game log sync** on the computer where you play. Select the folder named **Logs**, usually under the EFT installation or its `build` directory. Buddy reads existing files locally. The import needs no game login or API token.
@@ -38,6 +46,11 @@ Overwolf documents a separate quest-status feed triggered when the trader screen
 - **Quests → Events** lists event questlines for the selected mode. Select an event to see its dates, sources, task objectives and branching requirements. Task recording is available during verified active windows. Archived dossiers keep the character’s recorded history.
 - **Quest map** opens on available quests and shows their objectives alongside extracts. Hover or focus a quest to highlight its markers. A faint marker takes you to the objective’s floor at the current zoom. Select an extract for its entry conditions, fees and required keys, or browse the extract list by operator. Quest dossiers and raid packing lists also keep the keys you need. Bookmarks restore the game mode, map, floor, quest and filter. Unsurveyed objectives appear in the index. Quests that still need confirmation stay in their dossiers.
 - **Optimal Next Sweep** ranks maps by the number of unfinished raid objectives the current character can work on together. The plan shows the shared raid time, loadout, and any quests to accept before deploying. Its packing checklist separates markers and supplies to bring, access keys, loot to find, and applicable entry or extraction costs. Turn off **Include quests to accept** to plan from the active journal alone. If a target would fail another active quest, the plan identifies the conflict and leaves that objective out. Unknown restrictions and unresolved story routes appear separately.
+- Open a quest map’s **key comparison** to see how many unfinished objectives each key serves on that map, which are available now, and the asking price in your mode. Mark keys you already own to keep track of what to buy.
+- **Quests → Plan an unlock** follows a quest offer, trader tier or specific purchase back to the character’s outstanding prerequisites. Pin a target to prioritize compatible objectives in the next sweep.
+- **Save raid plan** in Optimal Next Sweep sends that map’s objectives to the Journal. The **After-raid debrief** records changes from game logs and manual journal updates, shows newly available quests, and lets you check the objectives you finished. A recorded quest pickup stays in your cargo reminders until you mark its placement or handover.
+- In **Hideout → Shopping list**, pin the upgrade levels you want, enter materials on hand, and set a rouble budget. Pins share one stock pool. Reorder them to change allocation priority. **Record built & use stock** consumes the tracked materials when you record an eligible, fully supplied upgrade.
+- Open an item’s **Can I sell this?** panel to compare current and future needs with your FiR, ordinary and unknown-origin copies, then compare trader payouts with flea proceeds after the listing fee.
 - **Hideout** tracks each character’s installed stations. Select a station to inspect its upgrade levels, construction time, materials and prerequisites. Record the level you have built in game. Changes carry through to Needed items.
 - **Needed items** is a main navigation tab for unfinished quests, chapters, active events and hideout upgrades. Filter by source or Found in Raid, then expand an item to see quantities and follow its quest or station link. The hideout list can show the next upgrade or all remaining levels. The tracker uses recorded progress and does not read your in-game inventory.
 - Record skill levels and read their effects, including elite perks.

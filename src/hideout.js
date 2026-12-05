@@ -1,3 +1,5 @@
+import { hideoutShopping, shoppingBuildPatch, upgradeKey } from './hideout-shopping.js';
+import { renderHideoutShopping, bindHideoutShopping, shoppingLink } from './hideout-shopping-view.js';
 import { hideoutProgress } from './hideout-progress.js';
 import { formatMoney, thumb } from './ui.js';
 
@@ -62,7 +64,7 @@ function hero(ctx, rows) {
   const built = rows.filter(r => r.level > 0).length;
   return `<header class="ho-hero"><div><h1>Hideout</h1>
     ${rows.length ? `<div class="ho-total"><span><strong>${built}</strong> / ${rows.length} stations built</span><progress max="${rows.length}" value="${built}" aria-label="Stations built"></progress></div>` : ''}
-    <a class="ho-ledger-link" href="#needed-items?source=hideout">${ctx.icon('list-checks',17)} Needed items ${ctx.icon('arrow-right',15)}</a></div></header>`;
+    <div class="ho-hero-links">${shoppingLink(ctx.state.hideoutPins?.length)}<a class="ho-ledger-link" href="#needed-items?source=hideout">${ctx.icon('list-checks',17)} Needed items ${ctx.icon('arrow-right',15)}</a></div></div></header>`;
 }
 
 function stationIndex(ctx, rows, selected) {
@@ -170,6 +172,9 @@ function dossier(ctx, row, tier, stations) {
   const items = new Map((ctx.data.items || []).map(item => [item.id,item]));
   const params = new URLSearchParams({source:'hideout',station:station.id});
   if (tier && tier === row.next) params.set('scope','next');
+  const pin = tier && upgradeKey(station.id,tier.level);
+  const pinned = pin && ctx.state.hideoutPins?.includes(pin);
+  const readyStock = pinned && hideoutShopping(ctx).targets.find(t => t.key === pin)?.readyNow;
   return `<article class="ho-dossier"><header class="ho-station-head"><div class="ho-title">${stationImage(ctx,station)}
     <div><h2 tabindex="-1">${esc(station.name)}</h2><p>${row.level ? (row.editionStash ? 'Construction level ' : 'Built level ') + row.level + ' of ' + row.maxLevel : 'Unbuilt'}${row.level === row.maxLevel && row.maxLevel ? ' · Maximum ' + (row.editionStash ? 'buildable level' : 'level') : ''}</p></div></div>
     <label class="ho-record">Recorded level<select data-ho-level="${esc(station.id)}" aria-label="Recorded level for ${esc(station.name)}"${ctx.readOnly ? ' disabled' : ''}>
@@ -180,13 +185,17 @@ function dossier(ctx, row, tier, stations) {
       <div class="ho-upgrade-head"><div><h3>Level ${tier.level}</h3>${buildIndicator(ctx,tier.status,buildStates[tier.status].detail)}</div>
       <span class="ho-time">${ctx.icon('timer',17)} Build time <b>${duration(tier.upgrade.constructionTime)}</b></span></div>
       ${tier.upgrade.description ? '<p class="ho-description">' + esc(tier.upgrade.description) + '</p>' : ''}
-      ${row.next?.level === tier.level && tier.status === 'eligible' ? `<button type="button" class="btn primary ho-mark" data-ho-build="${esc(station.id)}" data-ho-tier="${tier.level}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('check',15)} Mark level ${tier.level} built</button>` : ''}
+      <div class="ho-tier-actions">
+      ${tier.status !== 'built' || pinned ? `<button class="btn" type="button" data-ho-pin="${esc(pin)}" aria-pressed="${Boolean(pinned)}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('pin',15)} ${pinned ? 'Pinned to shopping list' : 'Pin to shopping list'}</button>` : ''}
+      ${row.next?.level === tier.level && tier.status === 'eligible' && (!pinned || readyStock) ? `<button type="button" class="btn primary ho-mark" data-ho-build="${esc(station.id)}" data-ho-tier="${tier.level}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('check',15)} ${readyStock ? 'Record built &amp; use stock' : `Mark level ${tier.level} built`}</button>` : ''}
+      </div>
       <div class="ho-upgrade-grid">${materials(ctx,tier,items)}<div>${requirements(ctx,row,tier,stations)}${effects(ctx,tier.upgrade,items)}</div></div>`
       : '<p class="ho-muted">No upgrade levels are listed for this station.</p>'}
     <footer><a class="ho-source" data-ho-needed href="#needed-items?${esc(params.toString())}">${ctx.icon('list-checks',15)} Open station materials in Needed items ${ctx.icon('arrow-right',13)}</a>${sourceLink(ctx,ctx.data.hideoutSource?.url,'Station data')}</footer></article>`;
 }
 
 export function renderHideout(ctx) {
+  if (ctx.hideoutParams?.get('view') === 'shopping') return renderHideoutShopping(ctx);
   const { rows, selected, tier, requested } = view(ctx);
   return `<section class="hideout-page">${hero(ctx,rows)}${rows.length ? `<div class="ho-workspace">${stationIndex(ctx,rows,selected)}
     ${selected ? dossier(ctx,selected,tier,rows) : `<p class="ho-missing" role="status">This station is unavailable for the selected mode. <a href="#hideout">Browse stations</a></p>`}</div>`
@@ -194,6 +203,7 @@ export function renderHideout(ctx) {
 }
 
 export function bindHideout(ctx, container) {
+  if (ctx.hideoutParams?.get('view') === 'shopping') return bindHideoutShopping(ctx,container);
   const root = container.querySelector('.hideout-page');
   if (!root) return;
   const { selected, requested } = view(ctx);
@@ -234,7 +244,20 @@ export function bindHideout(ctx, container) {
   root.addEventListener('click',event => {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
-    if (button.dataset.hoItem) ctx.openItem?.(button.dataset.hoItem);
-    else if (button.dataset.hoBuild === station.id && selected.next?.status === 'eligible' && Number(button.dataset.hoTier) === selected.next.level) record(button.dataset.hoTier);
+    if (button.dataset.hoPin && !ctx.readOnly) {
+      const pin = button.dataset.hoPin, current = ctx.state.hideoutPins || [];
+      ctx.update({hideoutPins:current.includes(pin) ? current.filter(key => key !== pin) : [...current,pin]});
+      container.querySelector('[data-ho-pin]')?.focus({preventScroll:true});
+    } else if (button.dataset.hoItem) ctx.openItem?.(button.dataset.hoItem);
+    else if (button.dataset.hoBuild === station.id && selected.next?.status === 'eligible' && Number(button.dataset.hoTier) === selected.next.level) {
+      const pin = upgradeKey(station.id,selected.next.level);
+      if (ctx.state.hideoutPins?.includes(pin)) {
+        if (ctx.recordShoppingBuild) ctx.recordShoppingBuild(pin);
+        else {
+          const patch = shoppingBuildPatch(ctx,pin);
+          if (patch) ctx.update(patch);
+        }
+      } else record(button.dataset.hoTier);
+    }
   });
 }

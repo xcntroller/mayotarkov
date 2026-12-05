@@ -18,6 +18,10 @@ import { hideoutProgress } from './hideout-progress.js';
 import { renderHideout, bindHideout } from './hideout.js';
 import { renderNeededItems, bindNeededItems } from './needed-items.js';
 import { renderOverview } from './overview.js';
+import { bindDebrief, normalizeRaidPlan, normalizeRaidReport, saveSweep, updateRaidReport } from './raid-debrief.js';
+import { bindUnlockPlan, normalizeUnlockGoal, renderUnlockPlan } from './unlock-plan.js';
+import { normalizeHideoutShopping, shoppingBuildPatch } from './hideout-shopping.js';
+import { bindCompanion, createPackLink, paintLinkStatus, renderCompanion } from './desktop-companion.js';
 import { createLogSync } from './log-sync.js';
 import { normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
 import { renderLogSync, bindLogSync } from './log-sync-view.js';
@@ -30,7 +34,7 @@ const preferenceKey = 'tarkov-buddy.mode.v1';
 const unsavedProfiles = new Map();
 const deferredProfiles = new Set();
 const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
-const selections = ['trackedQuests', 'confirmedGates', 'watchlist'];
+const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys'];
 const navigation = [
   ['dashboard','Journal'], ['quests','Quests'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
   ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle'], ['builds','Weapon builds']
@@ -44,6 +48,10 @@ let currentRoute, questTab, requestedQuestId;
 readRoute();
 let routeEntry = Symbol('route entry');
 let displayedReadOnly = false;
+const companionBridge = createPackLink({
+  current:() => data && !pendingMode ? context() : null,
+  changed:status => paintLinkStatus(content,status),
+});
 const logSync = createLogSync({
   character:() => ({ key:storageKey, mode, state, data, readOnly:!data || Boolean(pendingMode) || isSeasonReadOnly() }),
   commit:commitQuestLog,
@@ -67,6 +75,11 @@ function context() {
   let hideout;
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
+    characterKey:storageKey,companionBridge,unlockParams:params,recordShoppingBuild,
+    saveRaidPlan(plan) {
+      const raidPlan = saveSweep(plan);
+      if (raidPlan && !isSeasonReadOnly()) { update({raidPlan}); go('dashboard'); }
+    },
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
@@ -147,7 +160,7 @@ function prepareQuestIndex() {
   loadingIndices.add(character);
   loadMaps(mode,data.source.season?.id).then(() => {
     readyIndices.add(character);
-    if (storageKey === character && !pendingMode && isDossier()) preserveInteraction(content,renderPage);
+    if (storageKey === character && !pendingMode && (isDossier() || questTab === 'unlock')) preserveInteraction(content,renderPage);
   }).catch(() => {
     // The tracker still works without the cartographic index; retry on the next visit.
   }).finally(() => { loadingIndices.delete(character); });
@@ -183,6 +196,7 @@ function useData(next) {
   else if (mode === 'seasonal') storageKey = profilePrefix + '.seasonal.' + data.source.season.id;
   else storageKey = profilePrefix + '.' + mode;
   if (priorKey !== storageKey) {
+    companionBridge.disconnect();
     logSync.reset();
     storageFailed = unsavedProfiles.has(storageKey);
     state = unsavedProfiles.get(storageKey) || readProfile();
@@ -191,7 +205,7 @@ function useData(next) {
 }
 async function switchMode(target, remember = true) {
   if (!Object.hasOwn(MODES,target)) return;
-  if (data && target !== mode) logSync.reset();
+  if (data && target !== mode) { logSync.reset(); companionBridge.disconnect(); }
   const job = ++generation;
   pendingMode = target;
   failedMode = '';
@@ -236,6 +250,7 @@ function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
+    ownedKeys:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
     completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
@@ -243,6 +258,10 @@ function readProfile(fallback) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (!saved || typeof saved !== 'object') return fallback || initial;
+    Object.assign(initial,normalizeHideoutShopping(saved));
+    initial.raidPlan = normalizeRaidPlan(saved.raidPlan);
+    initial.raidReport = normalizeRaidReport(saved.raidReport);
+    initial.unlockGoal = normalizeUnlockGoal(saved.unlockGoal);
     initial.questLogReceipts = normalizeQuestLogReceipts(saved.questLogReceipts);
     for (const key of [...selections, ...questStates]) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
@@ -286,6 +305,26 @@ function applyProfileChange(latest, previous, patch) {
   ];
   for (const key of selections) {
     if (patch[key]) merged[key] = applySelection(latest[key],previous[key],patch[key]);
+  }
+  if (patch.hideoutPins) {
+    const before = previous.hideoutPins, after = patch.hideoutPins;
+    const kept = before.filter(id => after.includes(id));
+    const reordered = after.filter(id => kept.includes(id)).some((id,i) => id !== kept[i]);
+    const combined = applySelection(latest.hideoutPins,before,after);
+    merged.hideoutPins = reordered ? [...after.filter(id => combined.includes(id)),...combined.filter(id => !after.includes(id))] : combined;
+  }
+  if (patch.materialStock) {
+    merged.materialStock = {...latest.materialStock};
+    for (const id of new Set([...Object.keys(previous.materialStock),...Object.keys(patch.materialStock)])) {
+      const before = previous.materialStock[id], after = patch.materialStock[id];
+      if (before?.total === after?.total && before?.fir === after?.fir) continue;
+      if (after) merged.materialStock[id] = after;
+      else delete merged.materialStock[id];
+    }
+  }
+  // An older tab can dismiss its own debrief without clearing a newer update.
+  for (const key of ['raidPlan','raidReport']) {
+    if (patch[key] === null && previous[key]?.at !== latest[key]?.at) merged[key] = latest[key];
   }
   // A quest's status is a single choice. Apply transitions together when another tab has edited it.
   const transitions = new Set();
@@ -332,8 +371,15 @@ function update(patch, traderMeasurements) {
     if (overlay === 'item' && dialog.open) fillItem();
     return;
   }
-  state = applyProfileChange(storageFailed ? state : readProfile(state),state,protectManualQuestLogEdits(state,patch));
+  const latest = storageFailed ? state : readProfile(state);
+  state = applyProfileChange(latest,state,protectManualQuestLogEdits(state,patch));
   if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);
+  if (['activeQuests','failedQuests','completedQuests','completedObjectives','traderLevels','traderStanding','level','confirmedGates'].some(key => Object.hasOwn(patch,key))) {
+    state.raidReport = updateRaidReport(data,latest,state,'journal');
+  }
+  saveProfile();
+}
+function saveProfile() {
   try {
     localStorage.setItem(storageKey,JSON.stringify(state));
     unsavedProfiles.delete(storageKey);
@@ -342,8 +388,23 @@ function update(patch, traderMeasurements) {
     unsavedProfiles.set(storageKey,state);
     storageFailed = true;
   }
+  companionBridge.queue();
   renderPage();
   if (dialog.open && overlay === 'item') fillItem();
+}
+async function recordShoppingBuild(pin) {
+  const key = storageKey;
+  function build() {
+    if (!data || pendingMode || storageKey !== key || isSeasonReadOnly()) return false;
+    const latest = storageFailed ? state : readProfile(state);
+    const traders = traderProgress(data,latest);
+    const patch = shoppingBuildPatch({data,state:latest,mode,readOnly:false,traderProgress:traders},pin);
+    if (!patch) { state = latest; renderPage(); return false; }
+    state = applyProfileChange(latest,latest,patch);
+    saveProfile();
+    return true;
+  }
+  return window.navigator.locks ? window.navigator.locks.request(key + '.journal-write',build) : build();
 }
 async function commitQuestLog(key, makePlan) {
   function write() {
@@ -352,17 +413,19 @@ async function commitQuestLog(key, makePlan) {
     const plan = makePlan(latest);
     if (!plan || !Object.keys(plan.patch).length) return plan;
     const next = applyProfileChange(latest,latest,plan.patch);
+    if (plan.rows?.some(row => row.action === 'apply')) next.raidReport = updateRaidReport(data,latest,next,'log');
     // Keep progress and replay receipts together. Failed storage leaves the journal untouched.
     localStorage.setItem(key,JSON.stringify(next));
     state = next;
     storageFailed = false;
     unsavedProfiles.delete(key);
+    companionBridge.queue();
     preserveInteraction(content,renderPage);
     if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
     return plan;
   }
   const locks = window.navigator.locks;
-  return locks ? locks.request(key + '.log-import',write) : write();
+  return locks ? locks.request(key + '.journal-write',write) : write();
 }
 function fillLogSync() {
   const ctx = { sync:logSync.snapshot(), actions:logSync.actions, modeLabel:data.source.season?.name || MODES[mode], readOnly:isSeasonReadOnly(),
@@ -424,12 +487,12 @@ function renderPage() {
   displayedReadOnly = ctx.readOnly;
   const views = {
     hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
-    dashboard: [renderOverview], skills: [renderProgress,bindProgress], builds: [renderBuilds,bindBuilds],
+    dashboard: [renderOverview,bindDebrief], companion:[renderCompanion,bindCompanion], skills: [renderProgress,bindProgress], builds: [renderBuilds,bindBuilds],
     market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
   };
   const questViews = {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],
-    events: [renderEvents,bindEvents], map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep],
+    events: [renderEvents,bindEvents], unlock:[renderUnlockPlan,bindUnlockPlan], map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep],
   };
   if (requestedQuestId && isDossier()) {
     const quest = data.quests.find(q => q.id === requestedQuestId);
@@ -443,7 +506,7 @@ function renderPage() {
   content.innerHTML = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '') +
     (inQuests ? questHeader(ctx) : '') + render(ctx);
   bind?.(ctx,content);
-  if (isDossier()) prepareQuestIndex();
+  if (isDossier() || questTab === 'unlock') prepareQuestIndex();
 }
 function setNav(open) {
   const sidebar = document.querySelector('#tool-nav');
@@ -476,7 +539,7 @@ function resultList(query) {
     const groups = [['Tools',toolPages],['Quest views',questPages.filter(row => row.id !== 'quests')]];
     return groups.map(([name,rows]) => `<section class="search-group"><h3>${name}</h3><div>${rows.map(row => button(row)).join('')}</div></section>`).join('');
   }
-  const result = [...toolPages,...questPages].filter(row => row.name.toLowerCase().includes(q));
+  const result = [...toolPages,...questPages].filter(row => row.name.toLowerCase().includes(q) || row.id === 'companion' && ['scanner','stash scanner','screenshot','hotkey','raid price lookup'].some(term => term.includes(q)));
   for (const [source,kind,glyph] of [[data.quests,'Quest','quests'],[data.skills,'Skill','skills'],[data.hideoutStations || [],'Station','hideout'],[data.items,'Item','items']]) {
     for (const row of source) {
       if (row.name.toLowerCase().includes(q) || row.shortName?.toLowerCase().includes(q)) {
@@ -576,7 +639,7 @@ function showOverlay(kind, traderId, traderMetric) {
       const levels = new Set(publishedLevels.length ? publishedLevels : [1,2,3,4]);
       if (original.traderLevels[record.id] > 0) levels.add(original.traderLevels[record.id]);
       return `<div class="profile-trader-row" role="group" aria-label="${name}" tabindex="-1">
-        <div class="profile-trader-name"><strong>${name}${progress ? ` · LL${progress.level}` : ''}</strong>${evidence ? `<small id="trader-evidence-${id}">${esc(evidence)}</small>` : ''}${basis ? `<small>${esc(basis)}</small>` : ''}${next ? `<small>Next LL${next.level} · ${esc(requirements)}</small>` : ''}</div><div class="profile-trader-inputs">
+        <div class="profile-trader-name"><strong>${name}${progress ? ` · LL${progress.level}` : ''}</strong>${evidence ? `<small id="trader-evidence-${id}">${esc(evidence)}</small>` : ''}${basis ? `<small>${esc(basis)}</small>` : ''}${next ? `<small>Next LL${next.level} · ${esc(requirements)} · <a href="${esc(questLink('unlock',{trader:record.id,level:next.level}))}">Plan unlock</a></small>` : ''}</div><div class="profile-trader-inputs">
         ${record.metrics.has('level') ? `<label>Loyalty level<select data-trader-level="${id}" aria-label="${name} loyalty level"${evidence ? ` aria-describedby="trader-evidence-${id}"` : ''} ${locked}>
           <option value="">LL${automatic} · Auto</option><option value="0">${progress?.accessAtZero ? 'LL0' : 'LL0 · Locked'}</option>${[...levels].sort((a,b) => a-b).map(n => `<option value="${n}">LL${n}</option>`).join('')}</select></label>` : ''}
         ${record.metrics.has('reputation') || standing.manual != null || hasEditionStanding(record.id) ? `<label>Standing<input data-trader-standing="${id}" aria-label="${name} standing" type="number" step="any"
@@ -724,6 +787,7 @@ async function sync(force = false) {
     const marketStatusChanged = currentRoute === 'stonks' && data.source.status !== next.source.status;
     const changed = next.items !== data.items || next.hideoutStations !== data.hideoutStations || marketStatusChanged || force || displayedReadOnly !== isSeasonReadOnly();
     useData(next);
+    companionBridge.queue();
     if (changed) {
       preserveInteraction(content,renderPage);
       if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
@@ -801,6 +865,7 @@ document.addEventListener('error', e => {
 window.addEventListener('storage', e => {
   if (e.key !== storageKey || !data || pendingMode || storageFailed) return;
   state = readProfile();
+  companionBridge.queue();
   if (dialog.open && overlay === 'setup' && state.faction && state.edition) dialog.close();
   preserveInteraction(content,renderPage);
   if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);

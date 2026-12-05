@@ -1666,3 +1666,34 @@ test('a dossier unlock goal survives reload, prioritizes its prerequisite in Swe
   saved.get('[data-unpin-unlock]').click();
   assert.equal(saved.profile().unlockGoal,null);
 });
+
+test('Storyline opens in availability order and keeps chapter order within each status', async t => {
+  const chapters = storyReference.chapters;
+  const byName = name => chapters.find(chapter => chapter.name === name).id;
+  const tour = byName('Tour'), ticket = byName('The Ticket'), boreas = byName('Boreas');
+  const page = await browser(t)('quests/storyline', {
+    name:'Operator',edition:'standard',faction:'USEC',
+    activeQuests:[boreas], completedQuests:[byName('Batya')], trackedQuests:[ticket],
+  });
+  const rows = () => [...page.window.document.querySelectorAll('.q-list [data-quest-select]')];
+  assert.equal(page.get('[data-q-filter="sort"]').value,'availability');
+  assert.equal(rows()[0].dataset.questSelect,boreas);
+  assert.equal(rows()[1].dataset.questSelect,tour);
+  assert.equal(rows().at(-1).dataset.questSelect,byName('Batya'));
+  const statuses = ['Active','Available','Locked','Needs confirmation','Failed','Completed'];
+  const order = rows().map(row => statuses.indexOf(row.querySelector('.q-status').textContent.trim()));
+  assert.ok(order.every(rank => rank >= 0));
+  assert.deepEqual(order,[...order].sort((a,b) => a-b));
+  const orderInChapter = new Map(chapters.map((q,i) => [q.id,i]));
+  for (let i=1;i<order.length;i++) if (order[i-1] === order[i]) {
+    assert.ok(orderInChapter.get(rows()[i-1].dataset.questSelect) < orderInChapter.get(rows()[i].dataset.questSelect));
+  }
+  setQuestFilter(page,'sort','chapter');
+  assert.deepEqual(rows().map(row => row.dataset.questSelect),chapters.map(q => q.id));
+  setQuestFilter(page,'sort','availability');
+  page.get('[data-quest-select="'+boreas+'"]').click();
+  page.get('[data-complete="'+boreas+'"]').click();
+  assert.equal(rows()[0].dataset.questSelect,tour);
+  assert.equal(rows().at(-1).dataset.questSelect,boreas);
+  assert.equal(page.get('.q-dossier h2').textContent,'Boreas');
+});

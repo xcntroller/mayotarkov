@@ -8,11 +8,12 @@ const pageSize = 25;
 const modes = new Map();
 let requestedQuest = '';
 
+const chapterStatusRank = { active: 0, available: 1, blocked: 2, 'needs-confirmation': 3, failed: 4, completed: 5 };
 const taskKinds = { side: 'Side tasks', story: 'Story tasks' };
 const kindOf = quest => quest.kind ?? 'side';
 
 function initialView(kind) {
-  return { query: '', scope: 'all', goal: 'all', trader: '', map: '', faction: '', sort: kind === 'story' ? 'chapter' : 'progression',
+  return { query: '', scope: 'all', goal: 'all', trader: '', map: '', faction: '', sort: kind === 'story' ? 'availability' : 'progression',
     selected: '', page: 0, scrollTop: 0, dossierOpen: false, filtersOpen: false };
 }
 
@@ -75,7 +76,11 @@ function prepareRows(ctx, view, results, quests) {
     return !query || [quest.name, quest.trader, quest.description, ...mapsFor(quest), ...(quest.objectives || []).flatMap(o => [o.section, o.description])].join(' ').toLowerCase().includes(query);
   });
   rows.sort((a, b) => {
-    if (view.sort === 'chapter') {
+    if (view.sort === 'availability') {
+      const byStatus = (chapterStatusRank[statusOf(a)] ?? 3) - (chapterStatusRank[statusOf(b)] ?? 3);
+      if (byStatus) return byStatus;
+    }
+    if (view.sort === 'availability' || view.sort === 'chapter') {
       const order = (a.chapterOrder ?? Infinity) - (b.chapterOrder ?? Infinity);
       if (order) return order;
     }
@@ -106,7 +111,7 @@ function selectField(ctx, key, title, values, active) {
 }
 function distinct(values) { return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(v => [v, v]); }
 function extraFilterCount(view, story) {
-  return [view.map, !story && view.trader, !story && view.faction, view.sort !== (story ? 'chapter' : 'progression')].filter(Boolean).length;
+  return [view.map, !story && view.trader, !story && view.faction, view.sort !== (story ? 'availability' : 'progression')].filter(Boolean).length;
 }
 function filters(ctx, view, quests, kind) {
   const story = kind === 'story';
@@ -114,7 +119,7 @@ function filters(ctx, view, quests, kind) {
   const coverage = goalNote(ctx, quests, view.goal);
   const active = extraFilterCount(view, story);
   const statusOptions = [['all', 'All statuses'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
-  const sorts = story ? [['chapter', 'Chapter order'], ['progression', 'Progression'], ['name', 'Chapter name']]
+  const sorts = story ? [['availability', 'Availability'], ['chapter', 'Chapter order'], ['name', 'Chapter name']]
     : [['progression', 'Progression'], ['level', 'Lowest level'], ['xp', 'Highest XP'], ['name', 'Quest name'], ['trader', 'Trader name']];
   return `<div class="q-filters"><label class="q-search">${ctx.icon('search', 17)}<input type="search" data-search aria-label="Search ${label} or objectives" placeholder="Search ${label} or objectives…" value="${ctx.esc(view.query)}"></label>
     ${selectField(ctx, 'scope', 'Status', statusOptions, view.scope)}

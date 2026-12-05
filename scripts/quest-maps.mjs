@@ -54,7 +54,7 @@ export function makeProjection(plan, zoom = 0) {
   return { ax, ay, width, height, position, worldToPercent };
 }
 
-function floorModels(plan) {
+export function floorModels(plan) {
   const baseLayer = plan.layers?.find(layer => layer.tilePath && layer.tilePath === plan.tilePath);
   const baseName = baseLayer?.name || (plan.key === 'the-lab' ? 'First level' : plan.svgLayer ? 'Ground level' : 'Area overview');
   const base = { id: 'base', name: baseName, svgLayer: plan.svgLayer, extents: plan.heightRange ? [{ height: plan.heightRange }] : [] };

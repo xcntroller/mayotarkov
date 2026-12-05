@@ -271,3 +271,20 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .setup-sheet h2{margin-top:.7rem}
 .setup-actions{display:flex;flex-wrap:wrap;gap:.65rem;margin-top:1.6rem;border-top:1px solid var(--line);padding-top:1.1rem}
 @media(max-width:440px){.character-identity{grid-template-columns:1fr}.character-identity label{margin:.5rem 0}.character-identity .ownership-field{margin-top:.5rem}}
+
+.weekly-recap{margin-top:26px;border-top:1px solid var(--line);padding-top:16px}
+.weekly-recap .journal-heading{align-items:baseline}
+.weekly-recap .journal-heading>span,.weekly-recap-note{color:var(--muted);font-size:.85rem}
+.weekly-recap-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 20px;padding:12px 0;margin:0}
+.weekly-recap-stats dt{color:var(--muted);font-size:.88rem}
+.weekly-recap-stats dd{margin:4px 0 0;font:700 1.55rem var(--heading);font-variant-numeric:tabular-nums}
+.weekly-recap details{border-top:1px solid var(--line);padding:.65rem 0}
+.weekly-recap summary{color:var(--accent);cursor:pointer}
+.weekly-recap-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px;margin-top:12px}
+.weekly-recap-details h3{font-size:1rem;margin:0 0 .5rem}
+.weekly-recap-details ul{padding:0;margin:0;list-style:none}
+.weekly-recap-details li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:.38rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.weekly-recap-details li small{color:var(--muted);flex:none}
+.weekly-recap-details .up{color:var(--green)}.weekly-recap-details .down{color:var(--red)}
+.weekly-recap-note{margin:.35rem 0;line-height:1.5}
+@media(max-width:700px){.weekly-recap-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.weekly-recap-details{grid-template-columns:1fr}}

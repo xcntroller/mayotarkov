@@ -42,6 +42,7 @@ class Companion:
         self.items = {}
         self.engine = self.engine_stamp = None
         self.rows = []
+        self.variants = []
         self.groups = {}
         self.decisions = {}
         self.last_price = self.unmatched_stash = None
@@ -90,6 +91,7 @@ class Companion:
         section.pack(fill="x", pady=(0, 6))
         ttk.Label(section, text="Scanned inventory", style="Section.TLabel").pack(side="left")
         ttk.Label(section, textvariable=self.scan_count, style="Muted.TLabel").pack(side="left", padx=8)
+        self.variant_button = ttk.Button(section, command=self.review_variant)
         self.scope_toggle = ttk.Checkbutton(section, text="Include Hideout Next", variable=self.include_future, command=self.change_scope)
         self.scope_toggle.pack(side="right")
         workspace = ttk.Frame(body)
@@ -114,10 +116,12 @@ class Companion:
         self.empty = ttk.Label(table, text="Link your journal or open a character file to scan a stash.", style="PanelMuted.TLabel", wraplength=240, justify="center")
         self.empty.place(relx=.47, rely=.5, anchor="center")
         self.table.bind("<<TreeviewSelect>>", lambda _: self.show_detail())
+        self.pressed_cell = self.previous_click = None
+        self.table.bind("<ButtonPress-1>", self.cell_pressed)
+        self.table.bind("<Double-ButtonPress-1>", lambda event: self.cell_pressed(event, double=True))
         self.table.bind("<ButtonRelease-1>", self.cell_clicked)
         self.table.bind("<Return>", lambda _: self.open_allocation())
         self.table.bind("<F2>", lambda _: self.review())
-        self.table.bind("<Double-1>", lambda event: self.review() if self.table.identify_column(event.x) != "#3" else None)
         sidebar = ttk.Frame(workspace, style="Panel.TFrame", padding=12)
         sidebar.grid(row=0, column=1, sticky="nsew")
         sidebar.columnconfigure(0, weight=1)
@@ -159,7 +163,7 @@ class Companion:
     def change_scope(self):
         self.config["include_future"] = self.include_future.get()
         self.save_preferences()
-        self.draw_rows(self.selected())
+        self.draw_rows(self.selected(), preserve_view=True)
 
     def save_preferences(self):
         self.config["reuse_region"] = self.reuse.get()
@@ -218,7 +222,8 @@ class Companion:
             self.clear_rows()
         else:
             self.rows = [row for row in self.rows if row["itemId"] in items]
-            self.draw_rows()
+            self.variants = [row for row in self.variants if any(key in items for key in row["options"])]
+            self.draw_rows(self.selected(), preserve_view=True)
         self.update_profile_label()
         self.log_sync.attach(pack,canonical)
 
@@ -248,7 +253,7 @@ class Companion:
         if self.items and not self.busy and not self.root.grab_current():
             self.update_profile_label()
             if self.rows:
-                self.draw_rows(self.selected())
+                self.draw_rows(self.selected(), preserve_view=True)
         self.root.after(30_000, self.refresh_quotes)
 
     def choose_pack(self):
@@ -399,6 +404,11 @@ class Companion:
                             row["thumbnail"] = thumb
                         rows.append(row)
                 diagnostic = dict(getattr(self.engine, "last_scan", {}) or {})
+                if screen_point is None:
+                    for variant in diagnostic.get("variants", []):
+                        thumb = image.crop(tuple(variant["bbox"]))
+                        thumb.thumbnail((140, 90))
+                        variant["thumbnail"] = thumb
                 diagnostic["size"] = image.size
                 diagnostic["blank"] = not rows and all(high-low <= 1 for low, high in image.getextrema())
                 preview = None
@@ -453,7 +463,8 @@ class Companion:
         details, help_text = scan_feedback(diagnostic, self.config["cell_size"], template_count, len(self.items))
         if point is not None:
             self.hide_hud()
-            self.last_price = {"rows": rows, "preview": preview, "details": details}
+            variant = next(iter(diagnostic.get("variants", [])), None)
+            self.last_price = {"rows": rows, "preview": preview, "details": details, "variant": variant}
             self.price_review.configure(state="normal")
             scale = scan_scale(diagnostic, self.config["cell_size"])
             if rows:
@@ -463,35 +474,51 @@ class Companion:
                     lines.append((market_gate(self.pack) or reserve_summary(first)) + f" · Access at export {export_time(self.pack)}")
                 self.toast(f"Price candidates · {mode} · {scale}", "\n\n".join(lines), point)
                 self.status.set(f"Last price lookup: {first['name']} · {confidence(rows[0])}. {details} Open Last price to check the item.")
+            elif variant:
+                self.toast(f"Choose variant · {variant['name']}", "These versions share this inventory label. Open Last price to choose the one you inspected.", point)
+                self.status.set(f"Last price lookup: choose the {variant['name']} variant in Last price.")
             else:
                 self.toast(f"No confident price match · {scale}", help_text + " Open Last price in Mayotarkov to look it up.", point)
                 self.status.set(f"No price match. {help_text} {details}")
         else:
             self.rows = rows
+            self.variants = diagnostic.get("variants", [])
             self.unmatched_stash = None if rows else preview
             self.draw_rows()
             self.root.deiconify()
             if rows:
                 self.status.set("Last capture   " + details)
+            elif self.variants:
+                self.status.set("Choose the matching variant to add it to your scanned inventory.")
             else:
                 self.status.set(f"No item identified. {help_text} {details} Item lookup shows the captured selection.")
 
     def clear_rows(self):
         self.rows.clear()
+        self.variants.clear()
         self.last_price = self.unmatched_stash = None
         self.price_review.configure(state="disabled")
         if hasattr(self, "table"):
             self.draw_rows()
 
-    def draw_rows(self, selected=None):
+    def draw_rows(self, selected=None, preserve_view=False):
+        first_visible = self.table.yview()[0]
+        self.pressed_cell = self.previous_click = None
         self.table.delete(*self.table.get_children())
+        if self.variants:
+            count = len(self.variants)
+            self.variant_button.configure(text=f"Review {count} variant" + ("…" if count == 1 else "s…"))
+            self.variant_button.pack(side="left", padx=4)
+        else:
+            self.variant_button.pack_forget()
         self.groups = stash_groups(self.rows)
         if self.groups:
             self.empty.place_forget()
             self.scan_count.set(f"{len(self.groups)} items · {len(self.rows)} stacks")
         else:
             self.scan_count.set("")
-            self.empty.configure(text=("No matches in this selection. Try Item lookup." if self.unmatched_stash is not None
+            self.empty.configure(text=("Review the captured variants above." if self.variants
+                                       else "No matches in this selection. Try Item lookup." if self.unmatched_stash is not None
                                        else "Scan your visible stash to see grouped items." if self.items
                                        else "Link your journal or open a character file to scan a stash."))
             self.empty.place(relx=.47, rely=.5, anchor="center")
@@ -502,16 +529,40 @@ class Companion:
         if self.groups:
             key = selected if selected in self.groups else next(iter(self.groups))
             self.table.selection_set(key)
-            self.table.see(key)
+            if preserve_view:
+                self.table.yview_moveto(first_visible)
+            else:
+                self.table.see(key)
         self.show_detail()
 
     def selected(self):
         selection = self.table.selection()
         return selection[0] if selection else None
 
-    def cell_clicked(self, event):
+    def cell_at_pointer(self, event):
+        if self.table.identify_region(event.x, event.y) != "cell":
+            return None
         item_id = self.table.identify_row(event.y)
-        if item_id and self.table.identify_column(event.x) == "#3":
+        if item_id in self.groups:
+            return item_id, self.table.identify_column(event.x), self.table.yview()
+        return None
+
+    def cell_pressed(self, event, double=False):
+        target = self.cell_at_pointer(event)
+        self.pressed_cell = (target, double and target == self.previous_click)
+        self.previous_click = None
+
+    def cell_clicked(self, event):
+        target = self.cell_at_pointer(event)
+        press, double = self.pressed_cell or (None, False)
+        self.pressed_cell = None
+        if not target or target != press:
+            self.previous_click = None
+            return
+        self.previous_click = target
+        item_id, column, _ = target
+        if double or column == "#3":
+            self.previous_click = None
             self.table.selection_set(item_id)
             self.open_allocation()
 
@@ -662,7 +713,11 @@ class Companion:
         choices.focus_set()
         pop.bind("<Escape>", lambda _: pop.destroy())
 
-    def edit_item(self, index, price=False):
+    def review_variant(self):
+        if self.variants:
+            self.edit_item(None, variant=self.variants[0])
+
+    def edit_item(self, index, price=False, variant=None):
         if self.busy:
             return
         if not self.items and not self.refresh_pack():
@@ -670,12 +725,16 @@ class Companion:
         if price and not self.last_price:
             return
         if price:
+            variant = self.last_price.get("variant")
+        if variant is not None:
+            row = variant
+        elif price:
             row = next(iter(self.last_price["rows"]), {})
         else:
             row = self.rows[index] if index is not None else {}
         entry = self.items.get(row.get("itemId"), {})
         pop = tk.Toplevel(self.root)
-        pop.title("Review last price" if price else "Review item" if row else "Look up item")
+        pop.title(f"Choose variant · {variant['name']}" if variant else "Review last price" if price else "Review item" if row else "Look up item")
         pop.transient(self.root)
         pop.grab_set()
         box = ttk.Frame(pop, padding=14)
@@ -694,11 +753,14 @@ class Companion:
         results.pack(fill="both", expand=True, pady=4)
         found = []
         def search(*_):
-            found[:] = matches(self.items, text.get())
+            if variant and not text.get().strip():
+                found[:] = [self.items[key] for key in variant["options"] if key in self.items]
+            else:
+                found[:] = matches(self.items, text.get())
             results.delete(0, "end")
             for item in found:
                 results.insert("end", item["name"])
-            if found:
+            if found and not variant:
                 current = next((i for i,v in enumerate(found) if v["id"] == entry.get("id")), 0)
                 results.selection_set(current)
             if price:
@@ -743,6 +805,9 @@ class Companion:
             item = found[selection[0]]
             updated = dict(row, itemId=item["id"], name=item["name"], quantity=int(raw) if raw else None,
                            foundInRaid=[None,True,False][origin.current()], confirmed=True)
+            if variant:
+                self.variants.remove(variant)
+                updated.pop("options", None)
             if index is None:
                 updated["method"] = "manual"
                 self.rows.append(updated)
@@ -752,6 +817,12 @@ class Companion:
             self.draw_rows(item["id"])
         actions = ttk.Frame(box)
         actions.pack(fill="x", pady=(5, 0))
+        if variant:
+            def skip():
+                self.variants.remove(variant)
+                pop.destroy()
+                self.draw_rows(self.selected(), preserve_view=True)
+            ttk.Button(actions, text="Skip this slot", command=skip).pack(side="left")
         if index is not None:
             def remove_stack():
                 self.rows.pop(index)

@@ -1,4 +1,5 @@
 """Tk integration with real icon matching and a simulated Windows virtual desktop."""
+import gc
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ def close_test_window(root):
     for callback in root.tk.splitlist(root.tk.call("after","info")):
         root.after_cancel(callback)
     root.destroy()
+    gc.collect()  # Finalize Tcl-backed widgets on the UI thread.
 
 
 def descendants(widget):
@@ -97,6 +99,7 @@ class StashReview(unittest.TestCase):
                 self.assertEqual(app.table.item(item_id,"values")[-1],"Keep 2")
                 root.update()
                 x,y,w,h = app.table.bbox(item_id,"decision")
+                app.table.event_generate("<ButtonPress-1>",x=x+w//2,y=y+h//2)
                 app.table.event_generate("<ButtonRelease-1>",x=x+w//2,y=y+h//2)
                 allocation = root.grab_current()
                 area = next(el for el in descendants(allocation) if isinstance(el,tk.Text))
@@ -176,6 +179,83 @@ class StashReview(unittest.TestCase):
                 app.save_preferences()
                 self.assertEqual(json.loads((current/'settings.json').read_text())['pack_path'],str(export))
                 self.assertTrue((prior/'settings.json').exists())
+
+    def test_double_click_uses_the_row_under_the_pointer_and_scroll_preserves_view(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            root = tk.Tk()
+            self.addCleanup(close_test_window,root)
+            with patch.object(buddy,'USER_DIR',path), patch.object(buddy,'LEGACY_DIR',path/'old'), patch.object(buddy.native,'Hotkeys'):
+                app = buddy.Companion(root)
+                app.items = {str(i):{'id':str(i),'name':f'Item {i}'} for i in range(60)}
+                app.rows = [{'itemId':key,'quantity':1,'foundInRaid':False} for key in app.items]
+                app.draw_rows()
+                root.update()
+                tree = app.table
+                x, y, width, height = tree.bbox('1', 'name')
+                x, y = x+width//2, y+height//2
+                def click(stamp):
+                    tree.event_generate('<ButtonPress-1>', x=x, y=y, time=stamp)
+                    tree.event_generate('<ButtonRelease-1>', x=x, y=y, time=stamp+5)
+                    root.update()
+                click(1000)
+                tree.yview_scroll(14, 'units')
+                root.update()
+                visible = tree.identify_row(y)
+                self.assertNotEqual(visible, '1')
+                click(1120)
+                self.assertIsNone(root.grab_current())
+                # A price refresh keeps an off-screen selection and scroll offset.
+                tree.selection_set('1')
+                viewport = tree.yview()
+                app.change_scope()
+                root.update()
+                self.assertEqual(tree.yview(), viewport)
+                self.assertEqual(tree.identify_row(y), visible)
+                click(2000)
+                click(2100)
+                pop = root.grab_current()
+                self.assertEqual(pop.title(), f'Item {visible} · Allocation')
+                pop.destroy()
+                # A drag starting elsewhere or release in an empty area cannot open an old item.
+                tree.event_generate('<ButtonPress-1>', x=x, y=y, time=3000)
+                tree.event_generate('<ButtonRelease-1>', x=x, y=4, time=3010)
+                root.update()
+                self.assertIsNone(root.grab_current())
+
+    def test_ambiguous_cursor_price_requires_an_explicit_variant_and_leaves_stash_alone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            root = tk.Tk()
+            self.addCleanup(close_test_window,root)
+            with (patch.object(buddy,'USER_DIR',path), patch.object(buddy,'LEGACY_DIR',path/'old'),
+                  patch.object(buddy.native,'Hotkeys'), patch.object(buddy.Companion,'toast') as toast):
+                app = buddy.Companion(root)
+                app.pack = {'profile':{'name':'Fixture','mode':'pve'}}
+                app.items = {key:{'name':name,'id':key} for key,name in [('a','Tan A'),('b','Tan B')]}
+                variant = {'name':'Tan','options':['a','b'],'bbox':[0,0,84,168],'quantity':1}
+                diagnostic = {'variants':[variant], 'size':(100,190),'gridDetected':True,'pitch':84,'blank':False}
+                app.finish_result([], (100,70), 2, diagnostic, None)
+                self.assertIn('Choose variant', toast.call_args.args[0])
+                app.price_review.invoke()
+                pop=root.grab_current()
+                choices=next(w for w in descendants(pop) if isinstance(w,tk.Listbox))
+                self.assertEqual(list(choices.get(0,'end')), ['Tan A','Tan B'])
+                self.assertEqual(choices.curselection(), ())
+                choices.selection_set(1)
+                choices.event_generate('<<ListboxSelect>>')
+                root.update()
+                self.assertEqual(app.rows, [])
+                pop.destroy()
+                app.finish_result([], None, 2, diagnostic, None)
+                self.assertEqual(app.rows, [])
+                app.variant_button.invoke()
+                pop=root.grab_current()
+                choices=next(w for w in descendants(pop) if isinstance(w,tk.Listbox))
+                choices.selection_set(1)
+                next(w for w in descendants(pop) if isinstance(w,ttk.Button) and w.cget('text')=='Confirm item').invoke()
+                self.assertEqual([(r['itemId'],r['quantity']) for r in app.rows], [('b',1)])
+                self.assertEqual(app.variants, [])
 
     def test_hotkey_to_hover_keeps_press_location_and_review_preserves_stash(self):
         image = fixture()

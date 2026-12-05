@@ -30,6 +30,27 @@ FLASH_DRIVES = {SECURE_FLASH_DRIVE, "660bbc47c38b837877075e47"}
 FLASH_DRIVE_ICON = "6531682a9788eea6c876d09d11e6e11b9bac45b6cd57e844bc6944854e515f29"
 
 
+def _intersects(box, other):
+    return box[0] < other[2] and box[2] > other[0] and box[1] < other[3] and box[3] > other[1]
+
+
+def _pane_at_cursor(point, offset, shape, compartments):
+    """Find a separate stash pane when the F9 crop straddles both inventories."""
+    x, y = point[0]-offset[0], point[1]-offset[1]
+    h, w = shape[:2]
+    left, top = min(r[0] for r in compartments), min(r[1] for r in compartments)
+    right, bottom = max(r[2] for r in compartments), max(r[3] for r in compartments)
+    # The gaps inside a rig or next to its edge never belong to the stash.
+    space = compartments[0][4] * .18
+    panels = [(0,0,left,h,x < left-space), (right,0,w,h,x > right+space),
+              (0,0,w,top,y < top-space), (0,bottom,w,h,y > bottom+space)]
+    options = [(x0,y0,x1,y1) for x0,y0,x1,y1,inside in panels if inside and min(x1-x0,y1-y0) >= 1.8*compartments[0][4]]
+    if options:
+        x0,y0,x1,y1 = max(options, key=lambda r:(r[2]-r[0])*(r[3]-r[1]))
+        return x0+offset[0], y0+offset[1], x1+offset[0], y1+offset[1]
+    return None
+
+
 def _image_region(image, region):
     if not isinstance(image, Image.Image):
         raise TypeError("Pass a captured PIL image")
@@ -220,6 +241,42 @@ def _tsv(binary, executable, page, whitelist=None):
     except (OSError, subprocess.SubprocessError):
         return []
     return list(csv.DictReader(StringIO(result.stdout.decode("utf-8", "replace")), delimiter="\t"))
+
+
+def _gold_full_stack(crop, maximum):
+    """Read the game's gold 1 + slashed zeros badge on a full decimal stack."""
+    digits = str(maximum)
+    if len(digits) < 3 or digits != "1" + "0" * (len(digits)-1):
+        return False
+    h, w = crop.shape[:2]
+    scale = min(h, w)
+    r, g, b = crop[-round(scale * .23):].astype(np.int16).transpose(2, 0, 1)
+    gold = ((np.minimum(r, g)-b > 60) & (g > 75) & (np.abs(r-g) < 75)).astype(np.uint8)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(gold)
+    boxes = sorted((x,y,cw,ch) for x,y,cw,ch,_ in stats[1:]
+                   if scale*.08 <= ch <= scale*.19 and gold.shape[0]-y-ch < scale*.11)
+    if len(boxes) != len(digits) or w-boxes[-1][0]-boxes[-1][2] > scale*.09:
+        return False
+    x0, y0, w0, h0 = boxes[0]
+    one = gold[y0:y0+h0, x0:x0+w0]
+    if w0 >= .59*h0 or one.sum(axis=0).max() < .82*h0:
+        return False
+    right = x0+w0
+    for x, y, cw, ch in boxes[1:]:
+        if abs(ch-h0) > 1 or abs(y-y0) > 1 or not 0 < x-right <= .5*ch or not .48*ch <= cw <= .95*ch:
+            return False
+        glyph = gold[y:y+ch, x:x+cw]
+        # A slashed zero encloses two diagonally displaced holes. An eight
+        # has vertically aligned holes; a dark zero or damaged badge is unread.
+        contours, hierarchy = cv2.findContours(glyph, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        holes = [cv2.moments(c) for i,c in enumerate(contours) if hierarchy[0,i,3] >= 0 and cv2.contourArea(c) >= 2]
+        if len(holes) != 2:
+            return False
+        upper, lower = sorted(((m['m01']/m['m00'], m['m10']/m['m00']) for m in holes))
+        if lower[1]-upper[1] < .13*cw or not .12*ch <= lower[0]-upper[0] <= .53*ch:
+            return False
+        right = x+cw
+    return True
 
 
 def _grid_lines(origin,pitch,length):
@@ -441,12 +498,67 @@ class RecognitionEngine:
                 return False
         return True
 
+    def _worn_slot(self, crop, pitch, full, originals, ids, label, visual):
+        # A red use counter and a hotkey badge can dominate a dark single-cell
+        # icon. Compare the unobstructed center and independently verify its name.
+        bottom = crop[round(.76 * crop.shape[0]):].astype(np.int16)
+        red = (bottom[:,:,0] > 120) & (bottom[:,:,0] - bottom[:,:,1] > 70) & (bottom[:,:,0] - bottom[:,:,2] > 70)
+        if np.count_nonzero(red) < .35 * pitch:
+            return None
+        mask = np.zeros((FEATURE_SIDE, FEATURE_SIDE), dtype=bool)
+        mask[2:13, 1:15] = True
+        mask[:6, :6] = False
+
+        def centers(vectors):
+            part = vectors.reshape(-1, FEATURE_SIDE, FEATURE_SIDE, 3)[:,mask].astype(np.float32)
+            part -= part.mean(axis=1, keepdims=True)
+            part = part.reshape(len(part), -1)
+            return part / np.maximum(1e-8, np.linalg.norm(part, axis=1, keepdims=True))
+
+        sample = centers(full)[0]
+        # Packed references already exist for caption checks. Bound temporary
+        # memory instead of retaining another copy of the full template index.
+        scores = np.concatenate([centers(originals[i:i+128]) @ sample for i in range(0,len(ids),128)])
+        best = int(scores.argmax())
+        item_id, score = ids[best], float(scores[best])
+        distinct = not any(ids[i] != item_id for i in np.flatnonzero(scores >= score - .09))
+        if score >= .60 and distinct and item_id not in self.needs_label:
+            if label and self.short_names[item_id] == label:
+                return item_id, .65 + .35 * score
+            ref, glyph = self.glyphs.get(item_id), _label_signature(crop,pitch)
+            if ref is not None and glyph is not None and abs(np.log(glyph[1]/ref[1])) <= .10 and float(glyph[0] @ ref[0]) >= .77:
+                name = self.catalog[item_id].get('shortName', '')
+                if _printed_name_scores(crop,pitch,[name]).get(name, 0) >= .64:
+                    return item_id, .65 + .35 * score
+
+        # Updated artwork can differ from the reference, especially on partially
+        # used consumables. Read the actual printed caption against competing
+        # plausible items; never break a shared-caption variant tie here.
+        plausible = np.flatnonzero(visual >= .42)
+        if not 2 <= len(plausible) <= 192:
+            return None
+        names = {self.catalog[ids[i]].get("shortName", "") for i in plausible}
+        printed = _printed_name_scores(crop, pitch, names)
+        ordered = sorted(printed, key=printed.get, reverse=True)
+        if len(ordered) < 2:
+            return None
+        first, second = ordered[:2]
+        if len(first) < 4 or printed[first] < .74 or printed[first]-printed[second] < .13:
+            return None
+        matching = [i for i in plausible if self.catalog[ids[i]].get("shortName") == first]
+        key = ids[matching[0]]
+        if key in self.needs_label or any(entry.get("shortName") == first and item_id != key for item_id,entry in self.catalog.items()):
+            return None
+        return key, .52 + .28*printed[first] + .20*max(float(visual[i]) for i in matching)
+
     def _quantity(self, crop, item_id):
         maximum = self.stacks.get(item_id)
         if maximum == 1:
             return 1
         if not isinstance(maximum, int) or maximum < 2:
             return None
+        if _gold_full_stack(crop, maximum):
+            return maximum
         h = crop.shape[0]
         for words in _ocr(crop[round(h * .76):, :], self.tesseract, digits=True):
             if len(words) == 1:
@@ -458,26 +570,37 @@ class RecognitionEngine:
     def scan(self, image, *, cell_size=64, region=None):
         return self._scan(image, cell_size, region, None)
 
-    def _scan(self, image, cell_size, region, point, fixed_pitch=None):
+    def _scan(self, image, cell_size, region, point, fixed_pitch=None, separate_pane=False):
         self.last_scan = {"pitch":None,"gridDetected":False,"method":"grid","templateCount":self.template_count}
         pixels, (left, top) = _image_region(image, region)
         if pixels is None or min(pixels.shape[:2]) < 20 or not 20 <= cell_size <= 220:
             return []
-        compartments = grid_regions(pixels,cell_size) if fixed_pitch is None else []
+        compartments = grid_regions(pixels,cell_size) if fixed_pitch is None and not separate_pane else []
         if compartments:
             found = []
+            variants = []
             for x1,y1,x2,y2,local_pitch in compartments:
                 box = (left+x1,top+y1,left+x2,top+y2)
                 if point is None or box[0] <= point[0] < box[2] and box[1] <= point[1] < box[3]:
                     found.extend(self._scan(image,local_pitch,box,point,fixed_pitch=local_pitch))
-            self.last_scan.update(pitch=compartments[0][4],gridDetected=True,compartments=len(compartments))
+                    variants.extend(self.last_scan.get("variants", []))
+            if point and not any(left+x1 <= point[0] < left+x2 and top+y1 <= point[1] < top+y2 for x1,y1,x2,y2,_ in compartments):
+                pane = _pane_at_cursor(point, (left,top), pixels.shape, compartments)
+                if pane:
+                    return self._scan(image, cell_size, pane, point, separate_pane=True)
+                self.last_scan['betweenFrames'] = any(left+x1-p*.14 <= point[0] < left+x2+p*.14 and top+y1-p*.14 <= point[1] < top+y2+p*.14
+                                                     for x1,y1,x2,y2,p in compartments)
+            self.last_scan.update(pitch=compartments[0][4],gridDetected=True,compartments=len(compartments),variants=variants)
             return found
         pitch, (x0,y0), detected = (fixed_pitch,(0,0),True) if fixed_pitch is not None else _grid(pixels,cell_size)
         self.last_scan.update(pitch=pitch,gridDetected=detected)
+        if separate_pane and not detected:
+            return []
         height, width = pixels.shape[:2]
         xs, ys = _grid_lines(x0,pitch,width), _grid_lines(y0,pitch,height)
         labels = _cell_labels(pixels,pitch,xs,ys,self.tesseract)
         proposals = []
+        variants = []
         for (columns, rows), (ids, templates, colors) in self.templates.items():
             boxes, features, tints, captions = [], [], [], []
             for r,y in enumerate(ys[:-rows]):
@@ -517,6 +640,13 @@ class RecognitionEngine:
                         row[i] = similarity + .68*(1-strongest)
                 # Match the upright printed short name even when local OCR is unavailable.
                 # Consider only visually plausible artwork, and keep the original near-tie rejection.
+                if fixed_pitch and (columns, rows) == (1, 1) and row.max() < MIN_SCORE:
+                    crop = pixels[box[1]:box[3],box[0]:box[2]]
+                    worn = self._worn_slot(crop, pitch, full, originals, ids, label, visual)
+                    if worn:
+                        item_id, score = worn
+                        proposals.append((score, item_id, box))
+                        continue
                 if row.max() < .48:
                     continue
                 verified = set()
@@ -542,6 +672,11 @@ class RecognitionEngine:
                     if len(likely) > 24:
                         likely = likely[np.argpartition(visual[likely],-24)[-24:]]
                     names = {self.catalog[ids[i]].get("shortName","") for i in likely}
+                    if len(names) == 1 and fixed_pitch and ids[best] in self.needs_label and visual[best] >= .80:
+                        # One distinctive silhouette still needs a readable name.
+                        # Include the next closest shapes for a real caption margin.
+                        runner_indices = np.argsort(visual)[-12:]
+                        names.update(self.catalog[ids[i]].get("shortName", "") for i in runner_indices)
                     if len(names) >= 2:
                         printed = _printed_name_scores(crop,pitch,names)
                         ordered = sorted(printed,key=printed.get,reverse=True)
@@ -584,13 +719,27 @@ class RecognitionEngine:
                         continue
                     item_id = SECURE_FLASH_DRIVE
                 elif len(competing_ids) > 1:
+                    short = self.short_names[item_id]
+                    if (fixed_pitch and (label == short or competing_ids <= verified)
+                            and short and all(self.short_names[i] == short for i in competing_ids)):
+                        # Identical captions occur on distinct inventory IDs. Include
+                        # same-size names lacking template art so the user can choose.
+                        options = set(competing_ids)
+                        for key, entry in self.catalog.items():
+                            if (key not in self.short_names and _words(entry.get("shortName") or "").replace(" ", "") == short
+                                    and (entry.get("width"),entry.get("height")) in ((columns,rows),(rows,columns))):
+                                options.add(key)
+                        x1,y1,x2,y2 = box
+                        variants.append({"name":self.catalog[item_id]["shortName"],
+                                         "options":sorted(options,key=lambda key:self.catalog[key]["name"]),
+                                         "bbox":[left+x1,top+y1,left+x2,top+y2], "score":score,
+                                         "quantity":1 if all(self.catalog[i].get('stackMaxSize',self.stacks.get(i)) == 1 for i in options) else None})
                     continue
                 proposals.append((score, item_id, box))
         accepted = []
         for score, item_id, (x1,y1,x2,y2) in sorted(proposals, reverse=True):
             box = [x1 + left, y1 + top, x2 + left, y2 + top]
-            if any(box[0] < other[2] and box[2] > other[0] and box[1] < other[3] and box[3] > other[1]
-                   for other in (row["bbox"] for row in accepted)):
+            if any(_intersects(box, other["bbox"]) for other in accepted):
                 continue
             crop = pixels[y1:y2,x1:x2]
             quantity = self._quantity(crop,item_id)
@@ -601,6 +750,11 @@ class RecognitionEngine:
                                    stackable=isinstance(maximum,int) and maximum>1,count_read=quantity is not None)
             accepted.append({"itemId": item_id, "name": self.catalog[item_id]["name"], "bbox": box,
                              "score": round(score, 3), "quantity": quantity, "foundInRaid": origin, "method": "grid"})
+        pending = []
+        for variant in sorted(variants, key=lambda row: -row["score"]):
+            if not any(_intersects(variant["bbox"], row["bbox"]) for row in accepted + pending):
+                pending.append(variant)
+        self.last_scan["variants"] = pending
         return sorted(accepted, key=lambda row: (row["bbox"][1], row["bbox"][0]))
 
     def _titles(self, lines, box, method, threshold=.88):
@@ -670,7 +824,9 @@ class RecognitionEngine:
             return []
         if point is not None:
             rows = self._scan(image,cell_size,region,point)
-            return rows or self._hover_title(pixels,point,(left,top),self.last_scan["pitch"] or cell_size)
+            if rows or self.last_scan.get("variants") or self.last_scan.get("betweenFrames"):
+                return rows
+            return self._hover_title(pixels,point,(left,top),self.last_scan["pitch"] or cell_size)
         h, w = pixels.shape[:2]
         band = pixels[:min(h,max(24,round(cell_size*.8)))]
         lines = [[word for word,_ in row] for row in _ocr(band,self.tesseract)[:2]]

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import {fleaFee, loadPriceHistory, enrichDiscountHistory} from '../src/data.js';
-import {itemMarket, marketRules} from '../src/market-data.js';
+import {itemMarket, marketRules, offerQuestRule} from '../src/market-data.js';
 import {priceObservations} from '../src/market-history.js';
 import {questStanding, loyaltyRows} from '../src/trader-data.js';
 import {MODES, snapshotFile, seasonSchedule, KORD_FINALE_END, KORD_SEASON_ID, KORD_FINALE_URL} from '../src/modes.js';
@@ -18,7 +18,7 @@ test('cash offers retain native price, published RUB exchange, shop unlocks and 
     buyFromTrader:[{trader:'t',currency:'USD',price:7,priceRUB:850,minTraderLevel:2,taskUnlock:'q',buyLimit:3,restockAmount:0}],
     sellToTrader:[{trader:'t',currency:'USD',price:4,priceRUB:500}]}, {t:'Peacekeeper'}, rules);
   assert.deepEqual(item.buyOffers[0],{traderId:'t',vendor:'Peacekeeper',price:850,nativePrice:7,currency:'USD',
-    level:2,buyLimit:3,restockAmount:0,taskUnlock:'q'});
+    level:2,buyLimit:3,restockAmount:0,taskUnlock:'q',unlockStages:[]});
   assert.equal(item.sellOffers[0].price,500);
   assert.equal(item.buyOffers[1].level,25);
   assert.equal(item.updatedAt,null);
@@ -148,3 +148,14 @@ for (const mode of Object.keys(MODES)) {
     }
   });
 }
+
+test('native cash offers retain only the matching item, tier and trader reward stages',() => {
+  const raw={id:'i',buyFromTrader:[{trader:'t',price:100,priceRUB:100,currency:'RUB',minTraderLevel:2,taskUnlock:'q'}]};
+  const match={trader:'t',item:'i',level:2};
+  const tasks={q:{startRewards:{offerUnlock:[{...match,level:3},{...match,trader:'other'},match]},
+    finishRewards:{offerUnlock:[{...match,item:'different'}]},failureOutcome:{offerUnlock:[match]}}};
+  const [offer]=itemMarket(raw,{t:'Trader'},rules,tasks).buyOffers;
+  assert.deepEqual(offer.unlockStages,['start','failure']);
+  assert.deepEqual(offerQuestRule(offer),{action:'Accept or fail',states:['active','completed','failed']});
+  assert.deepEqual(itemMarket(raw,{},rules,{q:{startRewards:{offerUnlock:{}}}}).buyOffers[0].unlockStages,[]);
+});

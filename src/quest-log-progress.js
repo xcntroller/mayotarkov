@@ -20,11 +20,19 @@ export function manualQuestTimes(raw) {
   return Object.fromEntries(Object.entries(raw || {}).filter(([id,time])=>validKey(id) && validTime(time)));
 }
 export function recordManualQuestTimes(previous,next,patch,now = Date.now()) {
-  if (!Object.values(fields).some(field=>Object.hasOwn(patch,field))) return;
-  const ids = new Set(Object.values(fields).flatMap(field=>[...(previous[field] || []),...(next[field] || [])]));
-  const times = {...previous.manualQuestTimes};
-  for (const id of ids) if (statusOf(previous,id) !== statusOf(next,id)) times[id] = now;
-  next.manualQuestTimes = times;
+  const edited = new Set();
+  if (Object.values(fields).some(field=>Object.hasOwn(patch,field))) {
+    const ids = new Set(Object.values(fields).flatMap(field=>[...(previous[field] || []),...(next[field] || [])]));
+    for (const id of ids) if (statusOf(previous,id) !== statusOf(next,id)) edited.add(id);
+  }
+  for (const field of ['objectiveCounts','completedObjectives','storyChoices']) {
+    if (!Object.hasOwn(patch,field)) continue;
+    const ids = new Set([...Object.keys(previous[field] || {}),...Object.keys(next[field] || {})]);
+    for (const id of ids) {
+      if (JSON.stringify(previous[field]?.[id]) !== JSON.stringify(next[field]?.[id])) edited.add(id);
+    }
+  }
+  if (edited.size) next.manualQuestTimes = {...previous.manualQuestTimes,...Object.fromEntries([...edited].map(id=>[id,now]))};
 }
 
 export function normalizeQuestLogReceipts(raw) {

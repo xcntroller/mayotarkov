@@ -59,3 +59,14 @@ test('expired season, mismatched EFT, storage failure, and scope swap inside the
   c.onWrite(()=>{throw Error('QuotaExceeded');});await assert.rejects(c.receiver.receive(payload,c.scope),/QuotaExceeded/);
   c.onWrite(()=>{c.state.companionStreamId='';});assert.equal((await c.receiver.receive(payload,c.scope)).acked,false);assert.equal(c.writes(),0);
 });
+
+test('a delayed completion preserves a manually corrected partial count, checklist or story choice',async()=>{
+  const row=event(quest,'completed');
+  for (const [field,before,after] of [['objectiveCounts',{counter:2},{counter:1}],['completedObjectives',['side'],[]],['storyChoices',{route:'a'},{route:'b'}]]) {
+    const c=setup({activeQuests:[quest],[field]:{[quest]:after}});
+    recordManualQuestTimes({...c.state,[field]:{[quest]:before}},c.state,{[field]:c.state[field]},time+1000);
+    await c.receiver.receive(inbox(row),c.scope);
+    assert.deepEqual(c.state.completedQuests,[]);assert.deepEqual(c.state[field][quest],after);
+    assert.match(describeDelivery(c.ctx,c.state,c.state.companionReview[0]).conflicts[0].reason,/manual edit/);
+  }
+});

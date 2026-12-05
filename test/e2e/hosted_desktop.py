@@ -87,13 +87,15 @@ class HostedDesktop(unittest.TestCase):
             cookie = owner('POST','/session',{'key':host.store.owner_key()})[1]['Set-Cookie'].split(';')[0]
             sid = str(uuid.uuid4())
             link = owner('POST','/links',dict(streamId=sid,mode='pve',seasonId=None))[0]
-            rev = owner('PUT','/profile',{'baseRevision':0,'profile':{'format':'mayotarkov-journal','version':1,
-                        'characters':{'pve':{'name':'Mira'}},'shopRewards':[]}})[0]['revision']
+            character = {'name':'Mira','companionStreamId':sid}
+            journal = {'format':'mayotarkov-journal','version':1,'characters':{'pve':character},'shopRewards':[]}
+            saved = owner('PUT','/profile',{'baseRevision':0,'baseDigest':None,'profile':journal})[0]
             quest = '12'*12
             pack = {'schemaVersion':1,'profile':{'name':'Mira','mode':'pve'},'items':[{'id':'part','name':'Bolts'}],
                     'questLog':{'quests':{quest:'Fixture task'},'statuses':{}}}
             route = '/streams/'+sid
-            owner('PUT',route+'/snapshot',dict(profileRevision=rev,baseRevision=0,pack=pack))
+            owner('PUT',route+'/snapshot',{'baseRevision':0,'profileRevision':saved['revision'],
+                                           'profileDigest':saved['digest'],'pack':pack})
             for setting in (patch.object(buddy,'USER_DIR',temp/'desktop'),patch.object(buddy,'LEGACY_DIR',temp/'legacy'),
                             patch.object(buddy.native,'Hotkeys'),patch.object(journal_link,'POLL_SECONDS',.05)):
                 cleanup.enter_context(setting)
@@ -113,7 +115,16 @@ class HostedDesktop(unittest.TestCase):
                 wait_for(root,lambda:len(owner('GET',route+'/state')[0]['batches'])==1)
                 batch = owner('GET',route+'/state')[0]['batches'][0]
                 self.assertEqual(batch['inbox']['events'],[event])
-                owner('POST',route+'/ack',{'batchIds':[batch['id']]})
+                # The web owner saves its journal before acknowledging the desktop. Both
+                # the progress and its receipt must belong to this character and revision.
+                character.update(completedQuests=[quest],questCompletedAt={quest:event['time']},
+                                 questInboxProfile=batch['inbox']['profile'],
+                                 companionReview=[{'id':batch['id'],'stream':sid,'settled':True}])
+                saved = owner('PUT','/profile',{'baseRevision':saved['revision'],'baseDigest':saved['digest'],
+                                               'profile':journal})[0]
+                self.assertEqual(owner('GET','/profile')[0]['profile']['characters']['pve'],character)
+                owner('POST',route+'/ack',{'batchIds':[batch['id']],'profileRevision':saved['revision'],
+                                          'profileDigest':saved['digest']})
                 wait_for(root,lambda:pair.active_info.get('ackedBatches')==1)
                 self.assertFalse(owner('GET',route+'/state')[0]['batches'])
 

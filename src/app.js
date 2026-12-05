@@ -896,6 +896,7 @@ async function sync(force = false) {
 }
 shell.addEventListener('change', e => {
   if (e.target.matches('[data-mode-select]')) void switchMode(e.target.value);
+  if (e.target.matches('[data-quest-view]') && Object.hasOwn(questTabs,e.target.value)) navigateHash(questLink(e.target.value));
 });
 shell.addEventListener('click', e => {
   const el = e.target.closest('button,a');

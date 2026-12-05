@@ -432,7 +432,7 @@ export function renderNeededItems(ctx) {
   const groups = groupNeededItems(demands,view);
   renders.set(ctx,{demands,groups});
   const partial = ctx.data.quests?.some(q => q.kind === 'story' && q.plannerReference?.itemCoverage === 'partial');
-  return `<section class="ni-page" data-ni-character="${ctx.esc(ctx.characterKey || ctx.mode || '')}"><header class="page-heading ni-heading"><h1>Needed items</h1><a class="ni-shopping-link" href="#hideout?view=shopping">${ctx.icon('shopping-cart',15)} Hideout shopping list ${ctx.icon('arrow-right',13)}</a><p>Enter stash quantities in an item row. FiR copies count toward raid-only requirements first. Each copy is allocated once across the filtered plan.${partial ? ' Story item coverage is partial.' : ''}</p></header>
+  return `<section class="ni-page" data-ni-character="${ctx.esc(ctx.characterKey || ctx.mode || '')}"><header class="page-heading ni-heading"><h1>Needed items</h1><a class="ni-shopping-link" href="#hideout?view=shopping">${ctx.icon('shopping-cart',15)} Hideout shopping list ${ctx.icon('arrow-right',13)}</a><details class="ni-count-help"><summary>How stash counts work</summary><p>Open an item to enter your total and how many were found in raid (FiR). Each copy counts once. FiR copies fill FiR requirements first.${partial ? ' Some story item requirements are unlisted.' : ''}</p></details></header>
     <div class="ni-controls">${filters(ctx,view)}</div><div data-ni-results>${results(ctx,groups,view)}</div></section>`;
 }
 

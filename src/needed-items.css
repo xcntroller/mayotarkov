@@ -1,5 +1,7 @@
 .ni-page { min-width:0; container:needed / inline-size; }
-.ni-heading { margin-bottom:22px; }
+.ni-heading { margin-bottom:16px; }
+.ni-count-help summary { width:fit-content; padding:6px 0; color:var(--muted); cursor:pointer; font-size:.92rem; }
+.ni-count-help summary:hover,.ni-count-help summary:focus-visible { color:var(--text); }
 .ni-heading p { max-width:75ch; margin:7px 0 0; color:var(--muted); line-height:1.45; }
 .ni-controls { display:grid; grid-template-columns:minmax(200px,1.7fr) repeat(3,minmax(115px,1fr)); gap:12px; }
 .ni-controls:has(.ni-filter:not([hidden]) [data-ni-filter="station"]) { grid-template-columns:minmax(170px,1.3fr) repeat(4,minmax(110px,1fr)); }
@@ -83,6 +85,10 @@
   .ni-ledger { border-top:1px solid var(--line); }
   .ni-tag { font-size:.7rem; }
   .ni-breakdown { display:block; padding:12px; }.ni-option-panel { margin-top:15px; border-left:0; border-top:1px solid var(--line); padding:11px 0 0; }
+}
+@container needed (max-width:360px) {
+  .ni-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ni-filter { min-height:44px; }
 }
 .ni-shopping-link { display:inline-flex; align-items:center; gap:.35rem; min-height:2rem; color:var(--accent); font-size:.94rem; }
 .ni-shopping-link:hover { text-decoration:underline; text-underline-offset:.2em; }

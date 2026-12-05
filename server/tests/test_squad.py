@@ -80,7 +80,7 @@ class Squad(unittest.TestCase):
 
     def test_guest_publication_is_strictly_scoped_and_survives_restart(self):
         first = self.invite("Alex")
-        second = self.invite("Sawyer")
+        second = self.invite('Sawyer "É"')
         self.assertNotEqual(first["token"], second["token"])
         self.assertIsNone(first["receivedAt"])
         data = snapshot()
@@ -88,10 +88,10 @@ class Squad(unittest.TestCase):
         previous = self.members()
         self.assertEqual(previous, [
             {"id":first["id"], "name":"Alex", "receivedAt":receipt["receivedAt"], "snapshot":data},
-            {"id":second["id"], "name":"Sawyer", "receivedAt":None, "snapshot":None},
+            {"id":second["id"], "name":'Sawyer "É"', "receivedAt":None, "snapshot":None},
         ])
         restored = Store(self.data)
-        self.assertEqual(restored.squad_members()["members"], previous)
+        self.assertEqual(json.loads(restored.squad_members())["members"], previous)
         with restored.db() as db:
             row = db.execute("SELECT token_digest FROM squad_members WHERE id=?", (first["id"],)).fetchone()
             self.assertEqual(row[0], credential(first["token"]))
@@ -148,13 +148,13 @@ class Squad(unittest.TestCase):
         self.server.store.owner_key(rotate=True)
         self.call("PUT", PREFIX + "publish", good, token=token, status=401)
         self.call("GET", PREFIX + "members", owner=True, status=401)
-        self.assertEqual(self.server.store.squad_members(), {"roomName":None,"roomRevision":None, "members":[]})
+        self.assertEqual(json.loads(self.server.store.squad_members()), {"roomName":None,"roomRevision":None, "members":[]})
 
     def room(self, name):
         return self.call("POST", PREFIX + "room", {"name":name}, owner=True)[1]
 
     def test_reusable_room_link_creates_independent_member_capabilities(self):
-        self.assertIsNone(self.server.store.squad_members()["roomName"])
+        self.assertIsNone(json.loads(self.server.store.squad_members())["roomName"])
         self.call("POST", PREFIX + "room", {"name":"Raid night"}, status=401)
         self.call("DELETE", PREFIX + "room/invite", status=401)
         room = self.room("Raid night")
@@ -197,7 +197,7 @@ class Squad(unittest.TestCase):
             {"id":other["id"],"name":"Birch","snapshot":second_data,"receivedAt":other["receivedAt"]},
         ]})
         self.assertFalse(any(secret in json.dumps(visible) for secret in (room["token"],first_token,second_token)))
-        self.assertEqual(Store(self.data).squad_members(), visible)
+        self.assertEqual(json.loads(Store(self.data).squad_members()), visible)
         with self.server.store.db() as db:
             self.assertEqual(db.execute("SELECT invite_digest FROM squad_room").fetchone()[0],credential(room["token"]))
             self.assertEqual(db.execute("SELECT token_digest FROM squad_members WHERE id=?",(receipt["id"],)).fetchone()[0],
@@ -233,7 +233,7 @@ class Squad(unittest.TestCase):
         self.assertEqual(len(self.members()),1)
         latest = self.room("New name")
         self.server.store.owner_key(rotate=True)
-        self.assertEqual(self.server.store.squad_members(),{"roomName":"New name","roomRevision":None,"members":[]})
+        self.assertEqual(json.loads(self.server.store.squad_members()),{"roomName":"New name","roomRevision":None,"members":[]})
         self.call("POST", PREFIX + "join", {**new_auth,"invite":latest["token"]}, status=401)
         self.call("PUT", PREFIX + "publish", data, token=member, status=401)
 

@@ -13,6 +13,7 @@ import sys
 import time
 import uuid
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 
 # The server and desktop accept exactly the same character packs and event records.
@@ -355,20 +356,27 @@ class Store:
             db.execute("DELETE FROM sessions WHERE digest=?", (credential(token),))
 
     def squad_members(self):
-        with self.db() as db:
+        # Snapshots are validated and serialized when written. Reuse those bytes
+        # and close the read transaction before sending the roster to the client.
+        with self.db() as db, BytesIO() as raw:
             room = db.execute("SELECT name,revision FROM squad_room WHERE id=1").fetchone()
-            return {
+            metadata = encoded({
                 "roomName": room["name"] if room else None,
                 "roomRevision": room["revision"] if room else None,
-                "members": [{
-                    "id": row["id"],
-                    "name": row["name"],
-                    "receivedAt": row["received_at"],
-                    "snapshot": json.loads(row["snapshot"]) if row["snapshot"] is not None else None,
-                } for row in db.execute(
-                    "SELECT id,name,received_at,snapshot FROM squad_members ORDER BY rowid"
-                )]
-            }
+            })
+            raw.write(metadata[:-1] + b',"members":[')
+            rows = db.execute("SELECT id,name,received_at,snapshot FROM squad_members ORDER BY rowid")
+            for index, row in enumerate(rows):
+                if index:
+                    raw.write(b",")
+                member = encoded({
+                    "id": row["id"], "name": row["name"], "receivedAt": row["received_at"],
+                })
+                raw.write(member[:-1] + b',"snapshot":')
+                raw.write(row["snapshot"] if row["snapshot"] is not None else b"null")
+                raw.write(b"}")
+            raw.write(b"]}")
+            return raw.getvalue()
 
     def create_squad_room(self, body):
         name = body.get("name")

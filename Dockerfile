@@ -1,7 +1,7 @@
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /work
 COPY package*.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY index.html ./
 COPY src ./src
 COPY public ./public

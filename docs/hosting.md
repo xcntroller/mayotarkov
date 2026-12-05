@@ -1,12 +1,12 @@
-# Host Mayotarkov on a Raspberry Pi 5
+# Host Mayotarkov with Docker Compose
 
-The Pi hosts the website, profile history and companion API. The Windows companion makes outbound HTTPS requests. The browser and the game can run on different computers. This deployment is for one owner on a trusted LAN or private VPN. Each device signs in to the same journal.
+The host runs the website, profile history and companion API on a Raspberry Pi 5 or x86-64 Linux machine. The Windows companion makes outbound HTTPS requests. The browser and the game can run on different computers. This deployment is for one owner on a trusted LAN or private VPN. Each device signs in to the same journal.
 
 ## Start the host
 
-1. Install 64-bit Raspberry Pi OS and Docker Engine with the Compose plugin. Clone this repository, then check out the release tag you plan to run. Use an SSD or persistent volume with room for images and backups.
+1. Install Docker Engine with the Compose plugin on 64-bit Raspberry Pi OS or x86-64 Linux. Put the release's `compose.yaml` and the matching image archive in a dedicated directory. To build from source, clone the repository instead and check out the release tag. Use an SSD or persistent volume with room for images and backups. [Latest release](https://github.com/xcntroller/mayotarkov/releases/latest)
 2. Pick the name the browser and the gaming PC will use. The default is `mayotarkov.local`. Configure local DNS, your router or the clients’ hosts files to resolve it to the Pi. To use a different name, set `MAYOTARKOV_HOST=journal.example.internal` in a `.env` next to `compose.yaml`. Use the same name every time.
-3. Run `docker compose up -d --build`. Only HTTPS port 443 is published. Both images support ARM64. To use the prebuilt release on a Pi, load its ARM64 image archive with `docker load -i mayotarkov-linux-arm64.tar.gz`, then run `docker compose up -d --no-build --pull never` from the matching release checkout. This skips the web build on the Pi. The final application image serves prebuilt files and uses Python’s standard library and SQLite. Node runs during the image build.
+3. Check the files with `sha256sum --ignore-missing --check SHA256SUMS`, then load the image archive with `docker load -i mayotarkov-linux-arm64.tar.gz` (use `mayotarkov-linux-amd64.tar.gz` on x86-64). Run `docker compose up -d --no-build --pull never` in the same directory. From a source checkout, use `docker compose up -d --build`. The stack publishes HTTPS on port 443. The application image serves prebuilt files and uses Python’s standard library and SQLite.
 4. Copy the host’s **public** local certificate authority and trust it on each client. In the repository on the Pi, run the first command below. Transfer `mayotarkov-ca.crt` to Windows over a trusted channel, confirm its SHA-256 fingerprint on both devices, then run the last command in PowerShell. Use your OS trust settings on other devices. Keep the CA private key on the host.
 
    ```sh
@@ -49,7 +49,7 @@ To restore the database, stop the journal (`docker compose stop journal`). Prese
 docker compose exec journal python -m server.app rotate-key
 ```
 
-To update, back up first and check out the new release tag. Load the matching release images and start with `--no-build --pull never`, or build from source. For a fresh security update of the Alpine base and packages, run `docker compose build --pull --no-cache` followed by `docker compose up -d`. The API keeps one compressed scanner pack per character and two full-profile revisions. Idle polls retrieve small revision summaries. Keep the device clock and the Pi’s clock synchronized for seasonal cutoffs.
+To update from a release candidate or any stable version, back up first. Keep the Compose directory, project name, hostname, and named volumes. Save the previous Compose file and image archive for rollback, then replace the Compose file, load the matching release images, and start with `--no-build --pull never`. Source installations can check out the new release tag and build again. If a rollback requires restoring old data, stop the journal first and use the database recovery procedure above. For a fresh security update of the Alpine base and packages, run `docker compose build --pull --no-cache` from a source checkout, then `docker compose up -d`. Keep the device clock and the Pi’s clock synchronized for seasonal cutoffs.
 
 ## Existing HTTPS reverse proxy
 

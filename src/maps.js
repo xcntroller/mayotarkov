@@ -1,3 +1,4 @@
+import { objectiveCounter } from './objective-counter.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { focusQuest, objectiveDone } from './quests.js';
 import { MODES, questMapFile } from './modes.js';
@@ -389,7 +390,7 @@ function selection(ctx, model) {
   const done = objectiveDone(ctx.state, quest.id, obj, quest.kind);
   return `<section class="qm-picked" data-qm-picked-quest="${ctx.esc(quest.id)}" aria-live="polite" tabindex="-1"><div class="qm-place-title">${ctx.icon('map-pin',15)} ${picked.vertices ? 'Selected search area' : 'Selected location'}</div>
     <div class="qm-picked-heading">${portrait(ctx, quest)}<div><small>${ctx.esc(categoryName(quest))}${quest.trader ? ` · ${ctx.esc(quest.trader)}` : ''}</small><h3>${ctx.esc(quest.name)}</h3></div></div>
-    <p>${ctx.esc(obj.description)}</p><div class="qm-position-meta"><span>${ctx.icon('layers',13)}${ctx.esc(floorLabel(model.map, picked))}</span>${Number.isFinite(picked.elevation) ? `<span>Elevation ${Math.round(picked.elevation)} m</span>` : ''}${done ? `<span class="qm-done">${ctx.icon('circle-check',13)}Completed</span>` : ''}</div>
+    <p>${ctx.esc(obj.description)}</p><div class="qm-position-meta">${objectiveCounter(ctx, quest, obj)}<span>${ctx.icon('layers',13)}${ctx.esc(floorLabel(model.map, picked))}</span>${Number.isFinite(picked.elevation) ? `<span>Elevation ${Math.round(picked.elevation)} m</span>` : ''}${done ? `<span class="qm-done">${ctx.icon('circle-check',13)}Completed</span>` : ''}</div>
     ${quest.kind === 'story' && floors(model.map).length > 1 ? `<small>Shown on the ${ctx.esc(activeFloor(model.map).name)} plan.</small>` : ''}
     ${objectiveKeys(ctx,model.items,quest,obj,model.map)}${questKeys(ctx,model.items,quest,model.map,model.groups.find(g => g.quest.id === quest.id).byObjective.values())}
     <button type="button" class="btn qm-open-quest" data-qm-open="${ctx.esc(quest.id)}">${ctx.icon('clipboard-list',15)} Open quest</button>
@@ -399,8 +400,9 @@ function objectiveEntry(ctx, model, quest, {objective, points}) {
   const done = objectiveDone(ctx.state, quest.id, objective, quest.kind);
   const selected = points.includes(view.point);
   const description = objective.description || 'Objective';
+  const counter = objectiveCounter(ctx, quest, objective);
   const count = Number(objective.count);
-  const quantity = count > 1 && !new RegExp(`\\b${count}\\b`).test(description) ? ` ×${count}` : '';
+  const quantity = !counter && count > 1 && !new RegExp(`\\b${count}\\b`).test(description) ? ` ×${count}` : '';
   const locations = points.map((idx, i) => {
     const mark = model.map.locations[idx];
     const floor = (mark.vertices ? 'Search area · ' : '') + floorLabel(model.map, mark);
@@ -409,7 +411,7 @@ function objectiveEntry(ctx, model, quest, {objective, points}) {
   }).join('');
   return `<li class="qm-objective-row${selected ? ' is-selected' : ''}${done ? ' is-done' : ''}" data-qm-objective="${ctx.esc(objective.id)}">
     <div class="qm-objective"><span class="qm-objective-mark" role="img" aria-label="${done ? 'Completed' : 'Incomplete'}">${ctx.icon(done ? 'circle-check' : points.length ? 'target' : 'circle-help',15)}</span><strong>${ctx.esc(description + quantity)}</strong></div>
-    ${done || objective.optional ? `<span class="qm-objective-state">${[done && 'Completed',objective.optional && 'Optional'].filter(Boolean).join(' · ')}</span>` : ''}
+    ${done || objective.optional || counter ? `<span class="qm-objective-state">${[counter, done && 'Completed', objective.optional && 'Optional'].filter(Boolean).join(' · ')}</span>` : ''}
     ${objectiveKeys(ctx,model.items,quest,objective,model.map)}
     ${locations ? `<div class="qm-locations">${locations}</div>` : ''}</li>`;
 }

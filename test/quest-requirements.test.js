@@ -20,7 +20,7 @@ function metDependencies(root) {
     .map(li => li.querySelector('[data-req]').dataset.req);
 }
 
-test('requirements distinguish accepted quests from bookmarks and completed quests', () => {
+test('a completed or active quest satisfies acceptance while a bookmark alone does not', () => {
   const root = renderRequirements([
     { id: 'a', statuses: ['active'] },
     { id: 'b', statuses: ['active'] },
@@ -29,8 +29,8 @@ test('requirements distinguish accepted quests from bookmarks and completed ques
     { id: 'e', statuses: ['complete', 'active'] },
     { id: 'f', statuses: ['active'] }
   ], { trackedQuests: ['a', 'b', 'c', 'e', 'f'], activeQuests: ['a', 'e'], completedQuests: ['b', 'd'] });
-  assert.deepEqual(metDependencies(root), ['a', 'd', 'e']);
-  assert.match(root.querySelector('[data-req="d"]').textContent, /active or completed/);
+  assert.deepEqual(metDependencies(root), ['a', 'b', 'd', 'e']);
+  assert.match(root.querySelector('[data-req="d"]').textContent, /accepted or completed/);
   assert.match(root.querySelector('[data-req="f"]').closest('li').textContent, /Unmet/);
 });
 

@@ -1,4 +1,5 @@
 import { storyObjectiveRoute } from './story-choices.js';
+import { objectiveProgress, remainingItemCount } from './objective-progress.js';
 import { esc } from './ui.js';
 import { planUnlock, unlockLink } from './unlock-goals.js';
 import { goalTags } from './quest-labels.js';
@@ -327,7 +328,9 @@ function pickupKey(row, need) {
   return row.o.questItemId ? row.q.id + '/' + row.o.questItemId : '';
 }
 
-function addSupply(target, row, need, shared) {
+function addSupply(target, row, need, state, shared) {
+  const remaining = remainingItemCount(state,row.q,row.o,need);
+  if (remaining === 0 && need.count > 0) return;
   const ids = unique(nonempty(need.itemIds)).sort();
   if (!ids.length && !need.questItemName) return;
   const rules = supplyRules(need);
@@ -344,7 +347,7 @@ function addSupply(target, row, need, shared) {
     group.batches.add(need.batchId);
   }
   if (!(need.count > 0)) { group.unlisted = true; return; }
-  group.count = reusable ? Math.max(group.count,need.count) : group.count + need.count;
+  group.count = reusable ? Math.max(group.count,remaining) : group.count + remaining;
 }
 
 function addKey(target, ids, quest, note = '', sourceUrl = '') {
@@ -382,12 +385,12 @@ export function sweepSupplies(plan, state = {}, items = new Map()) {
       const key = pickupKey(r,need);
       if (!packRoles.has(need.role)) continue;
       if (key && onMap.has(key)) { onMap.set(key,true); continue; }
-      addSupply(pack,r,need);
+      addSupply(pack,r,need,state);
     }
   }
   for (const r of plan.rows) {
     for (const need of r.o.itemNeeds || []) {
-      if (findRoles.has(need.role)) addSupply(collect,r,need,onMap.get(pickupKey(r,need)));
+      if (findRoles.has(need.role)) addSupply(collect,r,need,state,onMap.get(pickupKey(r,need)));
     }
   }
   for (const quest of quests.values()) {
@@ -526,7 +529,7 @@ function questAttribution(quest) {
   return quest.supplement === 'lightkeeper' ? 'Lightkeeper access · TarkovTracker' : 'Side task · tarkov.dev';
 }
 
-function journal(plan) {
+function journal(plan,state) {
   const groups = new Map();
   for (const row of plan.rows) {
     if (!groups.has(row.q.id)) groups.set(row.q.id, []);
@@ -547,7 +550,9 @@ function journal(plan) {
         if (raid.distance) details.push(`Game distance ${raid.distance.compareMethod} ${raid.distance.value} m`);
         if (raid.targets?.some(t => t !== 'Any target')) details.push('Target · ' + raid.targets.join(' / '));
         if (pickups.length) details.unshift('After collecting the matching quest item in this raid');
-        if (o.count > 1) details.unshift(`Objective target ×${o.count}`);
+        const progress = objectiveProgress(state,q,o);
+        if (progress?.current) details.unshift(`${number.format(progress.remaining)} remaining · ${number.format(progress.current)}/${number.format(progress.target)}`);
+        else if (o.count > 1) details.unshift(`Objective target ×${o.count}`);
         return `<li><span>${esc(o.description)}</span>${goal ? '<small class="sw-goal-marker">Pinned goal</small>' : ''}${details.length ? `<small>${esc(unique(details).join(' · '))}</small>` : ''}</li>`;
       }).join('')}</ul><p class="sw-attribution">${esc(questAttribution(q))}</p></article>`;
   }).join('')}</section>`;
@@ -616,7 +621,7 @@ export function renderSweep(ctx) {
       ${ctx.state.raidPlan ? '<a href="#dashboard" class="sw-link">View saved raid plan</a>' : ''}<p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.${plan.goalCount ? ' ' + quantity(plan.goalCount,'goal objective') + '.' : ''}</p>
       ${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
       ${failureNotice(model, plan.map)}
-      ${journal(plan)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
+      ${journal(plan,ctx.state)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
       <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. The planner uses published objective locations, a shared time window, one weapon configuration, one prescribed outfit, and a compatible extraction. Unknown gear combinations and unresolved story steps stay outside the count.</p><p>Confirm map access and inventory before entry. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
       `<div class="sw-empty"><h3>No verified raid objectives</h3><p>${view.includeAvailable ? 'Record your active quests and completed steps, or review the quest requirements.' : 'Include quests to accept or record an active quest with a published raid location.'}</p><a class="sw-link" href="#quests">Open quest log</a></div>${failureNotice(model)}`}
     ${otherConditions(model, plan)}</section>`;

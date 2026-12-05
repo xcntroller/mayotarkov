@@ -1,4 +1,5 @@
 import reference from './quest-start-reference.json' with { type: 'json' };
+import { reviewedQuestStart } from './reviewed-quest-starts.js';
 
 function applies(conflict, quest) {
   if (conflict.kind === 'alternateLevel') return quest.gates.minimumLevel === conflict.nativeLevel;
@@ -54,7 +55,8 @@ export function withQuestStartReference(data, snapshot = reference) {
   const pools = { ...snapshot.shared?.pools, ...entry.pools };
   const quests = data.quests.map(quest => {
     const patch = entry.tasks[quest.id] || snapshot.shared?.tasks?.[quest.id];
-    return patch && quest.gates ? enrich(quest, patch, pools, entry.source) : quest;
+    const enriched = patch && quest.gates ? enrich(quest, patch, pools, entry.source) : quest;
+    return reviewedQuestStart(enriched, entry.source);
   });
   return { ...data, quests, questStartSource: entry.source };
 }

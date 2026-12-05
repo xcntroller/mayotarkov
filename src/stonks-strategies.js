@@ -1,4 +1,5 @@
 import { offerQuestRule, retiredUnlockNotice } from './market-data.js';
+import { recordedQuestStates } from './quest-milestones.js';
 import { fleaFee } from './data.js';
 import { KORD_SEASON_ID, KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
 
@@ -105,7 +106,8 @@ export function traderGates(offer, selling, env) {
   else if (!selling && offer.taskUnlock) {
     const rule = offerQuestRule(offer);
     const id = offer.taskUnlock;
-    const status = env.completed.has(id) ? 'completed' : env.failed?.has(id) ? 'failed' : env.active?.has(id) ? 'active' : '';
+    const outcome = env.recorded.get(id);
+    const status = outcome === 'complete' ? 'completed' : outcome;
     if (!rule.states.includes(status)) {
       const action = rule.action || 'Verify the in-game offer linked to';
       gates.push(action + ' ' + (env.quests.get(id) || 'trader unlock quest ' + id));
@@ -149,8 +151,7 @@ export function stonksAnalysis(ctx, now = Date.now()) {
   const rows = [], totals = {trader:0, discount:0, vendor:0};
   const analysis = {market, rows, totals, benchmarkCount:0};
   if (market.modeMismatch || market.rules.enabled !== true) return analysis;
-  const env = { market, traders:ctx.traderProgress, completed:new Set(ctx.state.completedQuests),
-    active:new Set(ctx.state.activeQuests), failed:new Set(ctx.state.failedQuests),
+  const env = { market, traders:ctx.traderProgress, recorded:recordedQuestStates(ctx.state,ctx.data.quests),
     quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
   const rates = market.rules;
   // fleaFee validates both published coefficients and returns null for missing terms.

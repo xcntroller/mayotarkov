@@ -205,3 +205,11 @@ test('a pinned retired quest can be removed without directing the player to a sw
   ctx.state.unlockGoal = goal('current');
   assert.match(renderUnlockPlan(ctx),/Open Next Sweep/);
 });
+
+test('an unlock with two alternative handovers offers either viable route and settles after one', () => {
+  const options = ['swift','inevitable'].map(id => requires(id));
+  const quests = [quest('swift'),quest('inevitable'),quest('building',{gates:{minimumLevel:1,anyOfTasks:options}})];
+  const plan = planUnlock(context(quests),goal('building'));
+  assert.deepEqual(new Set(plan.steps.map(step => step.questId)),new Set(['swift','inevitable']));
+  assert.equal(planUnlock(context(quests,{completedQuests:['inevitable']}),goal('building')).status,'ready');
+});

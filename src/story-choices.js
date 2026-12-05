@@ -1,3 +1,4 @@
+import { patchCounts } from './objective-progress.js';
 import reference from './story-choices.json' with {type:'json'};
 
 // Carries the mode through immutable profile updates without storing a second mode setting.
@@ -46,12 +47,13 @@ function localChoice(state,group) {
     || (option.evidenceIds ?? option.objectiveIds ?? []).some(id => checked.includes(id)));
   const selected = evidence.length === 1 ? evidence[0] : null;
   const recorded = group.options.filter(option => evidence.includes(option)
-    || option.objectiveIds?.some(id => checked.includes(id)));
+    || option.objectiveIds?.some(id => checked.includes(id) || state.objectiveCounts?.[group.chapterId]?.[id] > 0));
   // A downstream route row can predate choice tracking. Reading a profile never changes it
   // or infers the earlier decision from it; a contradiction can be corrected explicitly.
   for (const option of group.options) {
     if (!recorded.includes(option) && option.dependentObjectives?.some(section =>
-      section.objectiveIds.some(id => state.completedObjectives?.[section.chapterId]?.includes(id)))) recorded.push(option);
+      section.objectiveIds.some(id => state.completedObjectives?.[section.chapterId]?.includes(id)
+        || state.objectiveCounts?.[section.chapterId]?.[id] > 0))) recorded.push(option);
   }
   return {selected,recordedOptionIds:recorded.map(option => option.id),conflict:recorded.length > 1};
 }
@@ -155,7 +157,7 @@ export function storyObjectiveRoute(state,chapterId,objective) {
     }
     if (!local.selected && local.recordedOptionIds.length && !local.recordedOptionIds.includes(option.id)) {
       const other = group.options.find(o => o.id === local.recordedOptionIds[0]);
-      return {...shared,locked:true,conflict:false,reason:`An exclusive step is already checked for “${other.label}”.`};
+      return {...shared,locked:true,conflict:false,reason:`You already recorded progress for “${other.label}”.`};
     }
     const reason = incompatibleEnding(state,group,option);
     if (reason) return {...shared,locked:true,conflict:false,reason};
@@ -176,8 +178,11 @@ export function storyChoiceImpact(state,groupId,optionId) {
     if (option.id === optionId) continue;
     for (const section of [{chapterId:group.chapterId,objectiveIds:option.objectiveIds}, ...(option.dependentObjectives || [])]) {
       for (const objectiveId of section.objectiveIds || []) {
-        if (state.completedObjectives?.[section.chapterId]?.includes(objectiveId)) {
-          removed.set(keyFor(section.chapterId,objectiveId),{chapterId:section.chapterId,objectiveId});
+        const checked = state.completedObjectives?.[section.chapterId]?.includes(objectiveId);
+        const partialCount = state.objectiveCounts?.[section.chapterId]?.[objectiveId];
+        if (checked || partialCount > 0) {
+          removed.set(keyFor(section.chapterId,objectiveId),{chapterId:section.chapterId,objectiveId,
+            ...(!checked && partialCount > 0 ? {partialCount} : {})});
         }
       }
     }
@@ -207,12 +212,16 @@ export function storyChoicePatch(state,chapterId,groupId,optionId) {
   const current = localChoice(state,group);
   const removals = storyChoiceImpact(state,groupId,optionId);
   const patch = {storyChoices,[intent]:{groupId,optionId,expected:current.selected?.id,conflict:current.conflict,
-    disclosed:removals.map(row => keyFor(row.chapterId,row.objectiveId))}};
+    disclosed:removals.map(row => [keyFor(row.chapterId,row.objectiveId),row.partialCount ?? Infinity])}};
   for (const {chapterId,objectiveId} of removals) {
-    patch.completedObjectives ??= {...state.completedObjectives};
-    patch.completedObjectives[chapterId] = patch.completedObjectives[chapterId].filter(id => id !== objectiveId);
+    if (state.completedObjectives?.[chapterId]?.includes(objectiveId)) {
+      patch.completedObjectives ??= {...state.completedObjectives};
+      patch.completedObjectives[chapterId] = patch.completedObjectives[chapterId].filter(id => id !== objectiveId);
+    }
+    Object.assign(patch,patchCounts({...state,...patch},chapterId,[[objectiveId,0]]));
   }
   if (option?.recordsObjectiveId) {
+    Object.assign(patch,patchCounts({...state,...patch},chapterId,[[option.recordsObjectiveId,0]]));
     patch.completedObjectives ??= {...state.completedObjectives};
     const recorded = new Set(patch.completedObjectives[chapterId] || []);
     recorded.add(option.recordsObjectiveId);
@@ -238,14 +247,16 @@ export function mergeStoryProgress(latest,previous,patch,merged) {
     const {groupId,optionId} = edit;
     const group = byId.get(groupId);
     const fresh = localChoice(latest,group);
-    const disclosed = new Set(edit.disclosed);
-    const newRemoval = storyChoiceImpact(latest,groupId,optionId).some(row => !disclosed.has(keyFor(row.chapterId,row.objectiveId)));
+    const disclosed = new Map(edit.disclosed);
+    const newRemoval = storyChoiceImpact(latest,groupId,optionId).some(row =>
+      (row.partialCount ?? Infinity) > (disclosed.get(keyFor(row.chapterId,row.objectiveId)) ?? 0));
     // A corrective click may clear only the route evidence the player was shown.
     const stillCurrent = fresh.selected?.id === edit.expected && fresh.conflict === edit.conflict;
     const next = stillCurrent && !newRemoval && storyChoicePatch(latest,group.chapterId,groupId,optionId);
     if (next) merged.storyChoices = next.storyChoices;
     // A branch switch changes only this group's choice and the specifically disclosed rows.
     merged.completedObjectives = next?.completedObjectives || latest.completedObjectives;
+    merged.objectiveCounts = next?.objectiveCounts || latest.objectiveCounts || {};
   } else if (patch.completedObjectives) {
     merged.completedObjectives = {...merged.completedObjectives};
     for (const {groupId,optionId} of patch[undoReceipt] || []) {

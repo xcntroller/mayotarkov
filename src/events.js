@@ -2,7 +2,9 @@ import { eventStatus } from './event-catalog.js';
 import { MODES } from './modes.js';
 import { statusMark } from './quest-labels.js';
 import { questLink } from './quest-workspace.js';
-import { isCurrentSideOffer, objectiveDone, recordObjective, recordStatus } from './quests.js';
+import { bindObjectiveCounters, objectiveCounter } from './objective-counter.js';
+import { objectiveProgress } from './objective-progress.js';
+import { isCurrentSideOffer, objectiveDone, recordObjective, recordObjectiveProgress, recordStatus } from './quests.js';
 
 const periods = { active: 'Active', upcoming: 'Upcoming', archived: 'Archived', unknown: 'Availability unconfirmed' };
 const priority = { active: 0, upcoming: 1, unknown: 2, archived: 3 };
@@ -95,10 +97,11 @@ function objectives(ctx, quest, editable) {
     const done = objectiveDone(ctx.state, quest.id, o, quest.kind);
     const check = editable ? `<input type="checkbox" data-ev-step="${ctx.esc(o.id)}"${done ? ' checked' : ''}>`
       : ctx.icon(done ? 'square-check' : 'square', 16) + `<span class="q-sr">${done ? 'Checked' : 'Unchecked'} · </span>`;
+    const counter = objectiveCounter(ctx, quest, o, editable);
     const qty = Number(o.count);
-    const count = qty > 1 && !(o.description || '').match(new RegExp('\\b' + qty + '\\b')) ? ` <small>×${qty}</small>` : '';
+    const count = !counter && qty > 1 && !(o.description || '').match(new RegExp('\\b' + qty + '\\b')) ? ` <small>×${qty}</small>` : '';
     const wording = `<span>${ctx.esc(o.description || 'Objective')}${count}${o.optional ? ' <small>Optional</small>' : ''}</span>`;
-    return `<li>${editable ? '<label>' + check + wording + '</label>' : '<div>' + check + wording + '</div>'}</li>`;
+    return `<li>${editable ? '<label>' + check + wording + '</label>' : '<div>' + check + wording + '</div>'}${counter}</li>`;
   }).join('')}</ul>`;
 }
 
@@ -112,18 +115,24 @@ function recording(status, tracked) {
 function taskDetail(ctx, quest, open, current, editable) {
   const { esc } = ctx;
   const recorded = recordedStatus(ctx.state, quest.id);
-  const status = recorded || (current ? ctx.availability?.get(quest.id)?.status : '');
+  const result = ctx.availability?.get(quest.id);
+  const status = recorded || (current ? result?.status : '');
+  const canEdit = editable && result?.status !== 'unavailable' && !result?.choiceFailure;
   const tracked = ctx.state.trackedQuests?.includes(quest.id) || false;
   const checked = (quest.objectives || []).filter(o => objectiveDone(ctx.state,quest.id,o,quest.kind)).length;
+  const partial = (quest.objectives || []).some(o => {
+    const progress = objectiveProgress(ctx.state, quest, o);
+    return progress?.current > 0 && progress.remaining > 0;
+  });
   const side = quest.separateSideOffer && ctx.data.quests.find(q => isCurrentSideOffer(quest,q));
   const sideLink = side ? `<a href="${esc(questLink('side',{quest:side.id}))}" aria-label="${esc('Current side task · ' + side.name)}">Current side task ${ctx.icon('arrow-right',14)}</a>` : '';
   const taskSource = reference(ctx,quest.wikiUrl || quest.url,'Task reference');
   return `<details class="ev-task" data-ev-task="${esc(quest.id)}"${open ? ' open' : ''}>
     <summary><span class="ev-task-title"><strong>${esc(quest.name)}</strong>${quest.trader ? '<small>' + esc(quest.trader) + '</small>' : ''}</span>
-      <span class="ev-task-status">${tracked ? ctx.icon('bookmark', 14) + '<span class="q-sr">Tracked</span>' : ''}${checked && !recorded ? `<small>${checked} checked</small>` : ''}${status ? statusMark(ctx,status) : ''}</span>${ctx.icon('chevron-down',16)}</summary>
+      <span class="ev-task-status">${tracked ? ctx.icon('bookmark', 14) + '<span class="q-sr">Tracked</span>' : ''}${!recorded && (checked || partial) ? `<small>${checked ? checked + ' checked' : 'In progress'}</small>` : ''}${status ? statusMark(ctx,status) : ''}</span>${ctx.icon('chevron-down',16)}</summary>
     <div class="ev-task-body">${quest.description ? '<p>' + esc(quest.description) + '</p>' : ''}
-      ${relations(ctx,quest)}<h5>Objectives</h5>${objectives(ctx,quest,editable)}
-      ${editable ? recording(recorded,tracked) : ''}${sideLink || taskSource ? `<div class="ev-sources">${sideLink}${taskSource}</div>` : ''}</div></details>`;
+      ${relations(ctx,quest)}<h5>Objectives</h5>${objectives(ctx,quest,canEdit)}
+      ${canEdit ? recording(recorded,tracked) : ''}${sideLink || taskSource ? `<div class="ev-sources">${sideLink}${taskSource}</div>` : ''}</div></details>`;
 }
 
 function dossier(ctx, event, requestedQuest) {
@@ -132,7 +141,7 @@ function dossier(ctx, event, requestedQuest) {
   const current = status === 'active';
   const editable = current && !ctx.readOnly;
   const modes = (event.modes || []).map(mode => MODES[mode]).filter(Boolean);
-  const recorded = tasks.filter(task => recordedStatus(ctx.state,task.id) || task.objectives?.some(o => objectiveDone(ctx.state,task.id,o,task.kind))).length;
+  const recorded = tasks.filter(task => recordedStatus(ctx.state,task.id) || task.objectives?.some(o => objectiveDone(ctx.state,task.id,o,task.kind) || objectiveProgress(ctx.state,task,o)?.current > 0)).length;
   const seen = new Set();
   const sources = [
     [event.sourceUrl,'Event announcement'], [event.extensionSourceUrl,'Schedule update'],
@@ -166,6 +175,7 @@ export function bindEvents(ctx, container) {
   if (!root) return;
   const { selected, questId } = selection(ctx);
   if (!selected) return;
+  bindObjectiveCounters(ctx, root, container, recordObjectiveProgress, quest => quest.eventId === selected.id && eventStatus(selected) === 'active');
   const link = ctx.eventParams?.toString();
   const entry = ctx.eventEntry || link;
   if (link && lastFocusedEntry !== entry) {

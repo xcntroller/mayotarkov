@@ -179,7 +179,9 @@
             "Interchange"
           ],
           "parentObjectiveId": "69bd6bcb78ea678bd3d84907",
-          "indent": 1
+          "indent": 1,
+          "progressType": "visit",
+          "count": 3
         },
         {
           "id": "68cc123af7f4373ce2365213",
@@ -218,7 +220,9 @@
             "Customs"
           ],
           "parentObjectiveId": "69bd7ff06c31a244742b1775",
-          "indent": 1
+          "indent": 1,
+          "progressType": "visit",
+          "count": 3
         },
         {
           "id": "68cd000e66cfbf075021bbb4",
@@ -364,7 +368,9 @@
             "Factory"
           ],
           "parentObjectiveId": "69bd8255791d79ab057be056",
-          "indent": 1
+          "indent": 1,
+          "progressType": "visit",
+          "count": 3
         },
         {
           "id": "68cd03317ad9451d1d306448",
@@ -767,7 +773,9 @@
           "raidAction": "kill",
           "raidPrerequisiteIds": [
             "68c427c12529fc8fe8d2ded6"
-          ]
+          ],
+          "progressType": "kill",
+          "count": 3
         },
         {
           "id": "69bd84d0e08ef0a8d3a85950",
@@ -789,7 +797,9 @@
             "Woods"
           ],
           "parentObjectiveId": "69bd84d0e08ef0a8d3a85950",
-          "indent": 1
+          "indent": 1,
+          "progressType": "visit",
+          "count": 3
         },
         {
           "id": "68c6a5ed545269faf1c4b157",
@@ -902,7 +912,9 @@
             "Shoreline"
           ],
           "parentObjectiveId": "69bd8757c588aa8f204f8ef8",
-          "indent": 1
+          "indent": 1,
+          "progressType": "visit",
+          "count": 3
         },
         {
           "id": "68cd008705dec39938e316d1",
@@ -7108,7 +7120,9 @@
             "pve"
           ],
           "inRaid": true,
-          "raidAction": "kill"
+          "raidAction": "kill",
+          "progressType": "kill",
+          "count": 5
         },
         {
           "id": "szepiz:wiki-the-ticket-1s27h1l",
@@ -7141,7 +7155,9 @@
             "pve"
           ],
           "inRaid": true,
-          "raidAction": "kill"
+          "raidAction": "kill",
+          "progressType": "kill",
+          "count": 5
         },
         {
           "id": "szepiz:wiki-the-ticket-1snh2j9",

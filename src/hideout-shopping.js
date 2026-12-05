@@ -1,6 +1,7 @@
 import { hideoutProgress } from './hideout-progress.js';
 import { KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
 import { fleaGates, marketState, traderGates, validOffer } from './stonks-strategies.js';
+import { recordedQuestStates } from './quest-milestones.js';
 
 const roubles = '5449016a4bdc2d6f028b456f';
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -76,9 +77,8 @@ export function hideoutShopping(ctx, now = Date.now()) {
   const matchingMode = !ctx.data.source?.mode || ctx.data.source.mode === mode;
   const usable = matchingMode && (!source || (source.status !== 'unavailable' && (!source.mode || source.mode === mode)
     && (!source.seasonId || source.seasonId === ctx.data.source?.season?.id)));
-  const env = { market:marketState({data:ctx.data,state:ctx.state,mode,readOnly:ctx.readOnly,hideoutProgress:progress},now), traders:ctx.traderProgress, completed:new Set(ctx.state.completedQuests || []),
-    active:new Set(ctx.state.activeQuests), failed:new Set(ctx.state.failedQuests),
-    active:new Set(ctx.state.activeQuests || []),failed:new Set(ctx.state.failedQuests || []),
+  const env = { market:marketState({data:ctx.data,state:ctx.state,mode,readOnly:ctx.readOnly,hideoutProgress:progress},now), traders:ctx.traderProgress,
+    recorded:recordedQuestStates(ctx.state,ctx.data.quests),
     quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
   const items = new Map(), targets = [], lines = [];
   let quoted = 0, budgetLeft = hideoutBudget;

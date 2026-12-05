@@ -37,6 +37,15 @@ test('active batches, installed stations, exact pins, and checked or completed o
   ctx.state.hideoutLevels={s:2};assert.equal(item().reserve.total,3);
   ctx.state.hideoutLevels.s=3;ctx.state.completedQuests=['Later'];assert.equal(item().all.total,0);
 });
+
+test('a partial quest handover releases exactly those copies from the stash reserve', () => {
+  const ctx=fixture();
+  ctx.data.hideoutStations=[];
+  ctx.state.objectiveCounts={Shortage:{a:2,b:1}};
+  const advice=createKeepSellPlanner(ctx,now).advice('x',{foundInRaid:3,ordinary:0});
+  assert.equal(advice.reserve.foundInRaid,2);
+  assert.equal(advice.reserve.total,2);
+});
 test('reusable needs take the highest concurrent count; matching option groups, unlisted quantities, and branches stay optional',()=>{
   const ctx=fixture();ctx.data.hideoutStations=[];ctx.state.activeQuests=['q','q2'];
   ctx.data.quests=[q('q',[objective('t1',need('use',3,true,{consumed:false})),objective('t2',need('use',4,false,{consumed:false})),
@@ -66,6 +75,16 @@ test('chooses the accessible trader, uses true posting fee, handles archive, lev
   ctx.data.items[0].types=['noFlea'];assert.equal(sale().flea.access,false);ctx.data.items[0].types=[];
   ctx.data.fleaMarket.sellOfferFeeRate=null;assert.equal(sale().flea.access,false);assert.equal(sale().flea.net,null);
   ctx.readOnly=true;assert.equal(sale().trader,null);
+});
+test('a stale opposite-faction hand-in cannot unlock a quest-specific trader payment', () => {
+  const ctx=fixture();
+  ctx.data.quests.push({...q('offer',[]),faction:'USEC'});
+  ctx.data.items[0].sellOffers.find(offer => offer.traderId === 'a').taskUnlock = 'offer';
+  ctx.state.completedQuests=['offer'];
+  ctx.state.faction='BEAR';
+  assert.equal(createKeepSellPlanner(ctx,now).summary('x').sale.trader,null);
+  ctx.state.faction='USEC';
+  assert.equal(createKeepSellPlanner(ctx,now).summary('x').sale.trader.vendor,'A');
 });
 test('real Shortage reserves three FiR Salewas, accepts extra ordinary copies and clears after handover in every mode',()=>{
   for (const mode of ['regular','pve','seasonal']) {

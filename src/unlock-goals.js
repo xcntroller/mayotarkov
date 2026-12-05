@@ -199,6 +199,15 @@ export function planUnlock(ctx, raw, now = Date.now()) {
     return false;
   }
   function poolOptions(reason, q) {
+    if (reason.anyOfTasks?.length) {
+      for (const option of reason.anyOfTasks) {
+        const member = catalog.quests.get(option.id), status = questResult(option.id)?.status;
+        if (!member || ['failed','unavailable'].includes(status)) continue;
+        step(member.name,'Complete either prerequisite for ' + q.name,{questId:option.id});
+        if (['active','available'].includes(status)) focus(option.id);
+      }
+      return;
+    }
     const ids = reason.qualifyingGroups ? reason.qualifyingGroups.filter(g => !g.complete).flatMap(g => g.questIds) : reason.qualifyingQuestIds;
     for (const id of new Set(ids || [])) {
       const member = catalog.quests.get(id);
@@ -221,6 +230,14 @@ export function planUnlock(ctx, raw, now = Date.now()) {
     if (seen.has(key)) return false;
     seen.add(key);
     if (blockedEvent(q)) return false;
+    if (status === 'unavailable') {
+      impossible = true;
+      for (const reason of res.reasons.filter(r => r.permanent && r.state === 'unmet')) {
+        check(reason.label,'unmet',q.name,reason.questId || q.id);
+        barriers.push({label:reason.label,detail:q.name,questId:reason.questId || q.id});
+      }
+      return false;
+    }
     if (status === 'failed' || status === 'completed') {
       impossible = true; check('Recorded ' + status,'unmet',q.name,q.id);
       barriers.push({label:'Verify the recorded outcome',detail:q.name + ' requires a different state for ' + parent + '.',questId:id}); return false;

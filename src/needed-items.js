@@ -1,4 +1,7 @@
 import { retiredQuestIds } from './quest-retirements.js';
+import { questAvailability } from './availability.js';
+import { remainingItemCount } from './objective-progress.js';
+import { allowsFailedAcceptance, matchesQuestExclusion, matchesQuestRequirement } from './quest-outcomes.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { thumb } from './ui.js';
 import { currentQuest } from './event-catalog.js';
@@ -53,10 +56,11 @@ function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
   const faction = ['USEC','BEAR'].includes(quest.faction) ? quest.faction : '';
   if (faction && state.faction && faction !== state.faction) return null;
   const excludes = (quest.gates?.excludes || []).filter(g => g.id !== quest.id);
-  if (excludes.some(g => g.statuses?.includes(statuses.get(g.id)))) return null;
+  if (excludes.some(g => matchesQuestExclusion(g.statuses,statuses.get(g.id)))) return null;
   const unreachable = (quest.requirements || []).some(g => {
     const status = statuses.get(g.id);
-    return ['complete','failed'].includes(status) && g.statuses?.length && !g.statuses.includes(status);
+    return ['complete','failed'].includes(status) && g.statuses?.length
+      && !matchesQuestRequirement(g.statuses,status,allowsFailedAcceptance(quest,byId.get(g.id)));
   });
   if (unreachable) return null;
   let editionRule = '';
@@ -76,7 +80,7 @@ function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
 }
 
 // A later task can depend on one exclusive handover several quests back in the chain.
-export function questScopes(quests, state, statuses, mode, storySeasonVerified = false) {
+export function questScopes(quests, state, statuses, mode, storySeasonVerified = false, availability) {
   const storySupported = mode === 'regular' || mode === 'pve' || mode === 'seasonal' && storySeasonVerified;
   const byId = new Map(quests.map(q => [q.id,q]));
   const { value:eod } = eodQuestEntitlement(state,byId,statuses,mode);
@@ -85,11 +89,12 @@ export function questScopes(quests, state, statuses, mode, storySeasonVerified =
     if (resolved.has(quest.id)) return resolved.get(quest.id);
     if (visiting.has(quest.id)) return '';
     visiting.add(quest.id);
-    let label = questScope(quest,state,statuses,mode,eod,byId,storySupported);
+    let label = ['failed','unavailable'].includes(availability?.get(quest.id)?.status) ? null
+      : questScope(quest,state,statuses,mode,eod,byId,storySupported);
     if (label !== null && statuses.get(quest.id) !== 'active') {
       for (const gate of quest.requirements || []) {
         const prerequisite = byId.get(gate.id);
-        if (gate.statuses?.includes(statuses.get(gate.id))) continue;
+        if (matchesQuestRequirement(gate.statuses,statuses.get(gate.id),allowsFailedAcceptance(quest,prerequisite))) continue;
         if (gate.statuses?.includes('failed')) {
           label ||= 'Quest outcome dependent';
           continue;
@@ -137,7 +142,8 @@ function questDemands(quest, state, scope) {
       const ids = [...new Set(need.itemIds || [])].filter(Boolean).sort();
       if (!ids.length && !need.questItemName) continue;
       const itemKey = ids.length ? ids.join('|') : quest.id + '/' + need.questItemName;
-      const count = Number.isFinite(need.count) && need.count > 0 ? need.count : null;
+      const target = Number.isFinite(need.count) && need.count > 0 ? need.count : null;
+      const count = target === null ? null : remainingItemCount(state,quest,objective,need);
       const restrictions = conditionText(need);
       const stepCondition = condition(objective,need,route);
       const row = {id:quest.id + '/' + objective.id + '/' + index, quest, objective, need, ids, itemKey, count,
@@ -145,7 +151,7 @@ function questDemands(quest, state, scope) {
         conditional:stepCondition || scope, checked:checked.has(objective.id)};
       const stepScope = [quest.kind === 'story' ? objective.sourceQuestId : '', objective.endingId];
       row.pairKey = need.batchId ? 'batch:' + need.batchId
-        : JSON.stringify([itemKey,count,restrictions,stepScope,typeof need.foundInRaid === 'boolean' ? need.foundInRaid : null]);
+        : JSON.stringify([itemKey,target,restrictions,stepScope,typeof need.foundInRaid === 'boolean' ? need.foundInRaid : null]);
       rows.push(row);
     }
   }
@@ -177,8 +183,8 @@ function questDemands(quest, state, scope) {
   });
 }
 
-export function collectNeededItems(data, state, now = Date.now()) {
-  const statuses = recordedQuestStates(state);
+export function collectNeededItems(data, state, now = Date.now(), availability = data.quests?.length ? questAvailability(data,state,now) : undefined) {
+  const statuses = recordedQuestStates(state,data.quests);
   const items = new Map((data.items || []).map(item => [item.id,item]));
   const optionsByKey = new Map();
   const demands = [];
@@ -192,7 +198,7 @@ export function collectNeededItems(data, state, now = Date.now()) {
       }
     }
   }
-  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular',data.storySeasonVerified);
+  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular',data.storySeasonVerified,availability);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null) continue;
@@ -336,6 +342,7 @@ function breakdown(ctx, group, view) {
 
 function stepText(ctx, step, row) {
   const notes = [];
+  if (!step.checked && step.count > 0 && step.count < step.need.count) notes.push(quantity(step.count) + ' remaining');
   if (step.requiredPath) notes.push('Required for “' + step.requiredPath + '”');
   else {
     if (step.objective.optional) notes.push('optional');
@@ -385,7 +392,7 @@ function results(ctx, groups, view) {
 }
 
 export function renderNeededItems(ctx) {
-  const view = currentView(ctx), demands = collectNeededItems(ctx.data,ctx.state);
+  const view = currentView(ctx), demands = collectNeededItems(ctx.data,ctx.state,Date.now(),ctx.availability);
   const groups = groupNeededItems(demands,view);
   renders.set(ctx,{demands,groups});
   const partial = ctx.data.quests?.some(q => q.kind === 'story' && q.plannerReference?.itemCoverage === 'partial');
@@ -397,7 +404,7 @@ export function bindNeededItems(ctx, container) {
   const root = container.querySelector('.ni-page');
   if (!root) return;
   const view = currentView(ctx), rendered = renders.get(ctx);
-  const demands = rendered?.demands || collectNeededItems(ctx.data,ctx.state);
+  const demands = rendered?.demands || collectNeededItems(ctx.data,ctx.state,Date.now(),ctx.availability);
   let groups = rendered?.groups || groupNeededItems(demands,view);
   renders.delete(ctx);
   const output = root.querySelector('[data-ni-results]');

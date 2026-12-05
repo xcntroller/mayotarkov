@@ -172,13 +172,14 @@ export function bindStoryChoices(ctx, root) {
     for (const input of container.querySelectorAll('[data-story-choice]')) input.checked = !group.conflict && input.value === group.selected;
     const box = container.querySelector('[data-story-confirm-box]');
     const action = option ? 'Record “' + option.label + '”' : 'Clear this choice';
-    box.querySelector('p').textContent = action + ' and remove ' + removed.length + ' incompatible checked ' + (removed.length === 1 ? 'step' : 'steps') + '?';
+    box.querySelector('p').textContent = action + ' and remove ' + removed.length + ' incompatible recorded ' + (removed.length === 1 ? 'step' : 'steps') + '?';
     const list = box.querySelector('ul');
-    list.replaceChildren(...removed.map(({ chapterId, objectiveId }) => {
+    list.replaceChildren(...removed.map(({ chapterId, objectiveId, partialCount }) => {
       const chapter = ctx.data.quests.find(q => q.id === chapterId);
       const step = chapter?.objectives?.find(o => o.id === objectiveId);
       const item = doc.createElement('li');
-      item.textContent = (chapter?.name || 'Chapter ' + chapterId) + ' · ' + (step?.description || 'Step ' + objectiveId);
+      item.textContent = (chapter?.name || 'Chapter ' + chapterId) + ' · ' + (step?.description || 'Step ' + objectiveId)
+        + (partialCount ? ' · ' + partialCount + ' recorded' : '');
       return item;
     }));
     box.querySelector('details').open = removed.length <= 3;

@@ -147,7 +147,7 @@ test('completed Halloween dossiers show only recorded objectives from the altern
     ctx.eventParams = new URLSearchParams({ event:task.eventId, quest:task.id });
     render();
     const rows = [...find('.ev-task[open]').querySelectorAll('.ev-objectives li')];
-    assert.deepEqual(rows.filter(li => li.textContent.startsWith('Checked ·')).map(li => li.textContent),
+    assert.deepEqual(rows.filter(li => li.textContent.startsWith('Checked ·')).map(li => li.firstElementChild.textContent),
       ['Checked · ' + selected.description]);
     assert.ok(rows.some(li => li.textContent.startsWith('Unchecked · Therapist route')));
   }

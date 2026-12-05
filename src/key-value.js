@@ -37,9 +37,9 @@ function mapMatches(name, selected, level) {
 // this door, or buying this key may still leave a second locked door in the way.
 export function mapKeyValues(ctx, maps, selected, items, now = Date.now()) {
   const {data,state} = ctx, owned = new Set(state.ownedKeys || []);
-  const statuses = recordedQuestStates(state);
+  const statuses = recordedQuestStates(state,data.quests);
   const quests = (data.quests || []).filter(q => currentQuest(q,data,now));
-  const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular',data.storySeasonVerified);
+  const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular',data.storySeasonVerified,ctx.availability);
   const mapNames = new Set(maps.map(m => m.name));
   const assigned = new Map();
   for (const map of maps) {

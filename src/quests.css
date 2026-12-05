@@ -51,6 +51,7 @@
 .q-status { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: var(--muted); font: 400 .79rem/1.33 var(--body); }
 .q-status-available, .q-status-completed, .q-condition-met { color: var(--green); }
 .q-status-active, .q-status-needs-confirmation, .q-condition-unknown { color: var(--accent); }
+.q-status-unavailable { color: var(--muted); }
 .q-status-failed, .q-condition-unmet { color: var(--red); }
 .q-pages { display: flex; align-items: center; gap: 6px; min-height: 50px; padding: 6px 12px 6px 0; }
 .q-pages span { margin-right: auto; }
@@ -188,3 +189,26 @@
 .q-path-trigger small { margin-inline-start: auto; color: var(--muted); font: .78rem/1.45 var(--mono); white-space: nowrap; }
 .q-shared-lock { margin: .25rem 0 .7rem; font-size: .9rem; line-height: 1.4; color: var(--muted); }
 .q-shared-lock strong { display: block; color: var(--text); }
+
+:is(.q-objectives, .ev-objectives) > li:has(> :is(.oc-controls, .oc-readout)), .rb-step:has(> :is(.oc-controls, .oc-readout)) {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem .8rem;
+}
+:is(.q-objectives, .ev-objectives) > li:has(> :is(.oc-controls, .oc-readout)) > :is(label, div), .rb-step:has(> :is(.oc-controls, .oc-readout)) > label {
+  flex: 1 1 17rem; min-width: 0;
+}
+.oc-controls { display: inline-flex; align-items: center; flex: none; max-width: 100%; vertical-align: middle; border: 1px solid var(--field-edge); background: var(--panel); font: .85rem/1.2 var(--mono); }
+.oc-controls button { display: grid; place-items: center; width: 1.95rem; min-height: 1.95rem; padding: 0; border: 0; color: var(--accent); background: none; font: 1.2rem/1 var(--body); cursor: pointer; }
+.oc-controls button:hover:enabled { background: var(--line); }
+.oc-controls button:disabled { color: var(--muted); opacity: .46; cursor: default; }
+.oc-controls button:first-child { border-inline-end: 1px solid var(--line); }
+.oc-controls button:last-child { border-inline-start: 1px solid var(--line); }
+.oc-controls input[data-count-input] { align-self: center; box-sizing: content-box; width: clamp(1.7ch, calc(var(--oc-digits) * 1ch), 12ch); min-width: 0; height: 1.75rem; margin: 0; padding: 0 .2rem 0 .4rem; border: 0; border-radius: 0; text-align: right; background: transparent; color: var(--text); font: inherit; appearance: textfield; }
+.oc-controls input::-webkit-inner-spin-button, .oc-controls input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.oc-controls :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.oc-target, .oc-readout { color: var(--muted); font: .83rem/1.3 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.oc-target { padding-inline-end: .4rem; }
+.oc-readout { align-self: baseline; }
+@media (max-width: 520px) {
+  :is(.q-objectives, .ev-objectives) > li > :is(.oc-controls, .oc-readout), .rb-step > :is(.oc-controls, .oc-readout) { margin-inline-start: 1.55rem; }
+  .oc-controls button { min-width: 2.15rem; min-height: 2.15rem; }
+}

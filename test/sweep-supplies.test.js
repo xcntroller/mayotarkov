@@ -97,6 +97,18 @@ test('untied whole-task key references have no fabricated group and already-cove
   assert.deepEqual(kit.references.map(g=>g.ids),[['unassigned']]);
 });
 
+test('the sweep packs and collects only the remaining units of a partially completed raid step', () => {
+  const objectives=[
+    {id:'place',type:'plantItem',count:3,itemNeeds:[{role:'plant',itemIds:['tea'],count:3}]},
+    {id:'find',type:'findItem',count:5,itemNeeds:[{role:'find',itemIds:['file'],count:5}]},
+  ];
+  const q={id:'q',kind:'side',name:'Supplies',objectives};
+  const plan={map:'Woods',rows:objectives.map(o=>questRow(q,o))};
+  const kit=sweepSupplies(plan,{objectiveCounts:{q:{place:1,find:4}}});
+  assert.equal(kit.pack[0].count,2);
+  assert.equal(kit.collect[0].count,1);
+});
+
 test('the checklist opens actual item details and hydrates the selected extract by its internal ID', async t => {
   const load = await snapshot('pve');
   const view=selected(load,'burning-rubber','Ground Zero');

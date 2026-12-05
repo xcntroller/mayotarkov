@@ -1,0 +1,82 @@
+.qm-key-comparison {
+  --key-columns:minmax(14rem,2.1fr) minmax(7.5rem,.72fr) minmax(9.25rem,.93fr) minmax(5.5rem,.62fr) .9rem;
+  background:var(--panel);
+  border:1px solid var(--line);
+  min-width:0;
+}
+.qm-key-comparison>summary {display:flex;align-items:center;gap:.7rem;list-style:none;padding:.92rem 1rem;cursor:pointer}
+.qm-key-comparison>summary::-webkit-details-marker {display:none}
+.qm-key-comparison>summary>svg:first-child,.qm-key-stat b,.qm-key-row em,.qm-key-stage {color:var(--accent)}
+.qm-key-comparison>summary strong {flex:1;font:600 1.16rem var(--heading)}
+.qm-key-comparison[open]>summary>svg:last-child,.qm-key-summary[aria-expanded=true]>svg:last-child {transform:rotate(180deg)}
+.qm-key-content {padding:0 1rem 1rem}
+.qm-key-filters,.qm-key-filters form {display:flex;align-items:end;gap:.55rem .75rem;flex-wrap:wrap}
+.qm-key-filters {border-top:1px solid var(--line);padding:.8rem 0}
+.qm-key-filters form {margin:0;flex:1 1 24rem}
+.qm-key-filters label {display:grid;gap:.3rem;min-width:0;color:var(--muted);font-size:.875rem}
+.qm-key-filters form label:nth-child(2) {flex:1 1 7.5rem}
+.qm-key-filters input,.qm-key-filters select {box-sizing:border-box;min-width:0;max-width:100%;height:2.25rem;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:.28rem .5rem;font:inherit;font-size:.88rem}
+.qm-key-filters input[name="budget"] {width:8rem}
+.qm-key-filters .btn,.qm-key-filters [data-qm-key-clear] {height:2.25rem}
+.qm-key-results {display:flex;align-items:baseline;justify-content:space-between;gap:.4rem 1rem;flex-wrap:wrap;color:var(--muted);font-size:.875rem;margin:.25rem 0 .65rem}
+.qm-key-method {max-width:43rem}
+.qm-key-method summary,.qm-key-sources summary {cursor:pointer;color:var(--accent)}
+.qm-key-method p {max-width:58ch;line-height:1.55;margin:.4rem 0}
+.qm-key-columns,.qm-key-summary {display:grid;align-items:center;grid-template-columns:var(--key-columns);gap:.6rem 1rem;width:100%;box-sizing:border-box;text-align:left}
+.qm-key-columns {background:#292c25;color:var(--muted);font:600 .875rem var(--body);line-height:1.28;padding:.4rem .65rem}
+.qm-key-row {border-bottom:1px solid var(--line)}
+.qm-key-summary {border:0;background:transparent;color:var(--text);padding:.7rem .65rem;cursor:pointer}
+.qm-key-summary:hover,.qm-key-summary:focus-visible,.qm-key-summary[aria-expanded=true] {background:#282b24}
+.qm-key-summary>span,.qm-key-identity>span {min-width:0}
+.qm-key-identity {display:grid;grid-template-columns:2.65rem minmax(0,1fr);align-items:center;gap:.6rem}
+.qm-key-identity>img,.qm-key-identity>svg {width:2.65rem;height:2.65rem;object-fit:contain;background:#1f221c;border:1px solid var(--line);border-radius:3px}
+.qm-key-identity>svg {padding:.6rem;box-sizing:border-box;color:var(--muted)}
+.qm-key-identity>span,.qm-key-stat {display:grid;gap:.22rem}
+.qm-key-identity strong {font-weight:600;line-height:1.25}
+.qm-key-summary small,.qm-key-detail small {color:var(--muted);font-size:.875rem;line-height:1.4}
+.qm-key-row em {font-size:.875rem;font-style:normal}
+.qm-key-stat b {font:500 .95rem var(--mono);overflow-wrap:anywhere}
+.qm-key-quests-cell {font-size:.875rem;line-height:1.35;color:var(--muted)}
+.qm-key-mobile-label {position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}
+.qm-key-detail {padding:.8rem .75rem 1rem;border-top:1px solid var(--line);background:#22251f}
+.qm-key-actions,.qm-key-sources>div {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem 1.15rem}
+.qm-key-actions {margin-bottom:.75rem}
+.qm-key-dossier {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.9rem 1.5rem}
+.qm-key-dossier h4,.qm-key-objectives h4 {font:600 .98rem var(--heading);margin:0;color:var(--text)}
+.qm-key-dossier h5 {font-size:.875rem;color:var(--muted);margin:.65rem 0 .3rem}
+.qm-key-dossier p {margin:.3rem 0;color:var(--muted);font-size:.86rem;line-height:1.5}
+.qm-key-dossier .qm-key-math,.qm-key-dossier p strong {color:var(--text)}
+.qm-room-intel {border-left:2px solid #838e6c;padding-left:.75rem}
+.qm-key-finds,.qm-key-components,.qm-key-objectives ul {margin:0;padding:0;list-style:none}
+.qm-key-finds {display:flex;flex-wrap:wrap;gap:.35rem}
+.qm-key-finds li {display:grid;align-content:start;gap:.12rem;padding:.3rem .45rem;border:1px solid var(--line);background:var(--panel)}
+.qm-key-finds .qm-item,.qm-key-components .qm-item {justify-self:start;text-align:left}
+.qm-key-components li {display:flex;align-items:baseline;justify-content:space-between;gap:.7rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
+.qm-key-objectives {margin-top:1rem}
+.qm-key-objectives li {display:grid;grid-template-columns:7rem 1fr;gap:.65rem;margin-top:.5rem}
+.qm-key-stage {font:500 .86rem var(--mono)}
+.qm-key-objectives li>div {display:grid;gap:.15rem;font-size:.86rem}
+.qm-key-detail a {color:var(--accent);text-underline-offset:.18em}
+.qm-key-sources {margin-top:.8rem;font-size:.8rem}
+.qm-key-sources>div {margin-top:.4rem}
+.qm-key-empty {padding:1rem .5rem;font-size:.87rem;color:var(--muted)}
+.qm-key-content>[data-qm-more-keys] {margin-top:.75rem}
+@media(max-width:850px) {
+  .qm-key-comparison {--key-columns:minmax(11rem,1.8fr) minmax(6rem,.8fr) minmax(7.2rem,.9fr) minmax(4.5rem,.6fr) .8rem}
+  .qm-key-columns,.qm-key-summary {column-gap:.6rem}
+}
+@media(max-width:650px) {
+  .qm-key-content {padding:0 .65rem .75rem}
+  .qm-key-filters form {flex:1 0 100%}
+  .qm-key-filters label,.qm-key-filters form label {flex:1 1 7rem}
+  .qm-key-filters input[name="budget"] {width:100%}
+  .qm-key-columns {display:none}
+  .qm-key-row {border-top:1px solid var(--line);border-bottom:0}
+  .qm-key-summary {grid-template-columns:minmax(0,1fr) minmax(0,1fr) .8rem;padding:.65rem .25rem;gap:.55rem .75rem}
+  .qm-key-identity {grid-column:1/3;grid-row:1}
+  .qm-key-summary>svg {grid-column:3;grid-row:1}
+  .qm-key-mobile-label {position:static;width:auto;height:auto;overflow:visible;white-space:normal;clip-path:none}
+  .qm-key-stat {align-self:start}
+  .qm-key-quests-cell {grid-column:1/3}
+  .qm-key-objectives li {grid-template-columns:1fr;gap:.15rem}
+}

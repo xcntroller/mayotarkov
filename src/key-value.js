@@ -1,4 +1,4 @@
-import { fullKeyOpening, roomComparisons } from './locked-room-loot.js';
+import { datedKeyQuote, fullKeyOpening, roomComparisons } from './locked-room-loot.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { currentQuest } from './event-catalog.js';
 import { editionObjectiveWaiver } from './editions.js';
@@ -52,13 +52,13 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
     }
   }
   const keys = new Map();
-  function record(id,quest,objective,map,category,reason,alternatives,source) {
+  function record(id,quest,objective,map,category,reason,alternatives,source,otherLocks = []) {
     if (!items.has(id)) return;
     if (!keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
     const uses = keys.get(id).uses, token = quest.id + '/' + (objective?.id || '');
     const previous = uses.get(token);
     if (previous) { previous.maps.add(map); return; }
-    uses.set(token,{quest,objective,maps:new Set([map]),category,reason,alternatives,source});
+    uses.set(token,{quest,objective,maps:new Set([map]),category,reason,alternatives,source,otherLocks});
   }
   for (const q of quests) {
     const scope = scopes.get(q.id), result = ctx.availability?.get(q.id);
@@ -101,7 +101,7 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
           }
           if (category !== stage && stage !== 'now') reason += ' · ' + why;
           const source = correction?.source || q.wikiUrl || q.url;
-          record(id,q,o,name,category,reason,alternatives,source);
+          record(id,q,o,name,category,reason,alternatives,source,missing.map(g => g.itemIds));
         }
         for (const option of options) for (const id of option.itemIds) {
           record(id,q,o,name,'optional',option.note,[],option.sourceUrl);
@@ -127,36 +127,76 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
   return [...keys.values()].map(row => {
     const uses = [...row.uses.values()], quote = quoteFor(row.item.id);
     const count = category => uses.filter(u => u.category === category).length;
-    return {...row,uses,now:count('now'),later:count('later'),room:rooms.get(row.item.id),quote,
+    const room = rooms.get(row.item.id);
+    const purchase = room ? {cost:room.upfront,gates:room.gates} : questPurchase(row,uses,quoteFor,now);
+    return {...row,uses,now:count('now'),later:count('later'),room,quote,buyIn:purchase.cost,gates:purchase.gates,archived:market.closed,
       openingCost:fullKeyOpening(quote,row.item)};
   }).sort((a,b) => compareKeys(a,b,order));
 }
 
-function lootGroup(row) {
-  const room = row.room;
-  if (room?.ratio && !room.gated) return room.test ? 0 : 1;
-  if (row.now) return 2;
-  if (room?.ratio) return room.test ? 3 : 4;
-  if (room && !room.covered && !room.cheaper && !room.missing.length) return 5;
-  return 6;
+const cheapestRoute = (a,b) => Number(Boolean(a.gates.length)) - Number(Boolean(b.gates.length)) || a.cost-b.cost;
+
+function questPurchase(row,uses,quoteFor,now) {
+  function purchase(id) {
+    const quote = quoteFor(id);
+    return {cost:datedKeyQuote(quote,now) ? quote.price : null,gates:quote?.gates || []};
+  }
+  const own = row.owned ? {cost:0,gates:[]} : purchase(row.item.id);
+  if (own.cost === null || !uses.every(use => use.category === 'partial')) return own;
+  // When every known objective has another lock, retain distinct alternatives
+  // within each required group. An unresolved quantity cannot price a route.
+  const routes = [];
+  for (const use of uses) {
+    if (!use.otherLocks.length) continue;
+    const groups = use.otherLocks.map(ids => ids.map(purchase).filter(q => q.cost !== null).sort(cheapestRoute)[0]);
+    if (groups.every(Boolean)) routes.push({cost:own.cost+groups.reduce((sum,g) => sum+g.cost,0),
+      gates:[...new Set(own.gates.concat(...groups.map(g => g.gates)))]});
+  }
+  return routes.sort(cheapestRoute)[0] || {cost:null,gates:own.gates};
+}
+
+function purchaseGroup(row) {
+  if (row.room?.covered || row.room?.cheaper || (!row.room && row.uses.every(u => u.category === 'covered'))) return 3;
+  if (row.buyIn === null) return 2;
+  if (row.gates.length || row.archived) return 1;
+  return 0;
 }
 
 function compareKeys(a,b,order) {
   const ownership = Number(a.owned) - Number(b.owned);
   if (ownership) return ownership;
-  if (order !== 'quests') {
-    const group = lootGroup(a) - lootGroup(b);
-    if (group) return group;
-    const value = (b.room?.ratio || 0) - (a.room?.ratio || 0);
-    if (value) return value;
+  const questOrder = b.now-a.now || b.later-a.later || Number(Boolean(b.uses.length))-Number(Boolean(a.uses.length));
+  const price = (a.buyIn ?? Infinity)-(b.buyIn ?? Infinity);
+  if (order === 'quests' && questOrder) return questOrder;
+  const actionable = purchaseGroup(a)-purchaseGroup(b);
+  if (actionable) return actionable;
+  if (order === 'loot') {
+    const left = a.room?.afterCost, right = b.room?.afterCost;
+    if (Number.isFinite(left) !== Number.isFinite(right)) return Number.isFinite(left) ? -1 : 1;
+    if (Number.isFinite(left) && left !== right) return right-left;
+    // Without a measured room value prefer useful objectives, then lower costs.
+    if (questOrder) return questOrder;
   }
-  return b.now-a.now || b.later-a.later || Number(Boolean(b.uses.length))-Number(Boolean(a.uses.length))
-    || (a.quote?.price ?? Infinity)-(b.quote?.price ?? Infinity) || a.item.name.localeCompare(b.item.name);
+  return price || questOrder || a.item.name.localeCompare(b.item.name);
+}
+
+export function filterKeyPurchases(rows, budget, query = '') {
+  const limit = Number.isSafeInteger(budget) && budget >= 0 ? budget : null;
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return rows.filter(row => {
+    if (limit !== null && (row.buyIn === null || row.buyIn > limit)) return false;
+    if (!words.length) return true;
+    const room = row.room;
+    const text = [row.item.name,row.item.shortName,room?.room.name,room?.room.map,room?.room.loot,
+      ...(room?.examples || []).map(f => f.item.name),
+      ...row.uses.map(use => use.quest.name + ' ' + [...use.maps].join(' '))].join(' ').toLowerCase();
+    return words.every(word => text.includes(word));
+  });
 }
 
 export function keyQuote(ctx, item, now = Date.now()) {
   const market = marketState(ctx,now);
-  if (market.modeMismatch || market.rules.enabled !== true || item.fleaEligible !== true || !(item.price > 0) || item.lastOfferCount === 0) return null;
+  if (market.modeMismatch || market.rules.enabled !== true || !item || item.fleaEligible !== true || !(item.price > 0) || item.lastOfferCount === 0) return null;
   const at = Date.parse(item.updatedAt);
   return {price:item.price, at, quality:quoteStatus(market,at,item.lastOfferCount), gates:fleaGates(ctx,market,item)};
 }

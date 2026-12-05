@@ -251,37 +251,54 @@ POOLS = ("foundInRaid", "ordinary", "unknown")
 POOL_LABELS = {"foundInRaid": "FiR", "ordinary": "ordinary", "unknown": "unknown origin"}
 
 
+CATEGORIES = {"quests": "Tasks", "hideoutNow": "Hideout Now", "hideoutNext": "Hideout Next"}
+ORIGINS_FOR_REQUIREMENT = {"foundInRaid": ("foundInRaid", "unknown"),
+                           "unverified": ("foundInRaid", "unknown", "ordinary"),
+                           "any": ("ordinary", "unknown", "foundInRaid")}
+
+
+def allocate_categories(categories, holdings, preferred=None):
+    """Reserve scarce FiR copies across all categories before unrestricted claims."""
+    protected = {pool: (preferred or {}).get(pool, 0) for pool in POOLS}
+    other = {pool: holdings.get(pool, 0) - protected[pool] for pool in POOLS}
+    result = {key: {"keep": dict.fromkeys(POOLS, 0), "verifyFiR": 0, "missing": 0,
+                    "reserve": reserve} for key, reserve in categories.items()}
+    for kind, pools in ORIGINS_FOR_REQUIREMENT.items():
+        for key, reserve in categories.items():
+            needed = reserve.get(kind, 0)
+            row = result[key]
+            # Reuse copies protected by shared or conditional uses before adding another copy.
+            for stock in (protected, other):
+                for pool in pools:
+                    used = min(needed, stock[pool])
+                    row["keep"][pool] += used
+                    stock[pool] -= used
+                    needed -= used
+                    if kind == "foundInRaid" and pool == "unknown":
+                        row["verifyFiR"] += used
+            row["missing"] += needed
+    for row in result.values():
+        row["keep"]["total"] = sum(row["keep"].values())
+    remaining = {pool: protected[pool] + other[pool] for pool in POOLS}
+    remaining["total"] = sum(remaining.values())
+    return result, remaining, protected
+
+
 def allocate_holdings(reserve, holdings):
-    """Match the website's allocateHoldings ordering, reserving unresolved origin conservatively."""
-    surplus = {key: holdings.get(key, 0) for key in POOLS}
-    keep = dict.fromkeys(POOLS, 0)
-
-    def use(pool, needed):
-        used = min(needed, surplus[pool])
-        keep[pool] += used
-        surplus[pool] -= used
-        return needed - used
-
-    fir = use("foundInRaid", reserve.get("foundInRaid", 0))
-    remaining_fir = use("unknown", fir)
-    unverified = reserve.get("unverified", 0)
-    for pool in ("foundInRaid", "unknown", "ordinary"):
-        unverified = use(pool, unverified)
-    any_origin = reserve.get("any", 0)
-    for pool in ("ordinary", "unknown", "foundInRaid"):
-        any_origin = use(pool, any_origin)
-    keep["total"] = sum(keep.values())
-    surplus["total"] = sum(surplus.values())
-    return {"keep":keep, "surplus":surplus, "verifyFiR":fir-remaining_fir, "missing":remaining_fir+unverified+any_origin}
+    rows, surplus, _ = allocate_categories({"all": reserve}, holdings)
+    row = rows["all"]
+    return {"keep": row["keep"], "surplus": surplus, "verifyFiR": row["verifyFiR"], "missing": row["missing"]}
 
 
-def reviewed_groups(rows):
+def stash_groups(rows):
+    """Retain the individual stacks behind each visible item and pool measured quantities."""
     groups = {}
-    for row in rows:
-        group = groups.setdefault(row["itemId"], {"holdings":dict.fromkeys(POOLS,0), "unreviewed":0})
+    for index, row in enumerate(rows):
+        group = groups.setdefault(row["itemId"], {"indices": [], "holdings": dict.fromkeys(POOLS, 0), "unknownCounts": 0})
+        group["indices"].append(index)
         count = row.get("quantity")
-        if not row.get("confirmed") or type(count) is not int or count < 1:
-            group["unreviewed"] += 1
+        if type(count) is not int or count < 1:
+            group["unknownCounts"] += 1
             continue
         origin = row.get("foundInRaid")
         pool = "foundInRaid" if origin is True else "ordinary" if origin is False else "unknown"
@@ -289,35 +306,128 @@ def reviewed_groups(rows):
     return groups
 
 
-def region_advice(item, group, include_future, *, archived=False):
-    """Describe only confirmed copies in this screenshot and keep uncertain sale candidates provisional."""
+def group_quantity(group):
+    total = sum(group["holdings"].values())
+    if group["unknownCounts"]:
+        return f"{total} + ?" if total else "?"
+    return str(total)
+
+
+def stash_decision(item, group, include_future, *, archived=False, review_override=None):
     advice = item.get("advice") or {}
-    reserve = advice.get("all" if include_future else "reserve")
-    if not isinstance(reserve,dict):
-        return "Need data unavailable"
-    if not sum(group["holdings"].values()):
-        return "Review archived counts" if archived else "Review · " + reserve_summary(item,include_future)
-    allocation = allocate_holdings(reserve,group["holdings"])
-    conditional = has_conditional(advice,include_future)
-    parts = []
-    keep, surplus = allocation["keep"], allocation["surplus"]
-    counts = [f"{keep[key]} {POOL_LABELS[key]}" for key in POOLS if keep[key]]
-    if counts:
-        parts.append("Keep " + ", ".join(counts))
-    for pool in POOLS:
-        amount = surplus[pool]
-        if amount:
-            firm = pool != "unknown" and not conditional and not group["unreviewed"]
-            wording = "above archived needs" if archived else "free to sell" if firm else "above listed needs · review"
-            parts.append(f"{amount} {POOL_LABELS[pool]} {wording}")
-    if allocation["verifyFiR"]:
-        parts.append(f"Verify FiR on {allocation['verifyFiR']}")
-    if allocation["missing"]:
-        parts.append(f"{allocation['missing']} still needed")
-    if conditional:
-        parts.append("Check conditional uses")
-    if reserve.get("unverified"):
-        parts.append("Verify requirement origins")
-    if group["unreviewed"]:
-        parts.append(f"{group['unreviewed']} row(s) to review")
-    return " · ".join(parts)
+    plan = advice.get("reservationPlan") or {}
+    scope = "all" if include_future else "now"
+    if scope in plan:
+        categories = {key: plan[scope][key] for key in CATEGORIES if key in plan[scope]}
+        review = (plan.get("review") or {}).get(scope, {})
+        if not review and any(u.get("conditional") and (include_future or u.get("category") != "hideoutNext")
+                              for u in plan.get("uses", [])):
+            review = {"unbounded": True}
+        if review_override is not None:
+            review = review_override
+    else:
+        reserve = advice.get("all" if include_future else "reserve")
+        if not isinstance(reserve, dict):
+            return {"label": "—", "categories": {}, "held": 0, "excess": 0, "sell": 0, "available": False}
+        # Old compact exports have totals and a few examples, no exact category totals or conditional bounds.
+        reserve = dict(reserve)
+        unspecified = reserve.get("total", 0) - sum(reserve.get(key, 0) for key in ORIGINS_FOR_REQUIREMENT)
+        if unspecified > 0:
+            reserve["unverified"] = reserve.get("unverified", 0) + unspecified
+        categories = {"legacy": reserve}
+        review = {"unbounded": has_conditional(advice, include_future)}
+    combined = review.get("withRequired")
+    preferred = allocate_holdings(combined, group["holdings"])["keep"] if combined is not None else None
+    requirements, surplus, remaining_protected = allocate_categories(categories, group["holdings"], preferred)
+    if combined is None:
+        remaining_protected = allocate_holdings(review, surplus)["keep"]
+    unbounded = review.get("unboundedOrigins", ["any"] if review.get("unbounded") else [])
+    possible = {pool for kind in unbounded for pool in ORIGINS_FOR_REQUIREMENT.get(kind, ())}
+    pending = {pool: surplus[pool] if pool in possible else remaining_protected[pool] for pool in POOLS}
+    held = sum(pending.values())
+    sell_pools = {pool: surplus[pool] - pending[pool] for pool in POOLS}
+    keep_pools = {pool: group["holdings"].get(pool, 0) - sell_pools[pool] for pool in POOLS}
+    excess = sum(sell_pools.values())
+    kept = sum(row["keep"]["total"] for row in requirements.values()) + held
+    labels = []
+    if kept:
+        labels.append(f"Keep {kept}")
+    if excess and not archived:
+        labels.append(f"Sell {excess}")
+    return {"label": ", ".join(labels) or "—", "categories": requirements,
+            "keepPools": keep_pools, "sellPools": sell_pools, "held": held,
+            "excess": excess, "sell": 0 if archived else excess, "available": True}
+
+
+def allocation_sections(item, group, decision, include_future, market_status):
+    """Explain ownership separately from the catalogue requirement for each source."""
+    sections = []
+    advice = item.get("advice") or {}
+    plan = advice.get("reservationPlan")
+    if group["unknownCounts"]:
+        count = group["unknownCounts"]
+        sections.append(("Unread quantities", [f"{count} stack(s) need a quantity. The allocation includes only known units."]))
+    if not decision["available"]:
+        sections.append(("Journal needs unavailable", ["Export this character from the journal to see its outstanding requirements."]))
+        return sections
+    physical = []
+    for key, label in (("keepPools", "Keep"), ("sellPools", "Above archived needs" if market_status else "Sell")):
+        parts = [f"{count} {POOL_LABELS[pool]}" for pool,count in decision[key].items() if count]
+        if parts:
+            physical.append(label + " " + ", ".join(parts))
+    if physical:
+        sections.append(("Captured copies", [" · ".join(physical)]))
+    if plan is not None:
+        categories = [(key, label) for key, label in CATEGORIES.items() if include_future or key != "hideoutNext"]
+        uses = [row for row in plan.get("uses", []) if include_future or row.get("category") != "hideoutNext"]
+    else:
+        categories = [("legacy", "Journal requirements")]
+        uses = [dict(row,category="legacy",conditional=row.get("scope") == "conditional")
+                for row in advice.get("reasons", []) if visible_reason(row, include_future)]
+    for key, name in categories:
+        allocation = decision["categories"].get(key, {})
+        reserve = allocation.get("reserve", {})
+        target = reserve.get("total", 0)
+        assigned = allocation.get("keep", {}).get("total", 0)
+        lines = [f"{assigned} allocated of {target} required"]
+        if reserve.get("foundInRaid"):
+            lines[0] += f" · {reserve['foundInRaid']} must be FiR"
+        if allocation.get("verifyFiR"):
+            lines.append(f"Verify FiR on {allocation['verifyFiR']} allocated with unknown origin.")
+        if reserve.get("unverified"):
+            lines.append(f"Origin requirement unverified for {reserve['unverified']}.")
+        if key == "legacy":
+            lines.append("This older journal includes example uses. Re-export for full task and hideout allocations.")
+        for row in uses:
+            if row.get("category") != key:
+                continue
+            amount = row.get("count")
+            labels = [str(row.get("label") or "Unnamed requirement"), f"×{amount if amount is not None else '?'}"]
+            if row.get("objective"):
+                labels.append(row["objective"])
+            if row.get("fiR") == "required":
+                labels.append("FiR required")
+            elif row.get("fiR") == "unknown":
+                labels.append("origin requirement unverified")
+            if row.get("conditional"):
+                labels.append("conditional")
+            if row.get("reusable"):
+                labels.append("reusable")
+            if row.get("note"):
+                notes = row["note"].split(" · ")
+                if key == "quests":
+                    notes = [part for part in notes if part not in ("Active quest", "Future quest")]
+                labels.extend(notes)
+            if row.get("choiceId") in decision.get("choices", {}):
+                chosen = decision["choices"][row["choiceId"]]
+                labels.append("Allocated from this scan · " + ", ".join(chosen) if chosen else "None allocated from this scan")
+            lines.append(" · ".join(labels))
+        sections.append((name, lines))
+    if plan and plan.get("sellUses"):
+        sections.append(("Task sales", [f"{u['label']} · {u['objective']} · {u['count'] if u.get('count') is not None else '?'} remaining across eligible items"
+                                        for u in plan["sellUses"]]))
+    if decision["held"]:
+        sections.append(("Conditional uses", [f"Keep {decision['held']} additional copies pending verification of the listed uses."]))
+    if market_status:
+        sections.append((market_status, [f"{decision['excess']} above the archived requirements. Sale advice is unavailable."]))
+    return sections

@@ -146,7 +146,7 @@ function setNeededItemsParams(filters) {
   const target = '#needed-items' + (query ? '?' + query : '');
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
-function setMapParams({map,quest,scope,floor,faction}) {
+function setMapParams({map,quest,scope,floor,faction},{push = false} = {}) {
   if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
@@ -155,7 +155,9 @@ function setMapParams({map,quest,scope,floor,faction}) {
   if (floor) params.set('floor',floor);
   if (['pmc','scav'].includes(faction)) params.set('faction',faction);
   const target = questLink('map',params);
-  if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
+  if (location.hash === target) return;
+  if (push) window.history.pushState(window.history.state,'',target);
+  else window.history.replaceState(window.history.state,'',target);
 }
 function prepareQuestIndex() {
   const character = storageKey;
@@ -913,13 +915,14 @@ window.addEventListener('hashchange',event => {
   // Moving within the station index changes the journal entry, not the page.
   const stationView = hash => hash.split('?')[0] === '#hideout' && new URLSearchParams(hash.split('?')[1]).get('view') !== 'shopping';
   const keepStationPosition = event.oldURL && stationView(new URL(event.oldURL).hash) && stationView(location.hash);
+  const keepMapPosition = event.oldURL && new URL(event.oldURL).hash.split('?')[0] === '#quests/map' && location.hash.split('?')[0] === '#quests/map';
   readRoute();
   routeEntry = Symbol('route entry');
   setNav(false); if (dialog.open && overlay !== 'setup') dialog.close();
   const target = linkedMode();
   if (target && target !== (pendingMode || mode)) void switchMode(target);
   else renderPage();
-  if (!keepStationPosition) window.scrollTo(0,0);
+  if (!keepStationPosition && !keepMapPosition) window.scrollTo(0,0);
 });
 renderShell();
 await switchMode(linkedMode() || preferredMode(),Boolean(linkedMode()));

@@ -3,7 +3,8 @@ import { zipSync } from 'fflate';
 
 export async function buildCompanionZip(root, dist) {
   const app = new URL('companion/',root);
-  const files = ['Start Tarkov Buddy.cmd','buddy.py','capture_windows.py','companion_core.py','recognition.py','grid_regions.py',
+  const files = ['Start Tarkov Buddy.cmd','buddy.py','capture_windows.py','companion_core.py','stash_choices.py',
+    'recognition.py','grid_regions.py','raid_badge.py',
     'prepare_templates.py','build_signatures.py','requirements.txt','starter-items.txt','item-signatures.npz','README.md'];
   const templates = JSON.parse(await readFile(new URL('item-templates/manifest.json',app),'utf8'));
   files.push('item-templates/manifest.json',...templates.items.map(row => 'item-templates/' + row.file));

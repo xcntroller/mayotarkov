@@ -192,7 +192,9 @@ class RecognitionTests(unittest.TestCase):
         ids = Counter(row["itemId"] for row in rows)
         self.assertEqual(ids,Counter({ITEMS["bolts"]["id"]:2,ITEMS["graphics-card"]["id"]:1,ITEMS["euros"]["id"]:1}))
         for row in rows:
-            self.assertIsNone(row["foundInRaid"])
+            # The bolts have empty badge corners. The turned GPU artwork and the euro
+            # stack obscure the relevant area in this source-art fixture.
+            self.assertIs(row["foundInRaid"], False if row["itemId"] == ITEMS["bolts"]["id"] else None)
             self.assertEqual(row["quantity"], None if row["itemId"] == ITEMS["euros"]["id"] else 1)
             x, y, right, bottom = row["bbox"]
             self.assertTrue(region[0]<=x<right<=region[2] and region[1]<=y<bottom<=region[3])
@@ -321,10 +323,14 @@ class RecognitionTests(unittest.TestCase):
             crop = (425,65,1120,382)
             rows = self.engine.inspect(screen,point,region=crop)
             self.assertEqual([r["itemId"] for r in rows],[ITEMS["water-filter"]["id"]])
+            self.assertIs(rows[0]["foundInRaid"],True)  # A visible white check directly above 100/100.
             self.assertAlmostEqual(self.engine.last_scan["pitch"],84,delta=.6)
             reduced = screen.resize(tuple(round(n*.85) for n in screen.size),Image.Resampling.LANCZOS)
             rows = self.engine.scan(reduced,region=tuple(round(n*.85) for n in (830,95,1130,360)))
             self.assertEqual(Counter(r["itemId"] for r in rows)[ITEMS["water-filter"]["id"]],2)
+            filters = sorted((r for r in rows if r["itemId"] == ITEMS["water-filter"]["id"]),key=lambda r:r["bbox"][0])
+            self.assertIs(filters[0]["foundInRaid"],True)
+            self.assertIsNot(filters[1]["foundInRaid"],True)
 
     @unittest.skipUnless(os.environ.get("RATSCANNER_EXAMPLES") and _tesseract(),"Pinned public captures not installed")
     def test_public_container_and_inspect_screens(self):

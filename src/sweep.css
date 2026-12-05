@@ -98,3 +98,23 @@
 
 .sw-copy-status:not(:empty),.sw-copy-manual:not([hidden]) { display:block; margin:.6rem 0; color:var(--text); }
 .sw-copy-manual textarea { display:block; box-sizing:border-box; width:100%; margin-top:.3rem; padding:.5rem; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+
+.sw-squad { border-block:1px solid var(--line); margin:0 0 1.5rem; padding:.6rem 0; }
+.sw-squad > summary { cursor:pointer; color:var(--accent); font-weight:600; }
+.sw-squad-body { margin-top:.85rem; display:grid; gap:1rem; }
+.sw-squad-tools,.sw-squad-members { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem 1.2rem; }
+.sw-squad-tools a { color:var(--accent); }
+.sw-squad fieldset { border:0; padding:0; margin:0; min-width:0; }
+.sw-squad legend { margin-bottom:.4rem; color:var(--muted); }
+.sw-squad-members label { display:flex; align-items:center; gap:.4rem; max-width:100%; overflow-wrap:anywhere; }
+.sw-squad-members small { color:var(--muted); }
+.sw-squad-ranking h3 { margin:0; font-size:1.15rem; }
+.sw-squad-ranking h3 small,.sw-squad-ranking small,.sw-squad-note { color:var(--muted); font: .85rem var(--body); }
+.sw-squad-ranking ol { list-style:none; padding:0; margin:0; }
+.sw-squad-ranking ol > li { border-top:1px solid var(--line); }
+.sw-squad-ranking button { display:flex; width:100%; text-align:left; gap:.8rem; justify-content:space-between; align-items:center; background:none; color:var(--text); border:0; padding:.55rem 0; cursor:pointer; font:inherit; }
+.sw-squad-ranking button:not(:disabled):hover { color:var(--accent); }
+.sw-squad-ranking button:disabled { cursor:default; opacity:.8; }
+.sw-squad-ranking button small { display:block; margin-top:.15rem; }
+.sw-squad-ranking li details { padding-bottom:.55rem; color:var(--muted); }
+.sw-squad-ranking li details ul { padding-left:1.5rem; }

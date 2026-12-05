@@ -22,6 +22,8 @@ import { renderMaps, bindMaps, loadMaps, hasQuestMap, cachedAtlas } from './maps
 import { questHeader, questLink, questLocation, questTabs } from './quest-workspace.js';
 import { renderTaskOverview, bindTaskOverview } from './task-overview.js';
 import { renderSweep, bindSweep } from './sweep.js';
+import { createSquadClient } from './squad-client.js';
+import { renderSquad, bindSquad } from './squad-view.js';
 import { hideoutProgress } from './hideout-progress.js';
 import { renderHideout, bindHideout } from './hideout.js';
 import { renderNeededItems, bindNeededItems } from './needed-items.js';
@@ -54,7 +56,7 @@ const deferredProfiles = new Set();
 const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
 const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys','receivedQuestKeys'];
 const navigation = [
-  ['dashboard','Journal'], ['quests','Quests'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
+  ['dashboard','Journal'], ['quests','Quests'], ['squad','Squad'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
   ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle']
 ];
 const readyIndices = new Set();
@@ -101,10 +103,35 @@ const hostedProfile=createHostedProfile({installed:reloadHostedJournal,
   }});
 const hostedCompanion=createHostedCompanion({host:hostedProfile,current:apiContext,snapshot:companionSnapshot,deliveries:deliveryJournal,
   changed:status=>paintHostedLink(content,hostedProfile.status(),status,isSeasonReadOnly())});
+function squadVisible() { return currentRoute === 'squad' || currentRoute === 'quests' && questTab === 'sweep'; }
+let squadPaintPending = false;
+function queueSquadPaint() {
+  if (squadPaintPending || !content) return;
+  squadPaintPending = true;
+  Promise.resolve().then(()=>{
+    squadPaintPending = false;
+    if (!data || pendingMode || !squadVisible()) return;
+    // Form actions repaint their own results. Background refresh must preserve an unfinished input.
+    if (content.querySelector('form:focus-within, textarea:focus')) return;
+    preserveInteraction(content,renderPage);
+  });
+}
+const squad = createSquadClient({
+  current:()=> data && !pendingMode ? context() : null,
+  changed:queueSquadPaint,
+});
+function tickSquad(ctx) {
+  if (!data || pendingMode) return;
+  ctx ||= context();
+  void squad.tick(ctx);
+  if (squadVisible()) void squad.refresh(ctx);
+}
+
 function queueCompanion() {
   hostedCompanion.queue();
   companionBridge.queue();
   companionApi.queue();
+  tickSquad();
 }
 async function ensureCompanionStream(key) {
   const result = await apiCommit(key,latest => {
@@ -137,7 +164,7 @@ function context(journal = state) {
   let traders;
   let hideout;
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  return {route: currentRoute, mode, data, state:journal, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
+  return {route: currentRoute, mode, data, state:journal, squad, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
     characterKey:key,companionBridge,companionApi,hostedProfile,hostedCompanion,openVault:()=>showOverlay('vault'),ensureCompanionStream:() => ensureCompanionStream(key),
     bindCompanionReview:container => bindDeliveryReview(context(),container,deliveryJournal.resolve),unlockParams:params,recordShoppingBuild,
     get untarDraft() {
@@ -619,12 +646,13 @@ function renderPage() {
   const notice = failedMode ? `<div class="mode-notice" role="alert">Couldn’t load ${MODES[failedMode]} data.${data ? ' Showing ' + MODES[mode] + '.' : ''} <button class="btn" data-retry-mode>Retry</button></div>` : '';
   if (!data) { content.innerHTML = notice; return; }
   const ctx = context();
+  if (squadVisible()) tickSquad(ctx);
   if (currentRoute === 'quests' || currentRoute === 'needed-items') {
     for (const event of data.events || []) scheduleCheck(nextEventBoundary(event));
   }
   displayedReadOnly = ctx.readOnly;
   const views = {
-    modifiers: [renderSeasonModifiers,bindSeasonModifiers], hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
+    squad: [renderSquad,bindSquad], modifiers: [renderSeasonModifiers,bindSeasonModifiers], hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
     dashboard: [renderOverview,bindDebrief], companion:[renderCompanion,bindCompanion], skills: [renderProgress,bindProgress],
     market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
   };
@@ -1047,10 +1075,11 @@ window.addEventListener('hashchange',event => {
 });
 renderShell();
 await switchMode(linkedMode() || preferredMode(),Boolean(linkedMode()));
-void hostedProfile.detect().then(()=>hostedCompanion.poll());
+void hostedProfile.detect().then(()=>{ void hostedCompanion.poll(); tickSquad(); if (squadVisible()) queueSquadPaint(); });
 setInterval(()=>{if (!document.hidden && hostedProfile.status().authenticated) void hostedProfile.flush();},30_000);
 setInterval(()=>{if (!document.hidden) void hostedCompanion.poll();},8_000);
 setInterval(drawClock, 5000);
+setInterval(()=>{if (!document.hidden) tickSquad();},30_000);
 let lastAttempt = Date.now();
 function refreshIfDue() {
   if (document.hidden || !data || pendingMode) return;
@@ -1070,6 +1099,6 @@ function refreshIfDue() {
 }
 setInterval(refreshIfDue, 60000);
 document.addEventListener('visibilitychange',() => {
-  if (!document.hidden) {companionApi.activate();void hostedProfile.detect().then(()=>hostedCompanion.poll());}
+  if (!document.hidden) {companionApi.activate();void hostedProfile.detect().then(()=>{ void hostedCompanion.poll(); tickSquad(); if (squadVisible()) queueSquadPaint(); });}
   refreshIfDue();
 });

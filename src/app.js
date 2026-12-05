@@ -104,6 +104,7 @@ const hostedProfile=createHostedProfile({installed:reloadHostedJournal,
     const badge=shell.querySelector('[data-host-conflict]'); if (badge) badge.hidden=status.phase!=='conflict';
     const auth = Boolean(status.hosted && status.authenticated);
     if (squadAuthStatus !== auth) {
+      if (auth) squad.pauseForOwner();
       squadAuthStatus = auth;
       tickSquad();
       if (squadVisible()) queueSquadPaint();

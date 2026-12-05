@@ -1,3 +1,4 @@
+import { activeSeasonModifiers, untarCard } from './season-modifiers.js';
 import { MODES, providerMode } from './modes.js';
 import { supplementalQuestGates } from './quest-gates.js';
 
@@ -57,7 +58,7 @@ export function eodQuestEntitlement(profile, byId, recorded, mode) {
 export const roundStanding = value => Math.round(value * 1_000_000) / 1_000_000;
 export const signedStanding = value => (value > 0 ? '+' : '') + value.toFixed(2);
 
-export function traderStanding(profile, traderId, mode, questDelta = 0) {
+export function traderStanding(profile, traderId, mode, questDelta = 0, data) {
   const edition = byId.get(profile.edition);
   const supported = Object.hasOwn(MODES, mode);
   let source;
@@ -71,6 +72,11 @@ export function traderStanding(profile, traderId, mode, questDelta = 0) {
       source = 'https://tarkovtracker.org/api/tarkov/editions?gameMode=' + providerMode(mode);
     }
   }
+  const noLove = traderId === FENCE_ID && activeSeasonModifiers({mode,data,state:profile})?.has('no-love-from-fence');
+  if (noLove) {
+    baseline = -7;
+    source = untarCard.source;
+  }
   const saved = profile.traderStanding?.[traderId];
   const manual = Number.isFinite(saved) ? saved : null;
   // A measured in-game value already includes all quest gains recorded when it
@@ -81,6 +87,7 @@ export function traderStanding(profile, traderId, mode, questDelta = 0) {
   const value = manual === null ? automatic : roundStanding(manual + sinceCalibration);
   let evidenceLabel = 'Starting standing is unlisted';
   if (manual !== null) evidenceLabel = 'Recorded standing · ' + manual;
+  else if (noLove) evidenceLabel = 'No Love from Fence starting standing · −7.00';
   else if (baseline !== null) {
     evidenceLabel = edition ? edition.name + ' starting standing · ' + baseline.toFixed(2) : 'Default standing · 0.00';
   }

@@ -1,3 +1,5 @@
+import { activeSeasonModifiers, untarCard } from './season-modifiers.js';
+import { seasonSkillLevel, seasonalSkill } from './skill-effects.js';
 import { traderProgress } from './quest-milestones.js';
 import { EDITIONS, traderStanding } from './editions.js';
 import { MODES, providerMode } from './modes.js';
@@ -12,7 +14,9 @@ const compares = new Map([
 ]);
 const operatorLabels = { '>=':'≥', '<=':'≤', '==':'=', '!=':'≠' };
 
-function stationRows(data, state) {
+const prebuiltStations = new Set(['bitcoin-farm','scav-case','gym']);
+
+function stationRows(data, state, modifiers) {
   const rows = new Map();
   const mode = data.source?.mode;
   const source = Object.hasOwn(MODES, mode) ? 'https://tarkovtracker.org/api/tarkov/editions?gameMode=' + providerMode(mode) : '';
@@ -35,13 +39,19 @@ function stationRows(data, state) {
       automaticLevel = Math.min(1,maxLevel);
       automaticEvidenceLabel = edition + ' starting Cultist Circle';
     }
+    const prebuilt = modifiers?.has('advanced-hideout') && prebuiltStations.has(station.slug) && upgrades.some(u => u.level === 1);
+    if (prebuilt) {
+      // The card confirms a built station. It doesn't publish higher starting tiers.
+      automaticLevel = 1;
+      automaticEvidenceLabel = maxLevel > 1 ? 'Advanced Hideout includes this station. Record a higher tier if shown in game.' : 'Included with Advanced Hideout';
+    }
     const saved = state.hideoutLevels?.[station.id];
     const manualLevel = saved === 0 || upgrades.some(upgrade => upgrade.level === saved) ? saved : null;
     const level = manualLevel ?? automaticLevel;
     rows.set(station.id, {
       station, upgrades, level, maxLevel, automaticLevel, manualLevel, automaticEvidenceLabel,
       evidenceLabel:manualLevel === null ? automaticEvidenceLabel : 'Recorded station level ' + manualLevel,
-      source:automaticLevel > 0 ? source : '', ...(editionStash ? { editionStash } : {}),
+      source:prebuilt ? untarCard.source : automaticLevel > 0 ? source : '', ...(editionStash ? { editionStash } : {}),
     });
   }
   return rows;
@@ -62,23 +72,27 @@ function stationCondition(req, rows) {
   return condition('station',req.stationId,name + ' level ' + (required ?? 'unlisted'),current,required);
 }
 
-function skillCondition(req, skills, state) {
+function skillCondition(req, skills, state, modifiers) {
   const skill = skills.get(req.skillId);
   const saved = state.skillLevels?.[req.skillId];
   const known = Number.isInteger(saved) && saved >= 0 && saved <= 51;
-  const current = skill ? (known ? saved : 0) : null;
+  let current = known ? saved : 0;
+  if (modifiers) {
+    current = seasonSkillLevel(modifiers,known ? state.skillLevels : null,req.skillId);
+    if (current === null && !seasonalSkill(modifiers,req.skillId).conflict) current = 0;
+  }
   const required = Number.isInteger(req.level) && req.level >= 0 ? req.level : null;
-  return condition('skill',req.skillId,(skill?.name || 'Unlisted skill') + ' level ' + (required ?? 'unlisted'),current,required);
+  return condition('skill',req.skillId,(skill?.name || 'Unlisted skill') + ' level ' + (required ?? 'unlisted'),skill ? current : null,required);
 }
 
-function traderCondition(req, traders, state, mode) {
+function traderCondition(req, traders, state, data) {
   const trader = traders.get(req.traderId);
   let current = null;
   if (req.type === 'level') {
     const manual = state.traderLevels?.[req.traderId];
     current = trader?.level ?? (Number.isInteger(manual) && manual >= 0 && manual <= 4 ? manual : null);
   } else if (req.type === 'reputation') {
-    current = (trader?.standing ?? traderStanding(state,req.traderId,mode)).value;
+    current = (trader?.standing ?? traderStanding(state,req.traderId,data.source?.mode,0,data)).value;
   }
   const metric = req.type === 'level' ? 'loyalty level' : req.type === 'reputation' ? 'standing' : 'requirement';
   const compare = req.compare || '';
@@ -86,14 +100,14 @@ function traderCondition(req, traders, state, mode) {
   return { ...condition('trader',req.traderId,label,current,req.value,compare), metric:req.type };
 }
 
-function upgradeInfo(row, upgrade, rows, skills, traders, data, state) {
+function upgradeInfo(row, upgrade, rows, skills, traders, data, state, modifiers) {
   const stationRules = upgrade.stationRequirements || [];
   const requirements = stationRules.map(req => stationCondition(req,rows));
   if (upgrade.level > 1 && !stationRules.some(req => req.stationId === row.station.id && req.level === upgrade.level - 1)) {
     requirements.push(stationCondition({ stationId:row.station.id, level:upgrade.level - 1 },rows));
   }
-  for (const rule of upgrade.skillRequirements || []) requirements.push(skillCondition(rule,skills,state));
-  for (const rule of upgrade.traderRequirements || []) requirements.push(traderCondition(rule,traders,state,data.source?.mode));
+  for (const rule of upgrade.skillRequirements || []) requirements.push(skillCondition(rule,skills,state,modifiers));
+  for (const rule of upgrade.traderRequirements || []) requirements.push(traderCondition(rule,traders,state,data));
   // The initial appearance delay is separate from build eligibility and from
   // the source's construction duration. Recorded room levels carry no timestamps.
   const wallTiming = row.station.slug !== 'defective-wall' ? null : upgrade.level === 1
@@ -109,11 +123,12 @@ function upgradeInfo(row, upgrade, rows, skills, traders, data, state) {
 // Eligibility covers construction order and the journal's known prerequisites.
 // Item requirements remain a shopping list until the player records construction.
 export function hideoutProgress(data, state = {}, traders) {
-  const rows = stationRows(data,state);
+  const modifiers = activeSeasonModifiers({mode:data.source?.mode,data,state});
+  const rows = stationRows(data,state,modifiers);
   const skills = new Map((data.skills || []).map(skill => [skill.id,skill]));
   const traderLevels = traders ?? (Array.isArray(data.quests) ? traderProgress(data,state) : new Map());
   for (const row of rows.values()) {
-    row.levels = row.upgrades.map(upgrade => upgradeInfo(row,upgrade,rows,skills,traderLevels,data,state));
+    row.levels = row.upgrades.map(upgrade => upgradeInfo(row,upgrade,rows,skills,traderLevels,data,state,modifiers));
     row.next = row.levels.find(info => info.level > row.level) || null;
   }
   return rows;
@@ -121,7 +136,8 @@ export function hideoutProgress(data, state = {}, traders) {
 
 export function remainingHideoutMaterials(data, state = {}, { scope = 'all' } = {}) {
   const result = [];
-  for (const row of stationRows(data,state).values()) {
+  const modifiers = activeSeasonModifiers({mode:data.source?.mode,data,state});
+  for (const row of stationRows(data,state,modifiers).values()) {
     const remaining = row.upgrades.filter(upgrade => upgrade.level > row.level);
     const next = remaining[0];
     for (const upgrade of scope === 'next' ? remaining.slice(0,1) : remaining) {

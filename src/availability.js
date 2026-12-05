@@ -276,7 +276,7 @@ function evaluate(quest, context) {
       continue;
     }
     const loyalty = context.progress.get(req.traderId);
-    const standing = req.type === 'reputation' ? loyalty?.standing ?? traderStanding(profile,req.traderId,mode) : null;
+    const standing = req.type === 'reputation' ? loyalty?.standing ?? traderStanding(profile,req.traderId,mode,0,context.data) : null;
     const value = standing ? standing.value : loyalty?.level;
     const state = Number.isFinite(value) ? met(comparisons[req.compare](value, req.value)) : 'unknown';
     const details = { traderId: req.traderId, traderMetric: req.type, comparison:req.compare, threshold:req.value, source:req.source || quest.url };

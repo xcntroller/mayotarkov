@@ -310,7 +310,7 @@ export function traderProgress(data, profile = {}) {
     const automatic = automaticProgress(trader, routes, contacts.get(id), context);
     const value = profile.traderLevels?.[id];
     const manualLevel = Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
-    const standing = traderStanding(profile,id,data.source?.mode,standings.get(id) || 0);
+    const standing = traderStanding(profile,id,data.source?.mode,standings.get(id) || 0,data);
     const tiers = [...(data.traderLoyalty?.[id]?.levels || [])].sort((a,b) => a.level - b.level);
     const qualifiedRank = eligibleRank(tiers,Number.isInteger(profile.level) ? profile.level : 1,standing.value);
     const automaticLevel = automatic.level ? qualifiedRank : 0;

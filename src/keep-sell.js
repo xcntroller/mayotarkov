@@ -1,3 +1,4 @@
+import { retiredUnlockNotice } from './market-data.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { collectNeededItems, questScopes } from './needed-items.js';
 import { recordedQuestStates } from './quest-milestones.js';
@@ -130,7 +131,7 @@ function bestPayout(item, traders, market, completed) {
   let best = null;
   for (const offer of item.sellOffers || []) {
     if (!offer.traderId || !positive(offer.price) || !positive(offer.nativePrice) || !['RUB','USD','EUR'].includes(offer.currency)) continue;
-    if (!market.finaleFeed && (!traders?.get(offer.traderId)?.accessible || offer.taskUnlock && !completed.has(offer.taskUnlock))) continue;
+    if (!market.finaleFeed && (!traders?.get(offer.traderId)?.accessible || offer.taskUnlock && (retiredUnlockNotice(offer.taskUnlock,market.source.mode) || !completed.has(offer.taskUnlock)))) continue;
     if (!best || offer.price > best.net || offer.price === best.net && offer.currency === 'RUB') {
       best={vendor:offer.vendor,net:offer.price,currency:offer.currency,nativePrice:offer.nativePrice,quotedAt:market.source.updatedAt || null};
     }

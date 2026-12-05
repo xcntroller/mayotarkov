@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { fleaFee, loadData, refreshData } from '../src/data.js';
+import { retiredQuestIds } from '../src/quest-retirements.js';
 
 const compressed = await readFile(new URL('../public/data/snapshot.json.gz', import.meta.url));
 const json = gunzipSync(compressed);
@@ -34,7 +35,7 @@ test('static fallback loads from compressed and automatically decoded HTTP respo
   assert.equal((await loadData()).items.length, snapshot.items.length);
   mockFetch.mock.mockImplementation(() => Promise.resolve(new Response(json)));
   const loaded = new Set((await loadData()).quests.filter(q => q.kind === 'side').map(q => q.id));
-  assert.ok(snapshot.quests.every(q => loaded.has(q.id)));
+  assert.ok(snapshot.quests.every(q => loaded.has(q.id) === !retiredQuestIds('regular').has(q.id)));
 });
 
 test('a failed live refresh preserves the snapshot and its source timestamp', async t => {

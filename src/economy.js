@@ -1,3 +1,4 @@
+import { retiredUnlockNotice } from './market-data.js';
 import { bindKeepSell, renderKeepSell } from './keep-sell-view.js';
 
 const PAGE_SIZE = 24;
@@ -52,6 +53,8 @@ function empty(title, detail) {
 }
 function questUnlock(ctx, id) {
   if (!id) return '';
+  const retired = retiredUnlockNotice(id,ctx.data.source?.mode);
+  if (retired) return retired;
   const name = ctx.data.quests?.find(quest => quest.id === id || quest.providerId === id)?.name;
   return name ? `Requires ${ctx.esc(name)}` : 'Quest unlock required';
 }

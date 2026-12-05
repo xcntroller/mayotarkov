@@ -73,6 +73,43 @@ test('legacy PvP cache remains usable and a mismatched cache or bundle is reject
   await assert.rejects(loadData('typo'), /Unknown game mode/);
 });
 
+test('a same-mode old cache keeps its own market and recovers reissued task objectives from the bundle', async t => {
+  const source = snapshots.pve;
+  const former = new Map([
+    ['5a03153686f77442d90e2171','Spa Tour – Part 1'],
+    ['5ede55112c95834b583f052a','The Bunker - Part 1'],
+    ['6179ac7511973d018217d0b9','Easy Job - Part 1'],
+    ['639135c3744e452011470807','House Arrest - Part 1'],
+    ['64f731ab83cfca080a361e42',"Pets Won't Need It - Part 1"],
+    ['5bc4836986f7740c0152911c','The Tarkov Shooter - Part 6'],
+  ]);
+  const market = [{ ...source.items[0], price: 987654 }];
+  const quests = source.quests.map(q => former.has(q.id)
+    ? { ...q, name:former.get(q.id), objectives:[{ id:'obsolete' }] } : q);
+  stubCache(t, new Map([['pve-en-v1', { ...source, items: market, quests }]]));
+  const fetcher = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/data/snapshot-pve.json.gz');
+    return Response.json(source);
+  });
+  const result = await loadData('pve');
+  assert.equal(result.source.status, 'cached');
+  assert.equal(result.items, market);
+  for (const id of former.keys()) {
+    const restored = result.quests.find(q => q.id === id);
+    const current = source.quests.find(q => q.id === id);
+    assert.equal(restored.name, current.name);
+    assert.deepEqual(restored.objectives, current.objectives);
+  }
+  assert.equal(result.quests.find(q => q.name === 'The Bunker').objectives.length, 7);
+  assert.equal(result.quests.find(q => q.name === 'Easy Job').objectives.length, 3);
+  assert.equal(result.quests.filter(q => q.name === 'The Tarkov Shooter - Part 5').length, 1);
+  assert.ok(result.quests.every(q => !/^Spa Tour/.test(q.name)));
+  fetcher.mock.mockImplementation(async () => { throw new Error('offline'); });
+  const partial = await loadData('pve');
+  assert.equal(partial.items, market);
+  assert.ok(!partial.quests.some(q => former.has(q.id)), 'do not offer old objectives if a current definition is unavailable');
+});
+
 function rawFetcher(url, ended = false) {
   if (url.startsWith('/')) return Response.json({ groups: { Physical: { Endurance: ['Increases stamina'] } } });
   const [provider, endpoint] = new URL(url).pathname.slice(1).split('/');

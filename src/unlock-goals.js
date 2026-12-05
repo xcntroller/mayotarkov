@@ -1,4 +1,4 @@
-import { offerQuestRule } from './market-data.js';
+import { offerQuestRule, retiredUnlockNotice } from './market-data.js';
 import { questLink } from './quest-workspace.js';
 import { traderUnlockRewards } from './quest-milestones.js';
 import { eventStatus } from './event-catalog.js';
@@ -300,14 +300,19 @@ export function planUnlock(ctx, raw, now = Date.now()) {
     } else {
       result.offer = pair.offer;
       result.alternatives = (item.buyOffers || []).filter(o => o.traderId && Number.isInteger(o.level) && o !== pair.offer)
-        .map(o => ({vendor:o.vendor,level:o.level,questName:o.taskUnlock && (catalog.quests.get(o.taskUnlock)?.name || 'Unlisted quest'),action:offerQuestRule(o).action,
+        .map(o => ({vendor:o.vendor,level:o.level,notice:retiredUnlockNotice(o.taskUnlock,data.source?.mode),questName:o.taskUnlock && (catalog.quests.get(o.taskUnlock)?.name || 'Unlisted quest'),action:offerQuestRule(o).action,
           goal:o.taskUnlock ? normalizeUnlockGoal({kind:'purchase',id:item.id,traderId:o.traderId,level:o.level,questId:o.taskUnlock})
             : normalizeUnlockGoal({kind:'trader',id:o.traderId,level:o.level})}));
       const prior = catalog.quests.get(goal.questId) || [...catalog.quests.values()].find(q => q.providerId === goal.questId);
       const rule = offerQuestRule(pair.offer);
       let questMet = false;
       const name = prior?.name || 'the published unlock quest';
-      if (rule.states.length) {
+      const retired = retiredUnlockNotice(goal.questId,data.source?.mode);
+      if (retired) {
+        unknown = true;
+        check(retired,'unknown',pair.offer.vendor);
+        step('Verify the current offer with ' + pair.offer.vendor,retired);
+      } else if (rule.states.length) {
         questMet = walk(prior?.id || goal.questId,rule.states,pair.offer.vendor + ' purchase');
         check(rule.action + ' ' + name,questMet ? 'met' : 'unmet',pair.offer.vendor,prior?.id);
       } else {
@@ -316,7 +321,7 @@ export function planUnlock(ctx, raw, now = Date.now()) {
         step('Verify the offer with ' + pair.offer.vendor,'The source links ' + name + ' to this purchase without identifying the required quest state.',{questId:prior?.id});
       }
       ready = trader(goal.traderId,goal.level,result.title) && questMet;
-      result.notices.push('These are the published permanent requirements for this offer. Check stock, purchase limits and funds in game.');
+      if (!retired) result.notices.push('These are the published permanent requirements for this offer. Check stock, purchase limits and funds in game.');
       if (data.source?.season?.id === KORD_SEASON_ID && now >= KORD_FINALE_START && now < KORD_FINALE_END) {
         result.notices.push('The Kord Breach finale temporarily opens shops until December 7 at 12:00 UTC.');
       }

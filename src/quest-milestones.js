@@ -111,7 +111,8 @@ function catalogFor(data) {
   const roster = new Map();
   const byId = new Map();
   const rewards = new Map();
-  const standingRewards = new Map();
+  const standingRewards = new Map(Object.entries(data.retiredQuestHistory || {})
+    .map(([id, entry]) => [id, entry.traderStandingRewards || []]));
   const routes = new Map();
   const names = new Map();
   function include(id, name) {
@@ -128,7 +129,7 @@ function catalogFor(data) {
   for (const quest of data.quests) {
     // A documented standing reward is earned by this journal entry even after
     // an event closes. It is separate from continuing access to its quest giver.
-    if (quest.traderStandingRewards?.length) standingRewards.set(quest.id, quest.traderStandingRewards);
+    standingRewards.set(quest.id, quest.traderStandingRewards || []);
     // An event invitation can come from a trader this character has never unlocked.
     // Preserve the event journal without treating it as permanent access evidence.
     if (quest.kind === 'event') continue;
@@ -200,6 +201,7 @@ function automaticProgress(trader, routes, contact, context) {
     return { level:1, evidenceLabel:'Confirmed conversation with ' + name + ' during Tour', source:startSource, ...(chapter ? { questId:tour } : {}) };
   }
   if (contact) return { level:1, evidenceLabel:contact.name + ' · ' + recordedLabel[recorded.get(contact.id)], questId:contact.id, source:contact.wikiUrl || contact.url };
+  if (context.retiredContacts.has(id)) return { level:1, evidenceLabel:'Previously recorded side quest from ' + name };
   if (confirmed.has('trader-access:' + id)) return { level:1, evidenceLabel:'Trader access previously confirmed on this character' };
   const route = routes[0];
   if (route) {
@@ -255,9 +257,16 @@ export function traderProgress(data, profile = {}) {
   const recorded = recordedQuestStates(profile);
   const standings = questStandingTotals(data,profile,recorded);
   const contacts = new Map();
+  const retiredContacts = new Set();
   for (const [id, state] of recorded) {
+    if (state === 'failed') continue;
     const quest = catalog.byId.get(id);
-    if (!quest || quest.kind === 'story' || state === 'failed' || directStoryGrant(quest)) continue;
+    if (!quest) {
+      const giver = data.retiredQuestHistory?.[id]?.traderId;
+      if (giver) retiredContacts.add(giver);
+      continue;
+    }
+    if (quest.kind === 'story' || directStoryGrant(quest)) continue;
     const giver = questGiverId(quest, catalog);
     // Taking an exceptional quest that unlocks its own giver can't award its finish reward early.
     if (!catalog.rewards.get(id)?.some(r => r.traderId === giver)) contacts.set(giver, quest);
@@ -265,7 +274,7 @@ export function traderProgress(data, profile = {}) {
   const chapter = catalog.byId.get(tour);
   const savedSteps = new Set(profile.completedObjectives?.[tour] || []);
   const checked = new Map((chapter?.objectives || []).filter(step => savedSteps.has(step.id)).map(step => [step.id, step]));
-  const context = { data, recorded, chapter, checked, confirmed:new Set(profile.confirmedGates || []) };
+  const context = { data, recorded, chapter, checked, retiredContacts, confirmed:new Set(profile.confirmedGates || []) };
   const result = new Map();
   for (const [id, trader] of catalog.roster) {
     const automatic = automaticProgress(trader, catalog.routes.get(id) || [], contacts.get(id), context);

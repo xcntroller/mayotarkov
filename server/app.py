@@ -252,6 +252,17 @@ class Handler(BaseHTTPRequestHandler):
                 result = store.leave_squad(token)
             else:
                 store.check_squad(token)
+                # Never export a browser that currently syncs the owner's journal,
+                # even when it retains a valid friend invitation from an earlier session.
+                session = self.session_token()
+                try:
+                    store.check_session(session)
+                except APIError:
+                    pass
+                else:
+                    raise APIError(
+                        403, "owner_session", "Guest sharing is unavailable in an owner session."
+                    )
                 result = self.large_write(SQUAD_LIMIT, lambda body: store.publish_squad(token, body))
             self.reply(200, result)
             return

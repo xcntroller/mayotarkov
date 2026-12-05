@@ -99,6 +99,18 @@ class Squad(unittest.TestCase):
         self.call("GET", "/api/v2/profile", token=first["token"], status=401)
         self.call("DELETE", PREFIX + "members/" + second["id"], token=first["token"], status=401)
         self.call("PUT", PREFIX + "publish", data, owner=True, status=401)
+        # The browser's owner session must also block an otherwise valid guest invite.
+        _, result = self.call(
+            "PUT", PREFIX + "publish", data, owner=True, token=first["token"], status=403
+        )
+        self.assertEqual(result["error"], "owner_session")
+        # Old owner cookies do not make guest access depend on host authentication.
+        owner_cookie = self.cookie
+        self.cookie = self.server.cookie + "=" + "A" * 43
+        try:
+            self.call("PUT", PREFIX + "publish", data, owner=True, token=first["token"])
+        finally:
+            self.cookie = owner_cookie
         self.call("PUT", PREFIX + "publish", data, token=first["token"], origin="https://other.test", status=403)
         self.assertEqual(self.members(), previous)
         self.call("DELETE", PREFIX + "publish", token=first["token"])

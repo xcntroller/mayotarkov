@@ -1,3 +1,4 @@
+import { isShopRewardStorageKey, readShopRewards, recordShopReward } from './shop-rewards.js';
 import { mergeObjectiveCounts, normalizeObjectiveCounts } from './objective-progress.js';
 import { editsStoryBranch, mergeStoryProgress, normalizeStoryChoices, storyProfileMode } from './story-choices.js';
 import { hasEditionStanding, isEdition, signedStanding, traderStanding } from './editions.js';
@@ -73,12 +74,19 @@ function scheduleCheck(at) {
   availabilityTimer = window.setTimeout(() => preserveInteraction(content,renderPage),delay);
 }
 function context() {
+  let claimedShopRewards;
   let availability;
   let traders;
   let hideout;
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
     characterKey:storageKey,companionBridge,unlockParams:params,recordShoppingBuild,
+    get shopRewards() { return claimedShopRewards ??= readShopRewards(); },
+    setShopReward(id,claimed) {
+      if (!recordShopReward(id,claimed)) return false;
+      claimedShopRewards = readShopRewards();
+      return true;
+    },
     saveRaidPlan(plan) {
       const raidPlan = saveSweep(plan);
       if (raidPlan && !isSeasonReadOnly()) { update({raidPlan}); go('dashboard'); }
@@ -907,6 +915,11 @@ document.addEventListener('error', e => {
   if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';
 },true);
 window.addEventListener('storage', e => {
+  if ((isShopRewardStorageKey(e.key) || e.key === null) && data && !pendingMode) {
+    preserveInteraction(content,renderPage);
+    if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
+    return;
+  }
   if (e.key !== storageKey || !data || pendingMode || storageFailed) return;
   state = readProfile();
   companionBridge.queue();

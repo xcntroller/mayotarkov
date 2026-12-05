@@ -37,7 +37,7 @@ function purchaseOffers(ctx,item,env) {
       gates = fleaGates(ctx,market,item);
     } else {
       if (!validOffer(offer,false) || offer.restockAmount === 0 || offer.buyLimit === 0) continue;
-      gates = traderGates(offer,false,env);
+      gates = traderGates(offer,false,env,item.id);
     }
     (gates.length ? gated : choices).push({...offer,gates});
   }
@@ -73,7 +73,7 @@ export function hideoutShopping(ctx, now = Date.now()) {
   const matchingMode = !ctx.data.source?.mode || ctx.data.source.mode === mode;
   const usable = matchingMode && (!source || (source.status !== 'unavailable' && (!source.mode || source.mode === mode)
     && (!source.seasonId || source.seasonId === ctx.data.source?.season?.id)));
-  const env = { market:marketState({data:ctx.data,state:ctx.state,mode,readOnly:ctx.readOnly,hideoutProgress:progress},now), traders:ctx.traderProgress,
+  const env = { shopRewards:ctx.shopRewards, market:marketState({data:ctx.data,state:ctx.state,mode,readOnly:ctx.readOnly,hideoutProgress:progress},now), traders:ctx.traderProgress,
     recorded:recordedQuestStates(ctx.state,ctx.data.quests),
     quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
   const items = new Map(), targets = [], lines = [];

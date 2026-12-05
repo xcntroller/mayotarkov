@@ -2249,3 +2249,47 @@ test('Desktop companion inbox imports only after review and remembers the source
   assert.ok(page.profile().completedQuests.includes(logQuests.cans));
   assert.equal(page.profile().questCompletedAt[logQuests.cans],date);
 });
+
+test('Stonks records and revokes an account shop reward across characters and reloads',async t => {
+  const load=browser(t), skier='58330581ace78e27b8b10cee', id='69fb18608a19a890b70a6ba4';
+  const profile={level:79,edition:'standard',faction:'USEC',traderLevels:{[skier]:4}};
+  const page=await load('stonks',profile);
+  const checkbox='[data-st-reward="kord-pass-qbz"]';
+  const row=`[data-st-item="${id}"]`;
+  function searchBarrel(p) {
+    access(p,'character');
+    p.get('[data-st-strategy="trader"]').click();
+    const search=p.get('[data-st-search]'); search.value='QBZ-191 5.8x42 368mm';
+    search.dispatchEvent(new p.window.Event('input',{bubbles:true}));
+  }
+  function access(p,value) {
+    const input=p.get('[data-st-select="access"]'); input.value=value;
+    input.dispatchEvent(new p.window.Event('change',{bubbles:true}));
+  }
+  searchBarrel(page);
+  assert.equal(Boolean(page.window.document.querySelector(row)),false);
+  page.get('[data-st-locked]').click();
+  const signal=page.get(row).closest('article'); signal.querySelector('[data-st-expand]').click();
+  assert.ok(signal.querySelector('a[href="https://tarkov-market.com/season-1/battle-pass"]'));
+  signal.querySelector('[data-st-show-reward]').click();
+  assert.ok(page.window.document.activeElement===page.get(checkbox));
+  page.get(checkbox).click();
+  assert.match(page.get('[data-st-reward-status]').textContent,/unlock recorded/);
+  assert.equal(Boolean(page.window.document.querySelector(row)),false);
+  access(page,'character');
+  assert.ok(page.get(row));
+  const storage=page.window.localStorage;
+  storage.setItem(profileKey+'.pve',JSON.stringify(profile));
+  selectMode(page,'pve');
+  await waitForState(()=>page.window.document.title.includes('PvE') && page.window.document.querySelector(checkbox)?.checked,'PvE reads the account claim');
+  const restored=await load('stonks',undefined,storage);
+  assert.equal(restored.get(checkbox).checked,true);
+  searchBarrel(restored);
+  assert.ok(restored.get(row));
+  restored.get(checkbox).click();
+  assert.equal(Boolean(restored.window.document.querySelector(row)),false);
+  selectMode(restored,'regular');
+  await waitForState(()=>restored.window.document.title.includes('PvP') && !restored.window.document.title.includes('PvE') && restored.window.document.querySelector(checkbox)?.checked===false,'removal is shared with PvP');
+  searchBarrel(restored);
+  assert.equal(Boolean(restored.window.document.querySelector(row)),false);
+});

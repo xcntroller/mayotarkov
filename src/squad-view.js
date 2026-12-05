@@ -1,5 +1,6 @@
 import {esc} from './ui.js';
 import {MODES} from './modes.js';
+import {squadProgressOnly} from './squad-preparation.js';
 import {parseSquadSnapshot,SQUAD_MAX_FRIENDS,SQUAD_SNAPSHOT_BYTES} from './squad-progress.js';
 
 const modeName = snapshot => MODES[snapshot.mode] || snapshot.mode;
@@ -60,6 +61,7 @@ function hostedTools(state,ctx) {
     return `<section class="squad-section"><h3>Sharing your progress</h3>
       <p class="squad-note">Shared as <b>${esc(sharing.name)}</b> · ${esc(MODES[mode] || mode)}${season?' · Seasonal character':''}</p>
       <p>${!sharing.compatible?'Open the character you shared to resume updates.':ctx.readOnly?'This archived character does not send updates.':sharing.paused?'Automatic updates paused.':'Automatic updates enabled while this journal is open.'}</p>
+      <label class="squad-consent"><input type="checkbox" data-squad-preparation${sharing.preparation?' checked':''}> Share raid requirements and my recorded keyring with the squad owner</label>
       <p class="squad-note">${sharing.receivedAt?'Last confirmed update '+timestamp(sharing.receivedAt):'Awaiting a confirmed update.'} Pausing retains the last host copy. Leaving removes it and revokes this code.</p>
       <div class="squad-actions">
         <button type="button" class="btn" data-squad-pause${sharing.paused && (!sharing.compatible || ctx.readOnly)?' disabled':''}>${sharing.paused?'Resume':'Pause'}</button>
@@ -73,6 +75,7 @@ function hostedTools(state,ctx) {
       <label>Your squad name <input type="text" name="name" maxlength="40" required autocomplete="off"></label>
       <label>Invitation code <input type="password" name="code" required maxlength="43" autocomplete="off"></label>
       <label class="squad-consent"><input type="checkbox" name="consent" required> I agree to automatically share this character’s progress.</label>
+      <label class="squad-consent"><input type="checkbox" name="preparation"> Include raid preparation and my recorded keyring</label>
       <button class="btn primary" type="submit">Join and share progress</button>
     </form></section>`;
 }
@@ -99,6 +102,7 @@ export function renderSquad(ctx) {
       <p class="squad-note">Exchange a progress snapshot if friends use a different host or an offline journal. A snapshot includes only the chosen alias, game mode, season, task counts, available tasks and raid options. Importing again with the same alias and character mode or season updates that friend.</p>
       <form data-squad-copy class="squad-actions">
         <label>Your squad name <input name="name" type="text" maxlength="40" required autocomplete="off"></label>
+        <label><input type="checkbox" name="preparation"> Include raid preparation and my recorded keyring</label>
         <button type="submit" class="btn">Copy progress</button>
       </form>
       <div data-squad-copy-fallback hidden>
@@ -144,7 +148,7 @@ export function bindSquad(ctx,container) {
         const snapshot=service.snapshot(ctx);
         if (!snapshot) throw new Error('Progress is unavailable for this character.');
         const name=form.elements.namedItem('name').value.trim();
-        const shared=parseSquadSnapshot({...snapshot,name});
+        const shared=parseSquadSnapshot({...((form.elements.preparation.checked) ? snapshot : squadProgressOnly(snapshot)),name});
         await copy(JSON.stringify(shared),get('[data-squad-copy-fallback] textarea'));
       } else if (form.matches('[data-squad-import]')) {
         service.importProgress(ctx,form.elements.progress.value);
@@ -155,7 +159,7 @@ export function bindSquad(ctx,container) {
         if (!form.elements.consent.checked) return;
         const code=form.elements.code.value;
         form.elements.code.value='';
-        await service.join(ctx,form.elements.namedItem('name').value,code);
+        await service.join(ctx,form.elements.namedItem('name').value,code,form.elements.preparation.checked);
       }
       // The app leaves focused forms intact during background updates. Explicit
       // submissions repaint their result, including newly created invitations.
@@ -169,6 +173,11 @@ export function bindSquad(ctx,container) {
     finally { button.disabled=false; }
   });
   root.addEventListener('change',event=>{
+    const preparation=event.target.closest('[data-squad-preparation]');
+    if (preparation) {
+      void service.setPreparation(ctx,preparation.checked);
+      return;
+    }
     const input=event.target.closest('[data-squad-member]');
     if (!input) return;
     if (!service.select(ctx,input.dataset.squadMember,input.checked)) input.checked=!input.checked;

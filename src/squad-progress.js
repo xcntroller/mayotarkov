@@ -1,3 +1,4 @@
+import { preparationForPlan, squadProgressOnly } from './squad-preparation.js';
 import { currentQuest } from './event-catalog.js';
 import { objectiveDone } from './objective-progress.js';
 import { countsForProgress } from './quest-labels.js';
@@ -39,7 +40,7 @@ export function parseSquadSnapshot(input, now = Date.now()) {
     if (error instanceof TypeError && error.message.startsWith('Invalid squad snapshot:')) throw error;
     invalid('the shared text is not a progress document');
   }
-  if (!exact(snapshot,fields) || snapshot.format !== format || snapshot.version !== version ||
+  if (!exact(snapshot,snapshot?.version===2 ? [...fields,'keyring'] : fields) || snapshot.format !== format || ![version,2].includes(snapshot.version) ||
       !validLabel(snapshot.name,40) || !modes.has(snapshot.mode) ||
       (snapshot.mode === 'seasonal' ? !validId(snapshot.seasonId) : snapshot.seasonId !== null) ||
       !Number.isSafeInteger(snapshot.updatedAt) || snapshot.updatedAt <= 0 ||
@@ -48,6 +49,7 @@ export function parseSquadSnapshot(input, now = Date.now()) {
 
   if (!Array.isArray(snapshot.ready) || snapshot.ready.length > Math.min(1000,snapshot.total-snapshot.completed) ||
       !Array.isArray(snapshot.raids) || snapshot.raids.length > 200) invalid('unsupported task or raid list');
+  if (snapshot.version===2 && (!Array.isArray(snapshot.keyring) || snapshot.keyring.length>512 || !snapshot.keyring.every(validId) || new Set(snapshot.keyring).size!==snapshot.keyring.length)) invalid('invalid keyring');
   const ready = new Map();
   for (const row of snapshot.ready) {
     if (!exact(row,['questId','objectives']) || !validId(row.questId) || ready.has(row.questId) ||
@@ -56,9 +58,10 @@ export function parseSquadSnapshot(input, now = Date.now()) {
     ready.set(row.questId,new Set(row.objectives));
   }
   for (const raid of snapshot.raids) {
-    if (!exact(raid,['map','objectives','windows']) || !validLabel(raid.map,80) ||
+    if (!exact(raid,snapshot.version === 2 ? ['map','objectives','windows','preparation'] : ['map','objectives','windows']) || !validLabel(raid.map,80) ||
         !Array.isArray(raid.objectives) || raid.objectives.length < 1 || raid.objectives.length > 500 ||
         !Array.isArray(raid.windows) || raid.windows.length < 1 || raid.windows.length > 24) invalid('an invalid raid plan');
+    if (snapshot.version === 2) validatePreparation(raid.preparation);
     const refs = new Set();
     for (const ref of raid.objectives) {
       if (!Array.isArray(ref) || ref.length !== 2 || !ref.every(validId) ||
@@ -75,7 +78,31 @@ export function parseSquadSnapshot(input, now = Date.now()) {
   return snapshot;
 }
 
-export function makeSquadSnapshot(ctx, name, now = Date.now()) {
+function validatePreparation(prep) {
+  const require = condition => { if (!condition) invalid('invalid raid preparation'); };
+  const list = (value,max) => Array.isArray(value) && value.length <= max;
+  const itemIDs = value => list(value,256) && value.length > 0 && value.every(validId) && new Set(value).size === value.length;
+  const note = value => value === '' || validLabel(value,160);
+  require(exact(prep,['keys','supplies','equipment']) && list(prep.keys,128) && list(prep.supplies,128) && list(prep.equipment,3));
+  for (const key of prep.keys) {
+    require(exact(key,['kind','ids','note']) && ['door','optional','reference','entry','extract'].includes(key.kind) &&
+      itemIDs(key.ids) && note(key.note));
+  }
+  for (const supply of prep.supplies) {
+    require(exact(supply,['kind','ids','label','count','unit','unlisted','rules']) && ['bring','collect'].includes(supply.kind) &&
+      (itemIDs(supply.ids) || Array.isArray(supply.ids) && !supply.ids.length && validLabel(supply.label,160)) && note(supply.label) &&
+      count(supply.count,1_000_000) && ['units','uses','reusable'].includes(supply.unit) && typeof supply.unlisted==='boolean' &&
+      list(supply.rules,16) && supply.rules.every(rule=>validLabel(rule,160)));
+  }
+  const axes = new Set();
+  for (const row of prep.equipment) {
+    require(exact(row,['axis','kits']) && ['weapon','outfit','mods'].includes(row.axis) && !axes.has(row.axis) &&
+      list(row.kits,256) && row.kits.length>0 && row.kits.every(itemIDs));
+    axes.add(row.axis);
+  }
+}
+
+export function makeSquadSnapshot(ctx, name, now = Date.now(), includePreparation = false) {
   const alias = typeof name === 'string' ? name.trim() : name;
   if (!validLabel(alias,40)) invalid('choose a display name of 1–40 characters');
   const {data,state,availability,mode,readOnly} = ctx;
@@ -100,6 +127,7 @@ export function makeSquadSnapshot(ctx, name, now = Date.now()) {
     ready.push({questId:quest.id,objectives:objectives.map(objective => objective.id)});
   }
   const raids = [];
+  const items = includePreparation ? new Map((data.items || []).map(item=>[item.id,item])) : null;
   if (!readOnly) {
     // A private pinned unlock goal should not bias the shared squad ranking.
     const planner = Object.create(ctx);
@@ -117,10 +145,18 @@ export function makeSquadSnapshot(ctx, name, now = Date.now()) {
       const signature = JSON.stringify([plan.map,objectives,windows]);
       if (seen.has(signature)) continue;
       seen.add(signature);
-      raids.push({map:plan.map,objectives,windows});
+      raids.push({map:plan.map,objectives,windows,...(includePreparation && {preparation:preparationForPlan(ctx,plan,items)})});
     }
   }
-  return parseSquadSnapshot({format,version,name:alias,mode,seasonId,updatedAt:now,completed,total,ready,raids},now);
+  const requiredKeys = new Set(raids.flatMap(raid=>raid.preparation?.keys.flatMap(key=>key.ids) || []));
+  const keyring = includePreparation ? [...new Set(state.ownedKeys || [])].filter(id=>validId(id) && (requiredKeys.has(id) || items.get(id)?.types?.includes('keys'))) : [];
+  const result={format,version:includePreparation ? 2 : version,name:alias,mode,seasonId,updatedAt:now,completed,total,ready,raids,...(includePreparation && {keyring})};
+  // A large catalogue must still support basic progress exchange.
+  try { return parseSquadSnapshot(result,now); }
+  catch (error) {
+    if (!includePreparation) throw error;
+    return parseSquadSnapshot(squadProgressOnly(result),now);
+  }
 }
 
 export function sameSquadScope(a,b) {
@@ -132,12 +168,12 @@ const overlap = (windows,hour) => windows.some(([a,b]) => a <= hour && hour < b)
 
 function raidOptions(snapshot, commonQuestIds, commonRefs) {
   const maps = new Map();
-  for (const raid of snapshot.raids) {
+  for (const [index,raid] of snapshot.raids.entries()) {
     const quests = new Set(raid.objectives.map(([q]) => q).filter(q => commonQuestIds.has(q)));
     if (!quests.size) continue;
     const refs = new Set(raid.objectives.map(ref => refKey(...ref)).filter(ref => commonRefs.has(ref)));
     if (!maps.has(raid.map)) maps.set(raid.map,[]);
-    maps.get(raid.map).push({quests,refs,windows:raid.windows});
+    maps.get(raid.map).push({quests,refs,windows:raid.windows,planIndices:[index]});
   }
   return maps;
 }
@@ -167,7 +203,7 @@ function commonMap(map, players, work) {
           if (++work.count > maxWork) { work.limited = true; break; }
           const quests = intersect(candidate.quests,option.quests);
           if (!quests.size) continue;
-          const result = {quests,refs:intersect(candidate.refs,option.refs)};
+          const result = {quests,refs:intersect(candidate.refs,option.refs),planIndices:[...candidate.planIndices,...option.planIndices]};
           combined.set(signatureFor(result),result);
           if (combined.size > maxStates) { work.limited = true; break; }
         }
@@ -181,10 +217,14 @@ function commonMap(map, players, work) {
     const strongest = possibilities.reduce((winner,option) => !winner || better(option,winner)>0 ? option : winner,null);
     if (!strongest) continue;
     if (!best || better(strongest,best)>0) {
-      best = {...strongest,map,windows:[[start,end]]};
+      best = {...strongest,map,windows:[[start,end]],preparationWindows:[[start,end]]};
     } else if (signatureFor(strongest) === signatureFor(best)) {
       if (best.windows.at(-1)[1] === start) best.windows.at(-1)[1] = end;
       else best.windows.push([start,end]);
+      if (strongest.planIndices.every((index,i)=>index===best.planIndices[i])) {
+        if (best.preparationWindows.at(-1)[1] === start) best.preparationWindows.at(-1)[1] = end;
+        else best.preparationWindows.push([start,end]);
+      }
     }
   }
   return best;
@@ -195,7 +235,7 @@ function commonMap(map, players, work) {
 // Task and exact objective intersection are separate because a friend may be
 // working on a different step of the same task. Time and map agreement alone
 // cannot establish a shared extraction, inventory or gear setup.
-export function compareSquad(local, friends = []) {
+export function compareSquad(local, friends = [], {includePreparation=false} = {}) {
   if (!Array.isArray(friends) || friends.length > SQUAD_MAX_FRIENDS) throw new RangeError('Choose at most four friends for a raid.');
   const owner = parseSquadSnapshot(local);
   const members = friends.map(snapshot => parseSquadSnapshot(snapshot));
@@ -219,7 +259,11 @@ export function compareSquad(local, friends = []) {
     commonQuests:[...commonQuests].sort(),
     commonObjectives:[...commonRefs].sort().map(splitRef),
     maps:matched.sort((a,b) => better(b,a) || a.map.localeCompare(b.map)).map(row =>
-      ({map:row.map,questIds:[...row.quests].sort(),objectives:[...row.refs].sort().map(splitRef),windows:row.windows})),
+      ({map:row.map,questIds:[...row.quests].sort(),objectives:[...row.refs].sort().map(splitRef),windows:row.windows,
+          ...(includePreparation && {preparationWindows:row.preparationWindows,members:party.map((member,index)=>({
+            name:member.name,keyring:member.keyring || [],objectives:member.raids[row.planIndices[index]].objectives,
+            preparation:member.raids[row.planIndices[index]].preparation || null
+          }))})})),
     incompatible:members.length-compatible.length,
     limited:work.limited
   };

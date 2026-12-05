@@ -562,7 +562,7 @@ function accessSupplies(plan, items, map) {
   return prepGroup('Entry and extraction',notes,'access');
 }
 
-function requiredLoadout(plan,items) {
+export function sweepLoadout(plan) {
   const output = [];
   for (const [axis,label] of [['weapon','Weapon'],['outfit','Wear'],['mods','Weapon attachment']]) {
     const rows = plan.rows.filter(row => row[axis].length);
@@ -584,6 +584,14 @@ function requiredLoadout(plan,items) {
     if (!valid.length) continue;
     const kits = valid.map(value => value.split('|')).filter((kit,index,all) =>
       !all.some((other,i) => i !== index && other.length < kit.length && other.every(id => kit.includes(id))));
+    output.push({axis,label,kits,rows});
+  }
+  return output;
+}
+
+function requiredLoadout(plan,items) {
+  const output = [];
+  for (const {label,kits,rows} of sweepLoadout(plan)) {
     const names = kits.map(group => group.map(id => itemLink(items,id)).join(' + '));
     const categories = unique(kits.flat().map(id => items.get(id)?.category || ''));
     const category = categories.length === 1 && categories[0] && kits.every(group => group.length === 1) ? categories[0].toLowerCase() : '';

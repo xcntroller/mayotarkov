@@ -194,18 +194,50 @@ def squad_id(value):
     )
 
 
+def validate_squad_preparation(preparation, require):
+    def exact(value, keys):
+        return isinstance(value, dict) and set(value) == set(keys)
+
+    def bounded(value, limit):
+        return isinstance(value, list) and len(value) <= limit
+
+    def ids(value):
+        return bounded(value, 256) and bool(value) and all(squad_id(item) for item in value) and len(set(value)) == len(value)
+
+    def note(value):
+        return value == "" or squad_label(value, 160)
+
+    require(exact(preparation, ("keys", "supplies", "equipment"))
+            and bounded(preparation["keys"], 128) and bounded(preparation["supplies"], 128)
+            and bounded(preparation["equipment"], 3))
+    for key in preparation["keys"]:
+        require(exact(key, ("kind", "ids", "note"))
+                and key["kind"] in ("door", "optional", "reference", "entry", "extract")
+                and ids(key["ids"]) and note(key["note"]))
+    for supply in preparation["supplies"]:
+        require(exact(supply, ("kind", "ids", "label", "count", "unit", "unlisted", "rules"))
+                and supply["kind"] in ("bring", "collect")
+                and (ids(supply["ids"]) or supply["ids"] == [] and squad_label(supply["label"], 160))
+                and note(supply["label"]) and type(supply["count"]) is int and 0 <= supply["count"] <= 1000000
+                and supply["unit"] in ("units", "uses", "reusable") and type(supply["unlisted"]) is bool
+                and bounded(supply["rules"], 16) and all(squad_label(rule, 160) for rule in supply["rules"]))
+    axes = set()
+    for row in preparation["equipment"]:
+        require(exact(row, ("axis", "kits")) and row["axis"] in ("weapon", "outfit", "mods")
+                and row["axis"] not in axes and bounded(row["kits"], 256) and bool(row["kits"]) and all(ids(kit) for kit in row["kits"]))
+        axes.add(row["axis"])
+
+
 def validate_squad(snapshot, now):
     """Only quest IDs and their playable map/time choices may cross the sharing boundary."""
     def require(condition):
         if not condition:
             raise invalid("Choose a valid Mayotarkov squad progress snapshot.")
 
-    require(isinstance(snapshot, dict) and set(snapshot) == {
-        "format", "version", "name", "mode", "seasonId", "updatedAt", "completed", "total",
-        "ready", "raids",
-    })
+    fields = {"format", "version", "name", "mode", "seasonId", "updatedAt", "completed", "total", "ready", "raids"}
+    require(isinstance(snapshot, dict) and set(snapshot) == (fields | {"keyring"} if snapshot.get("version") == 2 else fields))
     require(snapshot["format"] == "mayotarkov-squad-progress"
-            and type(snapshot["version"]) is int and snapshot["version"] == 1
+            and type(snapshot["version"]) is int and snapshot["version"] in (1, 2)
             and squad_label(snapshot["name"], 40))
     mode, season = snapshot["mode"], snapshot["seasonId"]
     require(mode in ("regular", "pve", "seasonal")
@@ -217,6 +249,9 @@ def validate_squad(snapshot, now):
             and len(snapshot["ready"]) <= min(1000, snapshot["total"] - snapshot["completed"]))
     require(isinstance(snapshot["raids"], list) and len(snapshot["raids"]) <= 200)
 
+    if snapshot["version"] == 2:
+        require(isinstance(snapshot["keyring"], list) and len(snapshot["keyring"]) <= 512
+                and all(squad_id(item) for item in snapshot["keyring"]) and len(set(snapshot["keyring"])) == len(snapshot["keyring"]))
     ready = {}
     for quest in snapshot["ready"]:
         require(isinstance(quest, dict) and set(quest) == {"questId", "objectives"})
@@ -228,7 +263,9 @@ def validate_squad(snapshot, now):
         require(len(ready[quest_id]) == len(objectives))
 
     for raid in snapshot["raids"]:
-        require(isinstance(raid, dict) and set(raid) == {"map", "objectives", "windows"})
+        require(isinstance(raid, dict) and set(raid) == ({"map", "objectives", "windows", "preparation"} if snapshot["version"] == 2 else {"map", "objectives", "windows"}))
+        if snapshot["version"] == 2:
+            validate_squad_preparation(raid["preparation"], require)
         require(squad_label(raid["map"], 80))
         require(isinstance(raid["objectives"], list) and 1 <= len(raid["objectives"]) <= 500)
         require(isinstance(raid["windows"], list) and 1 <= len(raid["windows"]) <= 24)

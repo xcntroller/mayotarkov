@@ -1,6 +1,7 @@
 import {hostRequest} from './hosted-profile.js';
 import {makeSquadSnapshot, parseSquadSnapshot, compareSquad} from './squad-progress.js';
 import {cachedAtlas, loadMaps} from './maps.js';
+import {squadProgressOnly} from './squad-preparation.js';
 
 const localKey = 'mayotarkov.squad-local.v1';
 const shareKey = 'mayotarkov.squad-sharing.v1';
@@ -61,7 +62,7 @@ export function createSquadClient({
       }
       const saved=JSON.parse(storage()?.getItem(shareKey) || 'null');
       if (saved && cleanName(saved.name) && invitePattern.test(saved.token) && validScope(saved.scope)) {
-        share={name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true};
+        share={name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true,preparation:saved.preparation===true};
       }
     } catch { storageWarning='Squad settings are unavailable in this browser.'; }
   }
@@ -94,7 +95,7 @@ export function createSquadClient({
     try {
       const saved=JSON.parse(storage().getItem(shareKey) || 'null');
       const before=share?.token;
-      share=saved && cleanName(saved.name) && invitePattern.test(saved.token) && validScope(saved.scope) ? {name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true} : null;
+      share=saved && cleanName(saved.name) && invitePattern.test(saved.token) && validScope(saved.scope) ? {name:saved.name,token:saved.token,scope:saved.scope,paused:saved.paused===true,preparation:saved.preparation===true} : null;
       if (share?.token!==before) { lastPublished=''; lastReceipt=0; lastSuccess=0; lastSend=-Infinity; }
       if (share?.token===forcedPause && share) share={...share,paused:true};
     } catch {
@@ -119,7 +120,7 @@ export function createSquadClient({
     }
     if (cache?.data===ctx.data && cache?.state===ctx.state && cache.scope===scope && cache.atlas===loaded && cache.readOnly===Boolean(ctx.readOnly) && time-cache.at<30_000) return cache.value;
     let value=null;
-    try { value=makeSquadSnapshot(ctx,'You',time); } catch { /* Oversized or unavailable catalogues are safe to browse. */ }
+    try { value=makeSquadSnapshot(ctx,'You',time,true); } catch { /* Oversized or unavailable catalogues are safe to browse. */ }
     cache={data:ctx.data,state:ctx.state,scope,atlas:loaded,readOnly:Boolean(ctx.readOnly),at:time,value};
     return value;
   }
@@ -141,7 +142,7 @@ export function createSquadClient({
       members:rows, selected:rows.filter(row=>row.selected).map(row=>row.snapshot),
       message:[notice,owner ? ownerMessage : shareMessage, storageWarning].filter(Boolean).join(' '),
       hosted:h.hosted===true, owner,
-      sharing:!owner && share ? {name:share.name,scope:share.scope,paused:share.paused,compatible:sameCharacter,receivedAt:lastReceipt || null} : null,
+      sharing:!owner && share ? {name:share.name,scope:share.scope,paused:share.paused,preparation:share.preparation===true,compatible:sameCharacter,receivedAt:lastReceipt || null} : null,
       inviteCode:owner ? inviteCode : ''
     };
   }
@@ -302,7 +303,7 @@ export function createSquadClient({
       if (!shareMessage) { shareMessage='Progress is unavailable for this character catalogue.'; changed(); }
       return false;
     }
-    const candidate={...base,name:binding.name};
+    const candidate={...(binding.preparation ? base : squadProgressOnly(base)),name:binding.name};
     const signature=JSON.stringify({...candidate,updatedAt:0});
     if (!force && signature===lastPublished && time-lastSuccess<5*60_000) return true;
     lastSend=time;
@@ -318,7 +319,7 @@ export function createSquadClient({
         if (share?.token!==binding.token || !eligible(latest,share)) return false;
         const latestBase=snapshot(latest);
         if (!latestBase) throw new Error('Progress unavailable');
-        const progress=parseSquadSnapshot({...latestBase,name:binding.name},now());
+        const progress=parseSquadSnapshot({...((share.preparation===true) ? latestBase : squadProgressOnly(latestBase)),name:binding.name,updatedAt:now()},now());
         const result=await publish(binding.token,'PUT',progress);
         if (share?.token!==binding.token) return false;
         lastPublished=JSON.stringify({...progress,updatedAt:0});
@@ -347,12 +348,12 @@ export function createSquadClient({
     })();
     return sending;
   }
-  async function join(ctx,name,token) {
+  async function join(ctx,name,token,includePreparation=false) {
     reloadShare();
     const alias=cleanName(name);
     if (!alias || typeof token!=='string' || !invitePattern.test(token.trim())) throw new Error('Enter a name and a valid invitation code.');
     if (share) throw new Error('Leave your existing squad invitation before joining another.');
-    const binding={name:alias,token:token.trim(),scope:scopeOf(ctx),paused:false};
+    const binding={name:alias,token:token.trim(),scope:scopeOf(ctx),paused:false,preparation:includePreparation===true};
     if (!validScope(binding.scope) || !eligible(ctx,binding)) throw new Error('Use an active character on the host while signed out of the owner account.');
     share=binding;
     forcedPause='';
@@ -366,6 +367,20 @@ export function createSquadClient({
       saveShare(null);
       changed();
     }
+  }
+  async function setPreparation(ctx, enabled) {
+    reloadShare();
+    if (!share || hostStatus(ctx).authenticated || share.preparation===enabled) return false;
+    const next={...share,preparation:enabled===true};
+    if (!saveShare(next)) { changed(); return false; }
+    share=next;
+    notice='Preparation sharing preference updated.';
+    changed();
+    if (sending) await sending;
+    reloadShare();
+    const latest=current() || ctx;
+    if (eligible(latest,share)) await send(latest,share,true);
+    return true;
   }
   function pause(ctx) {
     reloadShare();
@@ -415,6 +430,6 @@ export function createSquadClient({
     if (previous!==JSON.stringify(share)) changed();
     if (eligible(ctx,share)) void send(ctx,share);
   }
-  return {state,snapshot,summarize,select,importProgress,removeLocal,refresh,invite,revoke,join,pause,leave,tick,pauseForOwner,
+  return {state,snapshot,summarize,select,importProgress,removeLocal,refresh,invite,revoke,join,setPreparation,pause,leave,tick,pauseForOwner,
     dismissInvite(){ inviteCode=''; changed(); }};
 }

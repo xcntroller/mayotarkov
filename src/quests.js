@@ -21,12 +21,22 @@ function initialView(kind) {
 
 export function focusQuest(id) { requestedQuest = id; }
 
-// Completing a task does not establish which of its alternative routes was taken.
-const requiredOnEveryRoute = objective => !objective.optional && !objective.route;
+function includedOnCompletion(kind, objective) {
+  // Story choices are recorded individually. Events may also have exclusive routes.
+  return kind === 'side' || (kind !== 'story' && !objective.optional && !objective.route);
+}
 
 export function objectiveDone(state, questId, objective, kind = 'side') {
   return Boolean(state.completedObjectives?.[questId]?.includes(objective.id)
-    || (kind !== 'story' && requiredOnEveryRoute(objective) && state.completedQuests?.includes(questId)));
+    || (includedOnCompletion(kind,objective) && state.completedQuests?.includes(questId)));
+}
+
+function completedChecklist(state, quest) {
+  const recorded = new Set(state.completedObjectives?.[quest.id] || []);
+  for (const step of quest.objectives || []) {
+    if (includedOnCompletion(kindOf(quest),step)) recorded.add(step.id);
+  }
+  return recorded;
 }
 
 function modeView(ctx) {
@@ -341,13 +351,13 @@ function dossier(ctx, q, result) {
   const tracked = state.trackedQuests?.includes(q.id) || false;
   const disabled = ctx.readOnly ? ' disabled' : '';
   const story = q.kind === 'story';
-  const counted = (q.objectives || []).filter(o => !o.optional);
+  const counted = q.objectives || [];
   const checked = counted.filter(o => objectiveDone(state, q.id, o, q.kind)).length;
   const maps = mapsFor(q);
   const active = status === 'active', complete = status === 'completed', failed = status === 'failed';
   const objectiveSection = story ? storySteps(ctx, q, (steps, grouped) => objectiveChecklist(ctx, q, steps, grouped)) :
-    `<section class="q-objective-section"><div class="q-section-head"><h3>Objectives</h3>${counted.length ? `<span>${checked} / ${counted.length} required</span>` : ''}</div>
-    ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="Required objective progress"></progress>` : ''}${objectiveChecklist(ctx, q)}</section>`;
+    `<section class="q-objective-section"><div class="q-section-head"><h3>Objectives</h3>${counted.length ? `<span>${checked} / ${counted.length} checked</span>` : ''}</div>
+    ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="Checked side objectives"></progress>` : ''}${objectiveChecklist(ctx, q)}</section>`;
   const completionBlock = story && !complete && storyCompletionBlock(state, q.id);
   const statusSections = `<section><div class="q-section-head"><h3>Start requirements</h3></div>${requirements(ctx, reasons)}${startNotes(ctx,q)}</section>
     <section><div class="q-section-head"><h3>${story ? 'Recorded chapter status' : 'Recorded quest status'}</h3></div><div class="q-state-actions">
@@ -405,12 +415,13 @@ export function questStatusPatch(state, q, newStatus, completedAt) {
   };
   if (newStatus === 'completed') {
     patch.trackedQuests = membership(state.trackedQuests, q.id, false);
-    if (q.kind !== 'story') {
-      const required = (q.objectives || []).filter(requiredOnEveryRoute).map(o => o.id);
-      patch.completedObjectives = { ...state.completedObjectives, [q.id]: [...new Set([...(state.completedObjectives?.[q.id] || []), ...required])] };
-    }
   } else if (completed) {
     patch.trackedQuests = membership(state.trackedQuests, q.id, true);
+  }
+  // Old saves may only have a completed quest ID. Materialize its checked side
+  // objectives before reopening so the player can edit one without losing the rest.
+  if ((newStatus === 'completed' && q.kind !== 'story') || (completed && kindOf(q) === 'side')) {
+    patch.completedObjectives = { ...state.completedObjectives, [q.id]: [...completedChecklist(state,q)] };
   }
   return patch;
 }
@@ -426,15 +437,12 @@ export function recordObjective(ctx, quest, objectiveId, checked) {
   if (!objective || ctx.readOnly) return;
   const { state } = ctx;
   if (checked && quest.kind === 'story' && storyObjectiveRoute(state,quest.id,objective).locked) return;
-  const completedSideTask = quest.kind !== 'story' && state.completedQuests?.includes(quest.id);
-  const recorded = new Set(state.completedObjectives?.[quest.id] || []);
-  if (completedSideTask) {
-    for (const step of quest.objectives) if (requiredOnEveryRoute(step)) recorded.add(step.id);
-  }
+  const completed = state.completedQuests?.includes(quest.id);
+  const recorded = completed ? completedChecklist(state,quest) : new Set(state.completedObjectives?.[quest.id] || []);
   if (checked) recorded.add(objectiveId);
   else recorded.delete(objectiveId);
   const patch = { completedObjectives: { ...state.completedObjectives, [quest.id]: [...recorded] } };
-  if (completedSideTask && requiredOnEveryRoute(objective) && !checked) {
+  if (completed && !checked && includedOnCompletion(kindOf(quest),objective)) {
     patch.completedQuests = membership(state.completedQuests, quest.id, false);
     patch.activeQuests = membership(state.activeQuests, quest.id, true);
     patch.trackedQuests = membership(state.trackedQuests, quest.id, true);

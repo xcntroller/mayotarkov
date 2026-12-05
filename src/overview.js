@@ -20,10 +20,12 @@ function characterRecord({data, state, mode, readOnly, availability, logWatching
     const status = availability.get(quest.id)?.status;
     if (status === 'completed') completed++;
     if (status === 'available') available++;
-    const checked = new Set(state.completedObjectives[quest.id] || []);
-    for (const objective of quest.objectives) {
-      subtasks++;
-      if (checked.has(objective.id) || (status === 'completed' && !objective.optional)) done++;
+    const objectives = quest.objectives || [];
+    subtasks += objectives.length;
+    if (status === 'completed') done += objectives.length;
+    else {
+      const checked = new Set(state.completedObjectives?.[quest.id] || []);
+      done += objectives.filter(o => checked.has(o.id)).length;
     }
   }
   const tally = (label, value, total) => `<div><dt>${label}</dt><dd>${value.toLocaleString('en-US')} <small>/ ${total.toLocaleString('en-US')}</small></dd></div>`;

@@ -92,7 +92,7 @@ function objectives(ctx, quest, editable) {
   if (!quest.objectives?.length) return '<p class="ev-note">No objectives listed.</p>';
   const routes = quest.objectives.some(o => o.route) ? '<p class="ev-note">Objectives depend on the route taken.</p>' : '';
   return `${routes}<ul class="ev-objectives">${quest.objectives.map(o => {
-    const done = objectiveDone(ctx.state, quest.id, o);
+    const done = objectiveDone(ctx.state, quest.id, o, quest.kind);
     const check = editable ? `<input type="checkbox" data-ev-step="${ctx.esc(o.id)}"${done ? ' checked' : ''}>`
       : ctx.icon(done ? 'square-check' : 'square', 16) + `<span class="q-sr">${done ? 'Checked' : 'Unchecked'} · </span>`;
     const qty = Number(o.count);
@@ -114,7 +114,7 @@ function taskDetail(ctx, quest, open, current, editable) {
   const recorded = recordedStatus(ctx.state, quest.id);
   const status = recorded || (current ? ctx.availability?.get(quest.id)?.status : '');
   const tracked = ctx.state.trackedQuests?.includes(quest.id) || false;
-  const checked = (quest.objectives || []).filter(o => objectiveDone(ctx.state,quest.id,o)).length;
+  const checked = (quest.objectives || []).filter(o => objectiveDone(ctx.state,quest.id,o,quest.kind)).length;
   const side = quest.separateSideOffer && ctx.data.quests.find(q => isCurrentSideOffer(quest,q));
   const sideLink = side ? `<a href="${esc(questLink('side',{quest:side.id}))}" aria-label="${esc('Current side task · ' + side.name)}">Current side task ${ctx.icon('arrow-right',14)}</a>` : '';
   const taskSource = reference(ctx,quest.wikiUrl || quest.url,'Task reference');
@@ -132,7 +132,7 @@ function dossier(ctx, event, requestedQuest) {
   const current = status === 'active';
   const editable = current && !ctx.readOnly;
   const modes = (event.modes || []).map(mode => MODES[mode]).filter(Boolean);
-  const recorded = tasks.filter(task => recordedStatus(ctx.state,task.id) || task.objectives?.some(o => objectiveDone(ctx.state,task.id,o))).length;
+  const recorded = tasks.filter(task => recordedStatus(ctx.state,task.id) || task.objectives?.some(o => objectiveDone(ctx.state,task.id,o,task.kind))).length;
   const seen = new Set();
   const sources = [
     [event.sourceUrl,'Event announcement'], [event.extensionSourceUrl,'Schedule update'],

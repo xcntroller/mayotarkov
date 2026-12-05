@@ -242,7 +242,7 @@ function evaluate(quest, context) {
       continue;
     }
     const loyalty = context.progress.get(req.traderId);
-    const standing = req.type === 'reputation' ? traderStanding(profile,req.traderId,mode) : null;
+    const standing = req.type === 'reputation' ? loyalty?.standing ?? traderStanding(profile,req.traderId,mode) : null;
     const value = standing ? standing.value : loyalty?.level;
     const state = Number.isFinite(value) ? met(comparisons[req.compare](value, req.value)) : 'unknown';
     const details = { traderId: req.traderId, traderMetric: req.type, source:req.source || quest.url };
@@ -253,10 +253,15 @@ function evaluate(quest, context) {
     if (req.type === 'level' && loyalty) {
       Object.assign(details, { evidenceLabel:loyalty.evidenceLabel, questId:loyalty.questId, objectiveId:loyalty.objectiveId });
       if (loyalty.source && !req.source) details.source = loyalty.source;
-      const floor = context.data.traderLevelFloors?.[req.traderId]?.[req.value];
+      const tier = context.data.traderLoyalty?.[req.traderId]?.levels?.find(row => row.level === req.value);
+      const floor = tier?.requiredPlayerLevel ?? context.data.traderLevelFloors?.[req.traderId]?.[req.value];
       if (state === 'unmet' && loyalty.manualLevel === null && req.compare === '>=' && level !== null && Number.isInteger(floor) && level < floor) {
         details.evidenceLabel = req.trader + ' loyalty level ' + req.value + ' requires PMC level ' + floor + '.';
-        if (!req.source && Object.hasOwn(MODES, mode)) details.source = 'https://json.tarkov.dev/' + providerMode(mode) + '/traders';
+        if (!req.source && Object.hasOwn(MODES, mode)) details.source = context.data.traderLoyaltySource?.url || 'https://json.tarkov.dev/' + providerMode(mode) + '/traders';
+      } else if (state === 'unmet' && loyalty.accessible && loyalty.manualLevel === null && req.compare === '>=' && Number.isFinite(tier?.requiredReputation)) {
+        const amount = loyalty.standing?.value;
+        details.evidenceLabel = 'LL' + req.value + ' needs ' + tier.requiredReputation.toFixed(2) + ' standing · ' + (amount == null ? 'current standing unknown' : amount.toFixed(2) + ' recorded');
+        if (!req.source && context.data.traderLoyaltySource?.url) details.source = context.data.traderLoyaltySource.url;
       }
     }
     add(label, state, details);

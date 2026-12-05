@@ -78,7 +78,7 @@ function traderCondition(req, traders, state, mode) {
     const manual = state.traderLevels?.[req.traderId];
     current = trader?.level ?? (Number.isInteger(manual) && manual >= 0 && manual <= 4 ? manual : null);
   } else if (req.type === 'reputation') {
-    current = traderStanding(state,req.traderId,mode).value;
+    current = (trader?.standing ?? traderStanding(state,req.traderId,mode)).value;
   }
   const metric = req.type === 'level' ? 'loyalty level' : req.type === 'reputation' ? 'standing' : 'requirement';
   const compare = req.compare || '';

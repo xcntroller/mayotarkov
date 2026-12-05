@@ -1,0 +1,376 @@
+{
+  "source": {
+    "mode": "seasonal",
+    "seasonId": "69e232a764dfe95549003f0f",
+    "url": "https://json.tarkov.dev/pvp-season/traders",
+    "observedAt": "2026-12-02T15:35:24Z",
+    "eventUrl": "https://t.me/escapefromtarkovEN/7033",
+    "status": "pre-event"
+  },
+  "traders": {
+    "54cb50c76803fa8b248b4571": {
+      "name": "Prapor",
+      "slug": "prapor",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 0,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 6,
+          "requiredReputation": 0.7,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 21,
+          "requiredReputation": 2.7,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 36,
+          "requiredReputation": 7.9,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "54cb57776803fa99248b456e": {
+      "name": "Therapist",
+      "slug": "therapist",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 0,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 5,
+          "requiredReputation": 0.6,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 18,
+          "requiredReputation": 2.1,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 37,
+          "requiredReputation": 5.8,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "579dc571d53a0658a154fbec": {
+      "name": "Fence",
+      "slug": "fence",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 0,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 6,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "58330581ace78e27b8b10cee": {
+      "name": "Skier",
+      "slug": "skier",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 7,
+          "requiredReputation": 0.6,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 22,
+          "requiredReputation": 2.1,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 38,
+          "requiredReputation": 5.8,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "5935c25fb3acc3127c3d8cd9": {
+      "name": "Peacekeeper",
+      "slug": "peacekeeper",
+      "currency": "USD",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 8,
+          "requiredReputation": 0.5,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 19,
+          "requiredReputation": 2.2,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 37,
+          "requiredReputation": 6,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "5a7c2eca46aef81a7ca2145d": {
+      "name": "Mechanic",
+      "slug": "mechanic",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 12,
+          "requiredReputation": 0.6,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 26,
+          "requiredReputation": 2.3,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 40,
+          "requiredReputation": 7.6,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "5ac3b934156ae10c4430e83c": {
+      "name": "Ragman",
+      "slug": "ragman",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 12,
+          "requiredReputation": 0.5,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 27,
+          "requiredReputation": 2,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 42,
+          "requiredReputation": 6.5,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "5c0647fdd443bc2504c2d371": {
+      "name": "Jaeger",
+      "slug": "jaeger",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 9,
+          "requiredReputation": 0.6,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 17,
+          "requiredReputation": 2.1,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 33,
+          "requiredReputation": 7.3,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "638f541a29ffd1183d187f57": {
+      "name": "Lightkeeper",
+      "slug": "lightkeeper",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "68fe15910f29ba3fdbba9d54": {
+      "name": "Taran",
+      "slug": "taran",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "656f0f98d80a697f855d34b1": {
+      "name": "BTR Driver",
+      "slug": "btr-driver",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "68fe15990f29ba3fdbba9d55": {
+      "name": "Radio station",
+      "slug": "radio-station",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "6617beeaa9cfa777ca915b7c": {
+      "name": "Ref",
+      "slug": "ref",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 2,
+          "requiredPlayerLevel": 15,
+          "requiredReputation": 0.25,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 3,
+          "requiredPlayerLevel": 25,
+          "requiredReputation": 0.5,
+          "requiredCommerce": 0
+        },
+        {
+          "level": 4,
+          "requiredPlayerLevel": 35,
+          "requiredReputation": 1.2,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "688246518448b05efd61d461": {
+      "name": "Mr. Kerman",
+      "slug": "mr-kerman",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "688246958448b05efd61d462": {
+      "name": "Voevoda",
+      "slug": "voevoda",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        }
+      ]
+    },
+    "69e0d6cc77b63940375b9173": {
+      "name": "Survivor",
+      "slug": "survivor",
+      "currency": "RUB",
+      "levels": [
+        {
+          "level": 1,
+          "requiredPlayerLevel": 1,
+          "requiredReputation": 0,
+          "requiredCommerce": 0
+        }
+      ]
+    }
+  }
+}

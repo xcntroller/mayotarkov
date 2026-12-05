@@ -143,7 +143,7 @@ test('accepting a quest conditioned on a Tour conversation proves that conversat
   }
 });
 
-test('Prapor LL2 blocks a first-level character in regular and PvE, while Seasonal publishes no PMC floor', () => {
+test('permanent Prapor LL2 needs PMC level 6 in each mode even when Kord’s temporary shop drops its floor', () => {
   const traderId = '54cb50c76803fa8b248b4571';
   const req = { id:'ll2', type:'level', traderId, trader:'Prapor', compare:'>=', value:2 };
   const task = { id:'test-ll2', name:'Prapor assignment', trader:'Prapor', level:1, faction:'Any', gates:{minimumLevel:1,traders:[req]} };
@@ -151,7 +151,8 @@ test('Prapor LL2 blocks a first-level character in regular and PvE, while Season
     const catalog = catalogs[mode];
     const reason = questAvailability({ ...catalog, quests:[task] }, { level:1 }).get(task.id).reasons.find(r => r.traderMetric === 'level');
     assert.equal(reason.state, 'unmet', mode);
-    assert.equal(reason.evidenceLabel.includes('requires PMC level 6'), mode !== 'seasonal');
+    assert.match(reason.evidenceLabel, /requires PMC level 6/, mode);
+    assert.equal(catalog.traderLoyalty[traderId].levels.find(tier => tier.level === 2).requiredPlayerLevel,6);
     assert.equal(catalog.traderLevelFloors[traderId][2], mode === 'seasonal' ? 0 : 6);
   }
 });

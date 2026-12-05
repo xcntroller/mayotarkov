@@ -219,3 +219,21 @@ test('Falling Skies distinguishes edition waivers from recorded chapter steps wh
   assert.equal(progress().max, chapter.objectives.length);
   assert.equal(progress().value, 1);
 });
+
+test('secondary filters stay visible in the summary after collapsing and remain specific to the task catalogue', t => {
+  const { get, navigate, window } = tracker(t,'secondary-filter-summary');
+  const panel = get('[data-q-extra]');
+  assert.equal(panel.open,false);
+  panel.open = true;
+  const map = get('[data-q-filter="map"]');
+  map.value = 'Customs';
+  map.dispatchEvent(new window.Event('change',{bubbles:true}));
+  panel.open = false;
+  assert.equal(get('[data-q-extra-count]').textContent,'(1)');
+  assert.equal(get('[data-quest-select]').textContent.includes('Supply request'),true);
+  navigate('storyline');
+  assert.equal(get('[data-q-extra-count]').textContent,'');
+  navigate('side');
+  assert.equal(get('[data-q-extra-count]').textContent,'(1)');
+  assert.equal(get('[data-q-filter="map"] option[selected]').value,'Customs');
+});

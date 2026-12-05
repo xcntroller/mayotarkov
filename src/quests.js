@@ -1,5 +1,5 @@
 import { questAvailability } from './availability.js';
-import { editionObjectiveWaiver } from './editions.js';
+import { editionObjectiveWaiver, signedStanding } from './editions.js';
 import { traderUnlockRewards } from './quest-milestones.js';
 import { questLink } from './quest-workspace.js';
 import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
@@ -13,7 +13,7 @@ const kindOf = quest => quest.kind ?? 'side';
 
 function initialView(kind) {
   return { query: '', scope: 'all', goal: 'all', trader: '', map: '', faction: '', sort: kind === 'story' ? 'chapter' : 'progression',
-    selected: '', page: 0, scrollTop: 0, dossierOpen: false };
+    selected: '', page: 0, scrollTop: 0, dossierOpen: false, filtersOpen: false };
 }
 
 export function focusQuest(id) { requestedQuest = id; }
@@ -105,20 +105,25 @@ function selectField(ctx, key, title, values, active) {
   return `<label class="q-filter"><span>${title}</span><select data-q-filter="${key}">${options(ctx, values, active)}</select>${ctx.icon('chevron-down', 14)}</label>`;
 }
 function distinct(values) { return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(v => [v, v]); }
+function extraFilterCount(view, story) {
+  return [view.map, !story && view.trader, !story && view.faction, view.sort !== (story ? 'chapter' : 'progression')].filter(Boolean).length;
+}
 function filters(ctx, view, quests, kind) {
   const story = kind === 'story';
   const label = taskKinds[kind].toLowerCase();
   const coverage = goalNote(ctx, quests, view.goal);
+  const active = extraFilterCount(view, story);
   const statusOptions = [['all', 'All statuses'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
   const sorts = story ? [['chapter', 'Chapter order'], ['progression', 'Progression'], ['name', 'Chapter name']]
     : [['progression', 'Progression'], ['level', 'Lowest level'], ['xp', 'Highest XP'], ['name', 'Quest name'], ['trader', 'Trader name']];
   return `<div class="q-filters"><label class="q-search">${ctx.icon('search', 17)}<input type="search" data-search aria-label="Search ${label} or objectives" placeholder="Search ${label} or objectives…" value="${ctx.esc(view.query)}"></label>
     ${selectField(ctx, 'scope', 'Status', statusOptions, view.scope)}
     ${!story ? selectField(ctx, 'goal', 'Progression goal', goalOptions, view.goal) : ''}
+    <details class="journal-disclosure q-extra" data-q-extra${view.filtersOpen ? ' open' : ''}><summary>More filters <span data-q-extra-count>${active ? '(' + active + ')' : ''}</span></summary><div class="filter-fields">
     ${!story ? selectField(ctx, 'trader', 'Trader', [['', 'All traders'], ...distinct(quests.map(q => q.trader))], view.trader) : ''}
     ${selectField(ctx, 'map', 'Location', [['', 'All maps'], ...distinct(quests.flatMap(mapsFor))], view.map)}
     ${!story ? selectField(ctx, 'faction', 'Faction', [['', 'All factions'], ['Any', 'Both factions'], ['USEC', 'USEC only'], ['BEAR', 'BEAR only'], ['unlisted', 'Unlisted']], view.faction) : ''}
-    ${selectField(ctx, 'sort', 'Sort by', sorts, view.sort)}</div><p class="q-goal-coverage" data-q-coverage${coverage ? '' : ' hidden'}>${coverage}</p>`;
+    ${selectField(ctx, 'sort', 'Sort by', sorts, view.sort)}</div></details></div><p class="q-goal-coverage" data-q-coverage${coverage ? '' : ' hidden'}>${coverage}</p>`;
 }
 
 function portrait(ctx, quest, large = false) {
@@ -286,6 +291,11 @@ function traderRewardLines(ctx, quest) {
     const name = ctx.traderProgress?.get(reward.traderId)?.name;
     if (name) lines.set(`Unlocks ${name} ${stages[reward.stage]}`, reward.source);
   }
+  for (const reward of quest.traderStandingRewards || []) {
+    if (!Number.isFinite(reward.value) || !reward.value || !stages[reward.stage]) continue;
+    const name = ctx.data.traderLoyalty?.[reward.traderId]?.name || ctx.traderProgress?.get(reward.traderId)?.name || reward.traderId;
+    lines.set(`${name} standing ${signedStanding(reward.value)} ${stages[reward.stage]}`, quest.url);
+  }
   return [...lines].map(([line, source]) => `<p class="q-trader-reward">${ctx.icon('user-round', 16)}${ctx.esc(line)} ${sourceLink(ctx,source,'Source')}</p>`).join('');
 }
 
@@ -432,8 +442,14 @@ export function bindQuests(ctx, container) {
     restoreIndex();
   };
   const selected = () => ctx.data.quests.find(q => q.id === view.selected);
+  const extraFilters = root.querySelector('[data-q-extra]');
+  extraFilters.addEventListener('toggle', () => { view.filtersOpen = extraFilters.open; });
   const updateFilter = (key, value) => {
     view[key] = value;
+    if (key !== 'query') {
+      const active = extraFilterCount(view, mode.kind === 'story');
+      extraFilters.querySelector('[data-q-extra-count]').textContent = active ? '(' + active + ')' : '';
+    }
     Object.assign(view, { selected: '', page: 0, scrollTop: 0, dossierOpen: false });
     ctx.setSelectedQuest?.('');
     redraw();

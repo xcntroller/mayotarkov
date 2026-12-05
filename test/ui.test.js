@@ -664,13 +664,13 @@ test('a bookmarked untracked quest opens on its saved map after reload', async t
   const route = 'maps?' + new URLSearchParams({map:'shoreline',quest,scope:'all'});
   const load = browser(t);
   const first = await load(route, {trackedQuests:[]});
-  await first.window.happyDOM.waitUntilComplete();
+  await waitForState(() => first.window.document.querySelector('.qm-canvas'),'The bookmarked map should finish loading');
   assert.match(first.get('.qm-canvas').getAttribute('aria-label'), /^Shoreline quest map/);
   assert.equal(first.get('[data-qm-select="map"] option[selected]').value, shoreline.id);
   assert.equal(first.get('[data-qm-select="quest"] option[selected]').value, quest);
   assert.equal(first.get('[data-qm-scope="all"]').getAttribute('aria-pressed'),'true');
   const again = await load(first.window.location.hash.slice(1),{trackedQuests:[]});
-  await again.window.happyDOM.waitUntilComplete();
+  await waitForState(() => again.window.document.querySelector('.qm-canvas'),'The saved map should finish reloading');
   assert.equal(again.get('[data-qm-select="quest"] option[selected]').value,quest);
 });
 
@@ -1107,20 +1107,28 @@ test('a Kappa progression option links to the qualifying group and follows recor
   assert.equal(page.window.location.hash,'#quests/side?quest='+option.id);
 });
 
-test('extraction layer and operator filter survive a shared map link', async t => {
-  const page = await browser(t)('quests/map?map=factory&layer=extracts&faction=pmc');
-  const selected = () => page.window.document.querySelector('[data-qm-layer="extracts"][aria-pressed="true"]');
-  await waitForState(selected,'The deep link should open the extraction layer');
+test('shared map links show quests and extracts together, preserve the operator filter and retire old layer URLs', async t => {
+  const load = browser(t);
+  const page = await load('quests/map?map=factory&layer=extracts&faction=pmc&scope=all');
+  await waitForState(() => page.window.document.querySelector('.qm-extract-directory[open]'),'The old extract link should expand the extract directory');
+  const params = p => new URLSearchParams(p.window.location.hash.split('?')[1]);
+  assert.equal(params(page).has('layer'),false);
   assert.equal(page.get('[data-qm-select="faction"]').value,'pmc');
-  assert.match(page.get('.qm-page').textContent,/Cellars/i);
-  const filter = page.get('[data-qm-select="faction"]');
-  filter.value = 'scav';
-  filter.dispatchEvent(new page.window.Event('change',{bubbles:true}));
-  assert.equal(new URLSearchParams(page.window.location.hash.split('?')[1]).get('faction'),'scav');
-  page.get('[data-qm-layer="locks"]').click();
-  const params = new URLSearchParams(page.window.location.hash.split('?')[1]);
-  assert.equal(params.get('layer'),'locks');
-  assert.ok(!params.has('faction'));
+  assert.match(page.get('.qm-reference-list').textContent,/Cellars/i);
+  assert.ok(page.get('[data-qm-ref-pin]'));
+  assert.ok(page.get('[data-qm-pin],[data-qm-other-floor],[data-qm-area]'));
+  selectField(page,'[data-qm-select="faction"]','scav');
+  assert.equal(params(page).get('faction'),'scav',page.window.location.hash);
+  const reloaded = await load(page.window.location.hash.slice(1),undefined,page.window.localStorage);
+  await waitForState(() => reloaded.window.document.querySelector('.qm-extract-directory'),'The shared map should reload');
+  assert.equal(reloaded.get('[data-qm-select="faction"]').value,'scav');
+  assert.equal(params(reloaded).get('faction'),'scav');
+  assert.equal(params(reloaded).get('scope'),'all');
+  reloaded.window.location.hash = '#quests/map?map=customs&layer=locks&scope=all';
+  await waitForState(() => params(reloaded).get('map') === 'customs' && !params(reloaded).has('layer'),'The old lock link should open the requested map');
+  assert.ok(reloaded.get('[data-qm-ref-pin]'));
+  assert.ok(reloaded.get('[data-qm-select="quest"] option[value]:not([value=""])'));
+  assert.equal(reloaded.window.document.querySelector('[data-qm-layer],.qm-locks-pin'),null);
 });
 
 test('global search opens an archived event dossier, restores its deep link and respects seasonal coverage',async t => {
@@ -1180,6 +1188,49 @@ test('global search opens an archived event dossier, restores its deep link and 
   assert.equal(restored.window.document.querySelector(result),null);
   globalSearch(restored,'Halloween: Rumors');
   assert.equal(restored.get('dialog [data-result="6aba40a15ef26da1360746b8"] small').textContent,'Event task');
+});
+
+test('the tool palette groups destinations and supports keyboard navigation to Stonks',async t => {
+  const page = await browser(t)('dashboard');
+  const {get,window} = page;
+  globalSearch(page,'');
+  const dialog = get('dialog[open]');
+  assert.equal(dialog.querySelectorAll('.search-group').length,2);
+  assert.equal(dialog.querySelectorAll('[data-result="quests"]').length,1);
+  const key = name => window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown',{key:name,bubbles:true}));
+  const search = get('dialog input');
+  key('ArrowDown');
+  assert.equal(window.document.activeElement,dialog.querySelector('[data-result]'));
+  key('ArrowUp');
+  assert.equal(window.document.activeElement,search);
+  globalSearch(page,'Stonks');
+  key('Enter');
+  await waitForState(() => get('[data-nav="stonks"]').getAttribute('aria-current') === 'page','Stonks opens from search');
+  assert.match(get('main h1').textContent,/Stonks/i);
+  selectMode(page,'pve');
+  await waitForState(() => window.document.title.includes('PvE') && window.document.querySelector('main h1')?.textContent === 'Stonks','PvE Stonks loads');
+  assert.equal(get('[data-nav="stonks"]').getAttribute('aria-current'),'page');
+  assert.match(get('main h1').textContent,/Stonks/i);
+});
+
+test('a failed background refresh labels the open Stonks view as offline',async t => {
+  let releaseRefresh;
+  const gate = new Promise(resolve => { releaseRefresh = resolve; });
+  const page = await browser(t,async url => {
+    if (String(url).startsWith('https://json.tarkov.dev') || url === '/data/skill-reference.json') await gate;
+    return fetchFixture(url);
+  })('stonks');
+  assert.match(page.get('.st-source').textContent,/Bundled snapshot/);
+  const quote = page.get('[data-st-expand]');
+  quote.click();
+  const detailId = quote.getAttribute('aria-controls');
+  const sourceId = page.get('#' + detailId + ' a').id;
+  page.get('#' + sourceId).focus();
+  releaseRefresh();
+  await waitForState(() => page.get('.st-source').textContent.includes('Offline snapshot'),'Failed automatic refresh updates the visible quote source');
+  assert.equal(page.window.document.querySelector('.st-scan.st-recent'),null);
+  assert.equal(page.get('#' + detailId).hidden,false);
+  assert.equal(page.window.document.activeElement.id,sourceId);
 });
 
 test('Hideout and Needed items have distinct top-level links, search results and reloadable station bookmarks',async t => {
@@ -1511,4 +1562,42 @@ test('Game log sync supports a one-time folder import without the directory pick
   assert.ok(reloaded.get('[data-ls-phase="idle"]'));
   assert.ok(!reloaded.window.document.querySelector('[data-ls-stop]'));
   assert.deepEqual(JSON.parse(reloaded.window.localStorage.getItem(profileKey + '.pve')).completedQuests,[logQuests.first]);
+});
+
+test('a legacy Fence reading includes earlier quests and follows later quest changes after reload', async t => {
+  const load = browser(t);
+  const betweenTwoFires = '66058ccf06ef1d50a60c1f48'; // +0.20 Fence
+  const decisions = '66058cd19f59e625462acc90'; // −0.15 Fence
+  const route = 'quests/side?quest=' + decisions;
+  const openStanding = page => {
+    page.get('[data-overlay="profile"]').click();
+    return page.get(`#profile-form [data-trader-standing="${fenceId}"]`);
+  };
+  const save = page => page.get('#profile-form [type="submit"]').click();
+  const page = await load(route, {
+    name:'Ilya', level:31, faction:'USEC', edition:'standard',
+    traderStanding:{[fenceId]:0.8}, completedQuests:[betweenTwoFires], activeQuests:[decisions],
+  });
+
+  assert.equal(openStanding(page).valueAsNumber,0.8,'The earlier reward was already in the in-game reading');
+  save(page);
+  page.get(`[data-complete="${decisions}"]`).click();
+  assert.ok(page.profile().completedQuests.includes(decisions));
+  assert.equal(openStanding(page).valueAsNumber,0.65,'The new hand-in deducts Fence standing once');
+  page.get('#profile-form [name="name"]').value = 'Ilya II';
+  save(page);
+
+  const reloaded = await load(route,undefined,page.window.localStorage);
+  const reading = openStanding(reloaded);
+  assert.equal(reading.valueAsNumber,0.65);
+  assert.equal(reloaded.get('#profile-form [name="name"]').value,'Ilya II');
+  reading.value = '0.93';
+  save(reloaded);
+
+  const calibrated = await load(route,undefined,reloaded.window.localStorage);
+  assert.equal(openStanding(calibrated).valueAsNumber,0.93,'Settings saved the new absolute reading');
+  save(calibrated);
+  calibrated.get(`[data-complete="${decisions}"]`).click();
+  assert.ok(!calibrated.profile().completedQuests.includes(decisions));
+  assert.equal(openStanding(calibrated).valueAsNumber,1.08,'Undoing the hand-in restores its deduction against the new reading');
 });

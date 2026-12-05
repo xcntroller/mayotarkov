@@ -370,7 +370,7 @@ export function renderNeededItems(ctx) {
   const groups = groupNeededItems(demands,view);
   renders.set(ctx,{demands,groups});
   const partial = ctx.data.quests?.some(q => q.kind === 'story' && q.plannerReference?.itemCoverage === 'partial');
-  return `<section class="ni-page"><header class="page-heading ni-heading"><h1>Needed items</h1><p>Plan supplies for unfinished quests and hideout upgrades. Quantities reflect your recorded progress. Check your stash before collecting more.${partial ? ' Story chapters have partial item coverage.' : ''}</p></header>
+  return `<section class="ni-page"><header class="page-heading ni-heading"><h1>Needed items</h1><p>Quantities follow recorded quests and upgrades. Check your stash for items you already have.${partial ? ' Story item coverage is partial.' : ''}</p></header>
     <div class="ni-controls">${filters(ctx,view)}</div><div data-ni-results>${results(ctx,groups,view)}</div></section>`;
 }
 

@@ -1,3 +1,4 @@
+import { roundStanding, traderStanding } from './editions.js';
 import { confirmedTourContact, directStoryGrant } from './quest-gates.js';
 import { MODES, providerMode } from './modes.js';
 
@@ -110,6 +111,7 @@ function catalogFor(data) {
   const roster = new Map();
   const byId = new Map();
   const rewards = new Map();
+  const standingRewards = new Map();
   const routes = new Map();
   const names = new Map();
   function include(id, name) {
@@ -120,10 +122,13 @@ function catalogFor(data) {
     roster.set(id, trader);
     if (name || trader.name !== id) names.set(trader.name, id);
   }
-  for (const id of Object.keys(data.traderLevelFloors || {})) {
+  for (const id of new Set([...Object.keys(data.traderLevelFloors || {}), ...Object.keys(data.traderLoyalty || {})])) {
     if (byTraderId.has(id)) include(id);
   }
   for (const quest of data.quests) {
+    // A documented standing reward is earned by this journal entry even after
+    // an event closes. It is separate from continuing access to its quest giver.
+    if (quest.traderStandingRewards?.length) standingRewards.set(quest.id, quest.traderStandingRewards);
     // An event invitation can come from a trader this character has never unlocked.
     // Preserve the event journal without treating it as permanent access evidence.
     if (quest.kind === 'event') continue;
@@ -143,7 +148,7 @@ function catalogFor(data) {
       routes.get(grant.traderId).push({ quest, ...grant });
     }
   }
-  const catalog = { byId, roster, routes, rewards, names };
+  const catalog = { byId, roster, routes, rewards, standingRewards, names };
   compiledCatalogs.set(data, catalog);
   return catalog;
 }
@@ -219,9 +224,36 @@ export function recordedQuestStates(profile) {
   return states;
 }
 
+export function questStandingTotals(data, profile, recorded = recordedQuestStates(profile)) {
+  const totals = new Map();
+  const catalog = catalogFor(data);
+  for (const [id, state] of recorded) {
+    for (const reward of catalog.standingRewards.get(id) || []) {
+      if (!reward.traderId || !Number.isFinite(reward.value) || !grantStages.includes(reward.stage) || !rewardEarned(reward.stage,state)) continue;
+      totals.set(reward.traderId, roundStanding((totals.get(reward.traderId) || 0) + reward.value));
+    }
+  }
+  return totals;
+}
+
+// Published ranks are consecutive. Absent threshold fields cannot justify a
+// promotion. Patch 1.1.0 removed trader sales volume in all three game modes.
+function eligibleRank(levels, pmc, standing) {
+  let rank = 1;
+  for (const tier of levels) {
+    if (tier.level <= 1) continue;
+    if (tier.level !== rank + 1 || !Number.isFinite(tier.requiredPlayerLevel) || pmc < tier.requiredPlayerLevel
+      || !Number.isFinite(tier.requiredReputation) || standing === null || standing < tier.requiredReputation
+      || tier.requiredCommerce !== 0) break;
+    rank = tier.level;
+  }
+  return rank;
+}
+
 export function traderProgress(data, profile = {}) {
   const catalog = catalogFor(data);
   const recorded = recordedQuestStates(profile);
+  const standings = questStandingTotals(data,profile,recorded);
   const contacts = new Map();
   for (const [id, state] of recorded) {
     const quest = catalog.byId.get(id);
@@ -239,14 +271,58 @@ export function traderProgress(data, profile = {}) {
     const automatic = automaticProgress(trader, catalog.routes.get(id) || [], contacts.get(id), context);
     const value = profile.traderLevels?.[id];
     const manualLevel = Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
-    const level = manualLevel ?? automatic.level;
+    const standing = traderStanding(profile,id,data.source?.mode,standings.get(id) || 0);
+    const tiers = [...(data.traderLoyalty?.[id]?.levels || [])].sort((a,b) => a.level - b.level);
+    const qualifiedRank = eligibleRank(tiers,Number.isInteger(profile.level) ? profile.level : 1,standing.value);
+    const automaticLevel = automatic.level ? qualifiedRank : 0;
+    const previousQualification = profile.traderLoyaltyAtCalibration?.[id] ?? qualifiedRank;
+    let level = manualLevel ?? automaticLevel;
+    if (manualLevel > 0 && qualifiedRank > previousQualification) level = Math.max(manualLevel,qualifiedRank);
     const accessAtZero = trader.accessAtZero === true;
     const accessible = level > 0 || (accessAtZero && (manualLevel !== null || automatic.level > 0));
-    const effective = manualLevel === null ? automatic : { evidenceLabel:level === 0 && !accessible
-      ? 'Recorded as locked on this character' : 'Recorded ' + trader.name + ' loyalty level ' + level };
+    let effective = automatic;
+    if (manualLevel !== null && manualLevel === level) {
+      effective = { evidenceLabel:level === 0 && !accessible
+        ? 'Recorded as locked on this character' : 'Recorded ' + trader.name + ' loyalty level ' + level };
+    } else if (level > 1) {
+      effective = {
+        evidenceLabel:'PMC level ' + (profile.level || 1) + ' and ' + standing.value.toFixed(2) + ' standing qualify for LL' + level,
+        source:data.traderLoyaltySource?.url || 'https://json.tarkov.dev/' + providerMode(data.source.mode) + '/traders',
+      };
+    }
     result.set(id, { id, name:trader.name, manualLevel, ...effective, level, accessible, accessAtZero,
-      automaticLevel:automatic.level, automaticEvidenceLabel:automatic.evidenceLabel, automaticSource:automatic.source,
+      standing, qualifiedRank, nextTier:tiers.find(t => t.level === level + 1 && t.level > 1),
+      automaticLevel, automaticEvidenceLabel:automatic.evidenceLabel, automaticSource:automatic.source,
       automaticQuestId:automatic.questId, automaticObjectiveId:automatic.objectiveId });
   }
   return result;
+}
+
+// Calibrate against the merged journal so an open character form cannot count
+// another tab's recently recorded completion a second time.
+export function calibrateTraderMeasurements(data, profile, {standingIds, rankIds}) {
+  if (!standingIds.length && !rankIds.length) return profile;
+  const standings = {...profile.traderStandingAtQuestDelta};
+  const totals = standingIds.length ? questStandingTotals(data,profile) : null;
+  for (const id of standingIds) {
+    if (Number.isFinite(profile.traderStanding?.[id])) standings[id] = totals.get(id) || 0;
+    else delete standings[id];
+  }
+  const calibrated = {...profile,traderStandingAtQuestDelta:standings};
+  if (!rankIds.length) return calibrated;
+  const ranks = {...profile.traderLoyaltyAtCalibration};
+  const progress = traderProgress(data,calibrated);
+  for (const id of rankIds) {
+    if (Number.isInteger(profile.traderLevels?.[id])) ranks[id] = progress.get(id)?.qualifiedRank ?? 1;
+    else delete ranks[id];
+  }
+  return {...calibrated,traderLoyaltyAtCalibration:ranks};
+}
+
+// Older profiles contain absolute in-game readings without the accompanying
+// journal baseline. Capture their existing progress before the next mutation.
+export function initializeTraderCalibrations(data, profile) {
+  const rankIds = Object.keys(profile.traderLevels || {}).filter(id => !Number.isInteger(profile.traderLoyaltyAtCalibration?.[id]));
+  const standingIds = Object.keys(profile.traderStanding || {}).filter(id => !Number.isFinite(profile.traderStandingAtQuestDelta?.[id]));
+  return calibrateTraderMeasurements(data,profile,{standingIds,rankIds});
 }

@@ -1,4 +1,7 @@
-import { providerMode, snapshotFile } from './modes.js';
+import { providerMode, seasonSchedule, snapshotFile } from './modes.js';
+import { itemMarket, marketRules } from './market-data.js';
+import { questStanding, traderProgressionData } from './trader-data.js';
+export { enrichDiscountHistory, loadPriceHistory } from './market-history.js';
 import { withTaskCatalog } from './task-catalog.js';
 import { hideoutSource, normalizeHideout, withHideoutCatalog } from './hideout-data.js';
 import { missingGateFields, objectiveFacts, questFacts } from './quest-objectives.js';
@@ -7,6 +10,7 @@ import storyReference from './story-chapters.json' with { type: 'json' };
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
 const QUEST_SCHEMA = 4;
+export const MARKET_SCHEMA = 1;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 
@@ -22,14 +26,17 @@ function imageUrl(url, bundled) {
 }
 
 // The Tarkov fee formula uses separate coefficients for the offered item and requested roubles.
-export function fleaFee(base, price, rates, count = 1) {
-  if (!positive(base) || !positive(price)) return null;
+export function fleaFee(base, price, rates, count = 1, feeMultiplier = 1) {
+  if (!positive(base) || !positive(price) || !Number.isInteger(count) || count < 1
+    || !Number.isFinite(feeMultiplier) || feeMultiplier < 0 || !Number.isFinite(rates?.sellOfferFeeRate)
+    || rates.sellOfferFeeRate < 0 || !Number.isFinite(rates.sellRequirementFeeRate) || rates.sellRequirementFeeRate < 0) return null;
   let itemExponent = Math.log10(base / price);
   let cashExponent = -itemExponent;
   if (base > price) itemExponent = itemExponent ** 1.08;
   else cashExponent = cashExponent ** 1.08;
-  return Math.ceil(count * (base * rates.sellOfferFeeRate * 4 ** itemExponent
-    + price * rates.sellRequirementFeeRate * 4 ** cashExponent));
+  const total = count * (base * rates.sellOfferFeeRate * 4 ** itemExponent
+    + price * rates.sellRequirementFeeRate * 4 ** cashExponent);
+  return Math.round(Math.min(Number.MAX_SAFE_INTEGER, total * feeMultiplier));
 }
 
 function validSeason(season) {
@@ -57,6 +64,7 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     return { name, data, modified: response.headers.get('last-modified') };
   }));
   const feeds = Object.fromEntries(values.map(({ name, data }) => [name, data]));
+  if (mode === 'seasonal') feeds.season = seasonSchedule(feeds.season);
   if (mode === 'seasonal' && (!activeSeason(feeds.season) || !feeds.season_en[feeds.season.name])) {
     throw new Error('Current season metadata is unavailable.');
   }
@@ -66,32 +74,17 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     return Number.isFinite(time) ? new Date(time).toISOString() : null;
   };
   const itemTime = Object.values(feeds.items.items).reduce((latest, item) => item.updated > latest ? item.updated : latest, '');
-  return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString(), questUpdatedAt: modified('tasks'),
+  return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString(), questUpdatedAt: modified('tasks'), traderUpdatedAt: modified('traders'),
     hideoutUpdatedAt: modified('hideout'), hideoutLocalizedAt: modified('hideout_en') };
 }
 
 function normalizeItems(feeds, traderNames, bundled) {
   const { items, handbookCategories, itemCategories, fleaMarket } = feeds.items;
   const language = feeds.items_en;
-  function offers(raw, descending = false) {
-    return (raw || []).filter(offer => positive(offer.priceRUB)).map(offer => ({
-      vendor: traderNames[offer.trader] || 'Trader',
-      price: offer.priceRUB,
-      level: offer.minTraderLevel || 0,
-      ...(offer.taskUnlock ? { taskUnlock: offer.taskUnlock } : {}),
-    })).sort((a, b) => descending ? b.price - a.price : a.price - b.price);
-  }
+  const rules = marketRules(fleaMarket);
   return Object.values(items).map(raw => {
     const category = handbookCategories[raw.handbookCategories?.[0]] || itemCategories[raw.categories?.[0]];
-    const allowed = !raw.types.includes('noFlea') && fleaMarket.enabled;
-    const price = allowed && positive(raw.lastLowPrice) ? raw.lastLowPrice : null;
     const name = localize(language, raw.name, title(raw.normalizedName));
-    const buyOffers = offers(raw.buyFromTrader);
-    const sellOffers = offers(raw.sellToTrader, true);
-    if (price) {
-      buyOffers.push({ vendor: 'Flea market', price, level: Math.max(fleaMarket.minPlayerLevel, raw.minLevelForFlea || 0) });
-      buyOffers.sort((a, b) => a.price - b.price);
-    }
     const props = raw.properties;
     const preset = props?.propertiesType === 'ItemPropertiesPreset' ? {
       baseItem: props.baseItem, default: props.default, ergonomics: props.ergonomics,
@@ -103,10 +96,9 @@ function normalizeItems(feeds, traderNames, bundled) {
       category: localize(language, category?.name, title(category?.normalizedName) || 'Other'),
       description: localize(language, raw.description),
       image: imageUrl(raw.baseImageLink || raw.iconLink, bundled), inspectImage: imageUrl(raw.inspectImageLink, bundled),
-      price, averagePrice: allowed && positive(raw.avg24hPrice) ? raw.avg24hPrice : null,
-      change: allowed && Number.isFinite(raw.changeLast48hPercent) ? raw.changeLast48hPercent : null,
+      ...itemMarket(raw, traderNames, rules),
       basePrice: raw.basePrice, weight: raw.weight, width: raw.width, height: raw.height,
-      buyOffers, sellOffers, url: 'https://tarkov.dev/item/' + raw.normalizedName, updatedAt: raw.lastScan || null,
+      url: 'https://tarkov.dev/item/' + raw.normalizedName,
       types: raw.types, ...(preset ? { preset } : {}),
     };
   });
@@ -139,7 +131,7 @@ function normalizeQuests(feeds, traderNames, bundled) {
       id: task.id, slug: task.normalizedName, name: localize(feeds.tasks_en, task.name, title(task.normalizedName)),
       trader: traderNames[task.trader] || 'Unknown trader',
       traderImage: imageUrl(feeds.traders[task.trader]?.imageLink, bundled),
-      traderUnlockRewards: traderUnlockRewards(task),
+      traderUnlockRewards: traderUnlockRewards(task), ...questStanding(task),
       map: map || 'Various maps', maps: [...new Set([map, ...objectives.flatMap(objective => objective.maps)].filter(Boolean))],
       level: positive(task.minPlayerLevel) ? task.minPlayerLevel : null, xp: task.experience || 0, faction: task.factionName || '', objectives,
       prerequisites: (task.taskRequirements || []).map(req => req.task),
@@ -179,7 +171,7 @@ function normalizeSkills(feeds, reference, bundled) {
   }));
 }
 
-function normalizeCrafts(feeds, items) {
+export function normalizeCrafts(feeds, items) {
   const byId = new Map(items.map(item => [item.id, item]));
   return feeds.crafts.flatMap(recipe => {
     const output = byId.get(recipe.productItem.item);
@@ -229,28 +221,31 @@ export function traderLevelFloors(traders) {
   return floors;
 }
 
-export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null, hideoutUpdatedAt = null, hideoutLocalizedAt = null },
+export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null, traderUpdatedAt = null, hideoutUpdatedAt = null, hideoutLocalizedAt = null },
   reference, bundledImages = [], status = 'live') {
   const bundled = new Set(bundledImages);
+  const season = seasonSchedule(feeds.season);
   const traderNames = Object.fromEntries(Object.values(feeds.traders).map(trader => [
     trader.id, localize(feeds.traders_en, trader.name, title(trader.normalizedName)),
   ]));
   const items = normalizeItems(feeds, traderNames, bundled);
   return {
+    fleaMarket: marketRules(feeds.items.fleaMarket), priceHistory: {},
+    ...traderProgressionData(feeds.traders, traderNames, mode, feeds.season?.id, traderUpdatedAt),
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
     crafts: normalizeCrafts(feeds, items), traderLevelFloors: traderLevelFloors(feeds.traders),
     hideoutStations: normalizeHideout(feeds.hideout, feeds.hideout_en),
     hideoutSource: { ...hideoutSource(mode, hideoutUpdatedAt, hideoutLocalizedAt, feeds.season?.id), status },
     source: {
-      provider: 'tarkov.dev', mode, questSchema: QUEST_SCHEMA, status, updatedAt, questUpdatedAt, fetchedAt: new Date().toISOString(), bundledImages,
-      ...(feeds.season ? { season: { id: feeds.season.id, name: localize(feeds.season_en, feeds.season.name),
-        start: feeds.season.start, end: feeds.season.end } } : {}),
+      provider: 'tarkov.dev', mode, questSchema: QUEST_SCHEMA, marketSchema: MARKET_SCHEMA, status, updatedAt, questUpdatedAt, standingUpdatedAt: questUpdatedAt, fetchedAt: new Date().toISOString(), bundledImages,
+      ...(season ? { season: { id: season.id, name: localize(feeds.season_en, season.name),
+        start: season.start, end: season.end, ...(season.endSource ? { endSource: season.endSource } : {}) } } : {}),
     },
   };
 }
 
 function validData(data, mode) {
-  return data?.source?.mode === mode && data.source.questSchema === QUEST_SCHEMA && Number.isFinite(Date.parse(data.source.updatedAt))
+  return data?.source?.mode === mode && data.source.questSchema === QUEST_SCHEMA && data.source.marketSchema === MARKET_SCHEMA && Number.isFinite(Date.parse(data.source.updatedAt))
     && (mode !== 'seasonal' || validSeason(data.source.season))
     && ['items', 'quests', 'skills', 'crafts'].every(key => Array.isArray(data[key]) && data[key].length);
 }
@@ -290,6 +285,7 @@ async function bundledData(mode) {
 async function loadProviderData(mode) {
   providerMode(mode);
   const cached = await cacheData(mode).catch(() => null);
+  if (mode === 'seasonal' && cached?.source?.season) cached.source.season = seasonSchedule(cached.source.season);
   if (!validData(cached, mode)) return bundledData(mode);
   if (mode === 'seasonal' && !activeSeason(cached.source.season)) {
     // A later deployment can ship a new season before this browser has refreshed its old one.
@@ -317,7 +313,7 @@ export function refreshData(current, { force = false } = {}) {
   if (refreshing.has(mode)) return refreshing.get(mode);
   const age = Date.now() - Date.parse(current.source.fetchedAt);
   const seasonIsCurrent = mode !== 'seasonal' || activeSeason(current.source.season);
-  if (!force && seasonIsCurrent && ['live', 'cached'].includes(current.source.status) && age >= 0 && age < REFRESH_INTERVAL) {
+  if (!force && validData(current, mode) && seasonIsCurrent && ['live', 'cached'].includes(current.source.status) && age >= 0 && age < REFRESH_INTERVAL) {
     return Promise.resolve(withCatalogs(current));
   }
   const request = Promise.all([
@@ -329,6 +325,9 @@ export function refreshData(current, { force = false } = {}) {
   ]).then(async ([raw, reference]) => {
     const next = normalizeFeeds(raw, reference, current.source.bundledImages);
     if (!validData(next, mode)) throw new Error('The feed is incomplete.');
+    if (mode !== 'seasonal' || next.source.season.id === current.source.season?.id) {
+      next.priceHistory = current.priceHistory || {};
+    }
     await cacheData(mode, next).catch(() => {});
     return withCatalogs(next);
   }).catch(() => withCatalogs({

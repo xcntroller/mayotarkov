@@ -414,10 +414,13 @@ def allocation_sections(item, group, decision, include_future, market_status):
             if row.get("reusable"):
                 labels.append("reusable")
             if row.get("note"):
-                labels.append(row["note"])
+                notes = row["note"].split(" · ")
+                if key == "quests":
+                    notes = [part for part in notes if part not in ("Active quest", "Future quest")]
+                labels.extend(notes)
             if row.get("choiceId") in decision.get("choices", {}):
                 chosen = decision["choices"][row["choiceId"]]
-                labels.append("From this scan: " + (", ".join(chosen) if chosen else "no eligible copies"))
+                labels.append("Allocated from this scan · " + ", ".join(chosen) if chosen else "None allocated from this scan")
             lines.append(" · ".join(labels))
         sections.append((name, lines))
     if plan and plan.get("sellUses"):

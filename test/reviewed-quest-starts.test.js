@@ -18,6 +18,22 @@ for (const mode of Object.keys(MODES)) {
   const mechanic = q('calibration').id;
   const jaeger = q('stray-dogs').id;
 
+  test(mode + ' Health Care Privacy 1 needs three distinct completed Therapist LL1 quests', () => {
+    const target = q('health-care-privacy-part-1').id;
+    const eligible = ['operation-aquarius','pharmacist','first-in-line'].map(slug => q(slug).id);
+    const two = {completedQuests:[eligible[0],eligible[0],eligible[1],prapor[0]], activeQuests:[eligible[2]]};
+    const blocked = states(two).get(target);
+    assert.equal(blocked.status,'blocked');
+    const counter = blocked.reasons.find(reason => reason.qualifyingQuestIds);
+    assert.match(counter.label,/Therapist LL1/);
+    assert.equal(counter.requiredCount,3);
+    assert.equal(counter.completedCount,2);
+    assert.ok(eligible.every(id => counter.qualifyingQuestIds.includes(id)));
+    assert.ok(!counter.qualifyingQuestIds.includes(target));
+    assert.equal(states({failedQuests:eligible}).get(target).status,'blocked');
+    assert.equal(states({completedQuests:eligible}).get(target).status,'available');
+  });
+
   test(mode + ' LL4 hand-ins unlock the right tasks without obsolete character levels or credit from another trader', () => {
     const listed = ['shooter-born-in-heaven','goals-and-means','best-job-in-the-world','intimidator',
       'unique-experience','escort','the-huntsman-path-relentless'];

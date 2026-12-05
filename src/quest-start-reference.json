@@ -4099,15 +4099,19 @@
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/",
           "traders": [
             {
-              "id": "starter.5a68661a86f774500f48afb0",
+              "id": "review.5a68661a86f774500f48afb0.ll1",
               "traderId": "54cb57776803fa99248b456e",
               "trader": "Therapist",
               "type": "level",
               "compare": ">=",
               "value": 1,
-              "source": "https://tarkov.aquapado.com/guide/en/start/"
+              "source": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/"
             }
-          ]
+          ],
+          "completionQuota": {
+            "variableId": "6a4e4ab3ecd1145894d00990",
+            "value": 3
+          }
         },
         "5fd9fad9c1ce6b1a3b486d00": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/search-mission/",
@@ -4441,20 +4445,18 @@
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/",
           "traders": [
             {
-              "id": "starter.5a68661a86f774500f48afb0",
+              "id": "review.5a68661a86f774500f48afb0.ll1",
               "traderId": "54cb57776803fa99248b456e",
               "trader": "Therapist",
               "type": "level",
               "compare": ">=",
               "value": 1,
-              "source": "https://tarkov.aquapado.com/guide/en/start/"
+              "source": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/"
             }
           ],
-          "observation": {
-            "url": "https://raw.githubusercontent.com/szepiz/tarkov-quest-data/26e334a29f68743eedce4bd175a6e608354afb59/api/firstparty/quests.json",
-            "asOf": "2026-08-10",
-            "gameVersion": "1.1.0",
-            "status": "completed"
+          "completionQuota": {
+            "variableId": "6a4e4ab3ecd1145894d00990",
+            "value": 3
           }
         },
         "5fd9fad9c1ce6b1a3b486d00": {
@@ -5554,10 +5556,14 @@
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/",
           "notes": [
             {
-              "text": "The starter guide lists this task once the trader opens. A seasonal offer has not been independently confirmed.",
-              "source": "https://tarkov.aquapado.com/guide/en/start/"
+              "text": "The community guide lists Therapist loyalty level 1. This condition has no separate seasonal verification.",
+              "source": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/"
             }
-          ]
+          ],
+          "completionQuota": {
+            "variableId": "6a4e4ab3ecd1145894d00990",
+            "value": 3
+          }
         },
         "5969f90786f77420d2328015": {
           "notes": [

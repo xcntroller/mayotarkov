@@ -9,10 +9,16 @@ function applies(conflict, quest) {
 
 function enrich(quest, patch, pools, source) {
   const gates = quest.gates;
-  const other = (gates.other || []).map(req => {
+  const quota = patch.completionQuota;
+  const requirements = [...(gates.other || [])];
+  if (quota && !requirements.some(req => req.type === 'globalVariable' && req.variableId === quota.variableId)) {
+    requirements.push({id:'review.' + quest.id + '.quota', type:'globalVariable', variableId:quota.variableId, compare:'>=', value:quota.value});
+  }
+  const other = requirements.map(req => {
+    if (req.type !== 'globalVariable') return req;
     const expected = patch.conditions?.[req.id];
-    if (!expected || req.type !== 'globalVariable' || req.variableId !== expected.variableId
-        || req.compare !== expected.compare || req.value !== expected.value) return req;
+    const nativeMatch = expected && req.variableId === expected.variableId && req.compare === expected.compare && req.value === expected.value;
+    if (!nativeMatch && (!quota || quota.variableId !== req.variableId)) return req;
     const pool = pools[req.variableId];
     if (!pool) return req;
     const { counter, ...taskPool } = pool;

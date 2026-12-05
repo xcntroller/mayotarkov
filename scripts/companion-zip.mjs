@@ -3,7 +3,7 @@ import { zipSync } from 'fflate';
 
 export async function buildCompanionZip(root, dist) {
   const app = new URL('companion/',root);
-  const files = ['Start Tarkov Buddy.cmd','buddy.py','capture_windows.py','companion_core.py','stash_choices.py',
+  const files = ['Start Mayotarkov.cmd','buddy.py','desktop_style.py','capture_windows.py','companion_core.py','stash_choices.py',
     'recognition.py','grid_regions.py','raid_badge.py',
     'prepare_templates.py','build_signatures.py','requirements.txt','starter-items.txt','item-signatures.npz','README.md'];
   const templates = JSON.parse(await readFile(new URL('item-templates/manifest.json',app),'utf8'));
@@ -20,5 +20,7 @@ export async function buildCompanionZip(root, dist) {
     if (/^(?:LICENSE|CREDITS)(?:\.|$)/.test(name)) entries[name] = await readFile(new URL(name,app));
   }
   await mkdir(new URL('downloads/',dist),{recursive:true});
-  await writeFile(new URL('downloads/tarkov-buddy-companion.zip',dist),zipSync(entries,{level:5,mtime:new Date(2020,0,1)}));
+  const archive = zipSync(entries,{level:5,mtime:new Date(2020,0,1)});
+  await Promise.all(['mayotarkov-companion.zip','tarkov-buddy-companion.zip'].map(name =>
+    writeFile(new URL('downloads/' + name,dist),archive)));
 }

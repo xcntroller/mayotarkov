@@ -1,4 +1,4 @@
-# Tarkov Buddy
+# Mayotarkov
 
 An Escape from Tarkov companion for PvP, PvE and PvP Seasonal. Use **Mode** in the header to change character while keeping the current tool open. Each mode has its own PMC level, faction, quest progress, skills, flea watchlist and Cultist Circle offerings. The browser remembers the last selection. Existing progress stays with regular PvP.
 
@@ -21,7 +21,7 @@ Open `http://localhost:3000`. Set `PORT` to choose another port. The build outpu
 
 ## Desktop companion
 
-Open **Raid journal → Desktop companion** for the Windows x64 download and your character’s item file. Extract the ZIP, run **Start Tarkov Buddy.cmd** and select **Open journal file…**. The first launch installs the Python image libraries. Chrome and Edge can keep a linked character file updated while Buddy is open. Other browsers can download a fresh file.
+Open **Raid journal → Desktop companion** for the Windows x64 download and your character’s item file. Extract the ZIP, run **Start Mayotarkov.cmd** and select **Open journal file…**. The first launch installs the Python image libraries. Chrome and Edge can keep a linked character file updated while Mayotarkov is open. Other browsers can download a fresh file.
 
 - Press **Ctrl+Shift+F8** and drag across the visible stash or container cells you want to check. Copies of the same item share one row. The scanner reads visible Found in Raid marks and totals the quantities. Open **Keep** to see which tasks and hideout upgrades need those copies and whether they must be FiR.
 - Hover over an item and press **Ctrl+Shift+F9** for a price lookup. The result uses your character’s exported flea and trader quotes. You can change both hotkeys in Settings.
@@ -29,15 +29,15 @@ Open **Raid journal → Desktop companion** for the Windows x64 download and you
 
 ## Personal game log sync
 
-Open **Journal → Game log sync** on the computer where you play. Select the folder named **Logs**, usually under the EFT installation or its `build` directory. Buddy reads existing files locally. The import needs no game login or API token.
+Open **Journal → Game log sync** on the computer where you play. Select the folder named **Logs**, usually under the EFT installation or its `build` directory. Mayotarkov reads existing files locally. The import needs no game login or API token.
 
-1. Switch Buddy to the character’s game mode. Choose the source character if the folder contains more than one. The date starts at today. For older retained sessions, choose your character’s current wipe or prestige start date.
+1. Switch Mayotarkov to the character’s game mode. Choose the source character if the folder contains more than one. The date starts at today. For older retained sessions, choose your character’s current wipe or prestige start date.
 2. Review the quest changes. **Apply once** imports the selected history. A conflict with a manual journal entry stays pending unless you select **Use log**.
-3. In a browser that supports folder access, **Apply & watch** checks for new quest notifications about every 15 seconds while the Buddy tab is running. You can close the dialog and use another tool. **Stop watching** pauses polling and keeps the preview in this tab. Reloading the page or switching modes releases the folder. When reopening Buddy, choose the folder again to catch up. If the browser only offers a one-time import, open Buddy directly in desktop Chrome or Edge, including at the localhost address above, for watching.
+3. In a browser that supports folder access, **Apply & watch** checks for new quest notifications about every 15 seconds while the Mayotarkov tab is running. You can close the dialog and use another tool. **Stop watching** pauses polling and keeps the preview in this tab. Reloading the page or switching modes releases the folder. When reopening Mayotarkov, choose the folder again to catch up. If the browser only offers a one-time import, open Mayotarkov directly in desktop Chrome or Edge, including at the localhost address above, for watching.
 
-The reader recognizes acceptance, hand-in and failure for known quests and uses the mode and profile recorded in the same session. Missing logs leave gaps. Quest availability still follows Buddy’s prerequisites. Story choices, individual objectives, skill levels, stash contents and hideout construction still use their existing journal controls. Changes are saved to the current browser profile. Raw game logs stay on the device.
+The reader recognizes acceptance, hand-in and failure for known quests and uses the mode and profile recorded in the same session. Missing logs leave gaps. Quest availability still follows Mayotarkov’s prerequisites. Story choices, individual objectives, skill levels, stash contents and hideout construction still use their existing journal controls. Changes are saved to the current browser profile. Raw game logs stay on the device.
 
-Overwolf documents a separate quest-status feed triggered when the trader screen opens. Its public EFT documentation describes the delivered fields but does not identify their underlying source. Buddy’s reader uses the ordinary log files independently. Battlestate’s licence addresses external data retrieval, and no public exception specific to personal plaintext log readers was identified. [Overwolf EFT events](https://dev.overwolf.com/ow-electron/live-game-data-gep/supported-games/escape-from-tarkov/) · [TarkovMonitor](https://github.com/the-hideout/TarkovMonitor) · [Battlestate licence](https://www.escapefromtarkov.com/legals/license_agreement)
+Overwolf documents a separate quest-status feed triggered when the trader screen opens. Its public EFT documentation describes the delivered fields but does not identify their underlying source. Mayotarkov’s reader uses the ordinary log files independently. Battlestate’s licence addresses external data retrieval, and no public exception specific to personal plaintext log readers was identified. [Overwolf EFT events](https://dev.overwolf.com/ow-electron/live-game-data-gep/supported-games/escape-from-tarkov/) · [TarkovMonitor](https://github.com/the-hideout/TarkovMonitor) · [Battlestate licence](https://www.escapefromtarkov.com/legals/license_agreement)
 
 ## Tools
 
@@ -59,7 +59,6 @@ Overwolf documents a separate quest-status feed triggered when the trader screen
 - **Stonks** compares buying from a trader to resell on the flea, buying on the flea to sell to a trader, and buying below the usual asking price. Use **Unlocked only** to show trades whose recorded requirements your character meets. Open a locked offer for its trader tier, quest unlock and progression plan. Each trade also shows the quote time and ₽ breakdown. [Data and calculations](docs/stonks.md)
 - Compare hideout crafts by cost, net sale proceeds, profit, return on ingredient cost, hourly profit or duration. Filter by station, station level, budget or minimum return. Estimates use quoted ingredient costs, the better of trader proceeds or flea proceeds after the base fee, and the recipe's base duration. Fuel, bonuses and trader unlocks affect realized returns.
 - Plan up to five Cultist Circle offerings, compare target costs, and check one-time fixed recipes. Random rewards have no guaranteed sale value.
-- Browse sourced community meta builds and compare in-game presets by recoil, ergonomics and price. Inspect the preset components and buy offers.
 
 ## Data
 
@@ -79,7 +78,7 @@ The chapter catalogue covers PvP, PvE and Kord Breach Seasonal. Objectives with 
 
 Quest availability also uses reviewed, mode-specific TarkovTracker start conditions. Verified trader quest groups can require a count of individual completions, a complete set, or one finish from a choice of quests. Unconfirmed source rules and missing character records are identified in the dossier. Native quest rewards establish which trader unlocks at acceptance or turn-in. Completing Mechanic’s Introduction opens Jaeger. Permanent PvP and PvE use their own versions of Easy Money – Part 1 for Ref. The campaign journal also checks Tour unlocks and Lightkeeper’s access chain. Edition and previous ownership determine access to the 12 Edge of Darkness tasks. Old Patterns excludes Unheard owners, including those who upgraded. Prepare for Escape, Edge of Darkness and Unheard also waive the Prapor loyalty objective in Falling Skies. You can record Prestige separately in the character editor. Refresh the start-condition supplement with `node scripts/quest-start-reference.mjs`. [TarkovTracker’s task data](https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=regular)
 
-Standing rewards come from each mode’s quest outcomes. Their recipient can differ from the quest giver, and a single hand-in can help one trader while hurting another. The trader feed supplies the permanent loyalty thresholds. Patch 1.1.0 removed the sales-volume requirement. If a trader has no documented starting reputation, Buddy shows the earned change and lets you enter an in-game reading to establish the total. [PvP quest rewards](https://json.tarkov.dev/regular/tasks) · [Trader thresholds](https://json.tarkov.dev/regular/traders) · [Battlestate’s patch notes](https://store.steampowered.com/news/app/3932890/view/1839676055896016)
+Standing rewards come from each mode’s quest outcomes. Their recipient can differ from the quest giver, and a single hand-in can help one trader while hurting another. The trader feed supplies the permanent loyalty thresholds. Patch 1.1.0 removed the sales-volume requirement. If a trader has no documented starting reputation, Mayotarkov shows the earned change and lets you enter an in-game reading to establish the total. [PvP quest rewards](https://json.tarkov.dev/regular/tasks) · [Trader thresholds](https://json.tarkov.dev/regular/traders) · [Battlestate’s patch notes](https://store.steampowered.com/news/app/3932890/view/1839676055896016)
 
 Trader bonuses and edition-specific quests use the three mode-specific TarkovTracker edition catalogues. Unheard’s 0.50 Fence standing comes from Battlestate’s edition description. Ref and the in-raid contacts have no verified edition baseline in those tables. [TarkovTracker editions](https://tarkovtracker.org/api/tarkov/editions?gameMode=regular) · [The Unheard Edition](https://www.escapefromtarkov.com/support/knowledge/537) · [Falling Skies](https://escapefromtarkov.fandom.com/wiki/Falling_Skies)
 
@@ -89,7 +88,7 @@ The Kappa filter follows Collector and its named prerequisites through the selec
 
 The Lightkeeper tags follow the mandatory prerequisites to *Getting Acquainted* in TarkovTracker’s *To the Light* chain. Refresh this supplement with `node scripts/lightkeeper.mjs`. The importer checks all three mode catalogues and stops if their access paths differ. [Lightkeeper update](https://steamdb.info/patchnotes/25187105/) · [TarkovTracker task catalogue](https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=regular)
 
-Skill descriptions and effects supplement the feed with the game localization referenced in `public/data/skill-reference.json`. Cultist Circle mechanics and fixed recipes link to their references in the planner. Game names and assets belong to Battlestate Games. Tarkov Buddy is an unofficial companion. Local fonts and Lucide icons include their licenses in `public/`.
+Skill descriptions and effects supplement the feed with the game localization referenced in `public/data/skill-reference.json`. Cultist Circle mechanics and fixed recipes link to their references in the planner. Game names and assets belong to Battlestate Games. Mayotarkov is an unofficial companion. Local fonts and Lucide icons include their licenses in `public/`.
 
 
 ## Typography and artwork

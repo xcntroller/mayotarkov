@@ -11,7 +11,6 @@ import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, refreshSkillEditor, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
-import { renderBuilds, bindBuilds } from './builds.js';
 import { renderMaps, bindMaps, loadMaps, hasQuestMap } from './maps.js';
 import { questHeader, questLink, questLocation, questTabs } from './quest-workspace.js';
 import { renderTaskOverview, bindTaskOverview } from './task-overview.js';
@@ -39,7 +38,7 @@ const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
 const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys'];
 const navigation = [
   ['dashboard','Journal'], ['quests','Quests'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
-  ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle'], ['builds','Weapon builds']
+  ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle']
 ];
 const readyIndices = new Set();
 const loadingIndices = new Set();
@@ -153,7 +152,7 @@ function setMapParams({map,quest,scope,floor,faction},{push = false} = {}) {
   if (scope) params.set('scope',scope);
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
-  if (['pmc','scav'].includes(faction)) params.set('faction',faction);
+  if (['all','pmc','scav'].includes(faction)) params.set('faction',faction);
   const target = questLink('map',params);
   if (location.hash === target) return;
   if (push) window.history.pushState(window.history.state,'',target);
@@ -467,18 +466,18 @@ function fillLogSync() {
 }
 function renderShell() {
   shell.innerHTML = `<header class="masthead">
-    <div class="masthead-inner"><a class="brand" href="#dashboard" aria-label="Tarkov Buddy raid journal">
-      <img src="/assets/brand.svg" alt="" width="34" height="38"><span>Tarkov <em>Buddy</em></span></a>
+    <div class="masthead-inner"><a class="brand" href="#dashboard" aria-label="Mayotarkov raid journal">
+      <img src="/assets/brand.svg" alt="" width="34" height="38"><span>Mayo<em>tarkov</em></span></a>
       <label class="mode-control"><span>Mode</span><select data-mode-select aria-label="Game mode">${Object.entries(MODES).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select>${icon('chevron-down',13)}</label>
       <div class="raid-clock" title="Current in-game raid times"><span>Raid time</span><div class="clock-times" aria-label="Tarkov raid times"></div></div>
-      <div class="head-tools"><button class="global-search" data-overlay="search" aria-label="Search Tarkov Buddy">${icon('search',17)}<span>Search</span><kbd>Ctrl K</kbd></button>
+      <div class="head-tools"><button class="global-search" data-overlay="search" aria-label="Search Mayotarkov">${icon('search',17)}<span>Search</span><kbd>Ctrl K</kbd></button>
       <button class="profile-btn" data-overlay="profile" aria-label="Open local profile">${icon('user-round',16)}<span class="profile-name"></span>${icon('chevron-down',13)}</button>
       <button class="nav-toggle icon-btn" data-nav-toggle aria-controls="tool-nav" aria-expanded="false" aria-label="Toggle tools menu">${icon('menu',22)}<span class="nav-toggle-label">Tools</span></button></div>
     </div>
     <nav id="tool-nav" aria-label="Companion tools"><div class="nav-inner">${navigation.map(([id,label]) => `<a data-nav="${id}" href="#${id}">${label}</a>`).join('')}</div></nav>
   </header>
   <main id="content" class="page" tabindex="-1"></main>
-  <footer class="site-footer"><span>Tarkov Buddy</span><button data-overlay="source">Sources &amp; data</button></footer>`;
+  <footer class="site-footer"><span>Mayotarkov</span><button data-overlay="source">Sources &amp; data</button></footer>`;
   shell.setAttribute('aria-busy','false');
   content = document.querySelector('#content');
   drawClock();
@@ -495,7 +494,7 @@ function renderPage() {
   const displayedMode = pendingMode || (data ? mode : failedMode);
   const selector = shell.querySelector('[data-mode-select]');
   selector.value = displayedMode || 'regular';
-  document.title = (currentRoute === 'quests' ? questTabs[questTab] + ' · Quests' : routes[currentRoute]) + ' · ' + MODES[selector.value] + ' · Tarkov Buddy';
+  document.title = (currentRoute === 'quests' ? questTabs[questTab] + ' · Quests' : routes[currentRoute]) + ' · ' + MODES[selector.value] + ' · Mayotarkov';
   const unavailable = Boolean(pendingMode || !data);
   for (const button of shell.querySelectorAll('[data-overlay]')) button.disabled = unavailable;
   shell.querySelector('[data-overlay="source"]').textContent = MODES[selector.value] + ' data sources';
@@ -519,7 +518,7 @@ function renderPage() {
   displayedReadOnly = ctx.readOnly;
   const views = {
     hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
-    dashboard: [renderOverview,bindDebrief], companion:[renderCompanion,bindCompanion], skills: [renderProgress,bindProgress], builds: [renderBuilds,bindBuilds],
+    dashboard: [renderOverview,bindDebrief], companion:[renderCompanion,bindCompanion], skills: [renderProgress,bindProgress],
     market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
   };
   const questViews = {
@@ -604,7 +603,7 @@ function showOverlay(kind, traderId, traderMetric) {
   overlay = kind;
   let traderFocus;
   dialog.className = 'modal modal-'+kind;
-  const titles = {setup:'Set up your character',search:'Search Tarkov Buddy',profile:'Local profile',item:'Item details',source:'Sources & data','log-sync':'Game log sync'};
+  const titles = {setup:'Set up your character',search:'Search Mayotarkov',profile:'Local profile',item:'Item details',source:'Sources & data','log-sync':'Game log sync'};
   dialog.setAttribute('aria-label',titles[kind]);
   if (kind === 'setup') {
     const characterKey = storageKey;
@@ -632,7 +631,7 @@ function showOverlay(kind, traderId, traderMetric) {
   if (kind === 'item') fillItem();
   if (kind === 'log-sync') fillLogSync();
   if (kind === 'search') {
-    dialog.innerHTML = `${closeButton()}<div class="search-input-wrap">${icon('search',21)}<input type="search" aria-label="Search Tarkov Buddy" placeholder="Search Tarkov Buddy…" autofocus></div><div class="search-results">${resultList('')}</div>`;
+    dialog.innerHTML = `${closeButton()}<div class="search-input-wrap">${icon('search',21)}<input type="search" aria-label="Search Mayotarkov" placeholder="Search Mayotarkov…" autofocus></div><div class="search-results">${resultList('')}</div>`;
     dialog.querySelector('input').addEventListener('input',event => { dialog.querySelector('.search-results').innerHTML = resultList(event.target.value); });
   }
   if (kind === 'profile') {

@@ -358,8 +358,11 @@ function breakdown(ctx, group, view) {
         ${row.need.consumed === false ? '<small>Reusable equipment. The same item can serve multiple objectives.</small>' : ''}
         ${row.restrictions.length ? `<small>${ctx.esc(row.restrictions.join(' · '))}</small>` : ''}</li>`).join('')}</ul></section>`;
   }).join('');
+  const questList = byQuest.size ? `<details class="ni-quest-list" data-ni-quest-list="${ctx.esc(group.id)}"${view.openQuestList === group.id ? ' open' : ''}>
+    <summary>Quest requirements <span>${byQuest.size} ${byQuest.size === 1 ? 'quest' : 'quests'}</span></summary>
+    <div>${quests}</div></details>` : '';
   const upgrades = [...byUpgrade.values()].map(rows => upgradeDetails(ctx,rows)).join('');
-  return `<div class="ni-breakdown"><div class="ni-quest-breakdown">${quests}${upgrades}</div><div class="ni-option-panel"><h4>${group.options.length > 1 ? 'Eligible items' : 'Item details'}</h4>
+  return `<div class="ni-breakdown"><div class="ni-quest-breakdown">${questList}${upgrades}</div><div class="ni-option-panel"><h4>${group.options.length > 1 ? 'Eligible items' : 'Item details'}</h4>
     ${group.options.length > 1 ? '<p>Enter the copies you own for each eligible item.</p>' : ''}
     ${group.options.length > choicePage ? `<label class="ni-local-search">${ctx.icon('search',14)}<input aria-label="Find an eligible item" data-ni-option-search placeholder="Find an eligible item" value="${ctx.esc(view.optionsSearch)}"></label>` : ''}
     <div data-ni-options>${options(ctx,group,view)}</div></div></div>`;
@@ -443,6 +446,12 @@ export function bindNeededItems(ctx, container) {
   const output = root.querySelector('[data-ni-results]');
   for (const select of root.querySelectorAll('select[data-ni-filter]')) select.value = view[select.dataset.niFilter];
   root.addEventListener('error', event => { if (event.target.matches?.('.ni-thumb img')) event.target.hidden = true; }, true);
+  root.addEventListener('toggle', event => {
+    const details = event.target;
+    if (details.matches?.('[data-ni-quest-list]') && root.contains(details)) {
+      view.openQuestList = details.open ? details.dataset.niQuestList : '';
+    }
+  },true);
   function paint() {output.innerHTML = results(ctx,groups,view);}
   function syncSourceControls() {
     const station = root.querySelector('[data-ni-filter="station"]');
@@ -550,6 +559,7 @@ export function bindNeededItems(ctx, container) {
       output.querySelector('[data-ni-expand]')?.focus();
     } else if (d.niExpand) {
       view.expanded = view.expanded === d.niExpand ? '' : d.niExpand;
+      view.openQuestList = '';
       view.optionsSearch = ''; view.optionsLimit = choicePage; view.stockItem = '';
       const group = groups.find(g => g.id === view.expanded);
       const query = normalize(view.search);

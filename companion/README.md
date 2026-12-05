@@ -1,11 +1,11 @@
-# Tarkov Buddy desktop companion
+# Mayotarkov desktop companion
 
-The Windows companion reads visible inventory pixels when you press a shortcut. It matches icons against a local template library and uses prices and progression from your Buddy journal to show what to keep or sell.
+The Windows companion reads visible inventory pixels when you press a shortcut. It matches icons against a local template library and uses prices and progression from your Mayotarkov journal to show what to keep or sell.
 
 ## Install on Windows 10 or 11 (x64)
 
 1. Open **Journal → Desktop companion** on the website. Download the Windows companion ZIP and extract the entire folder.
-2. Double-click **Start Tarkov Buddy.cmd**. The first launch prepares a private Python environment and installs the image libraries. If Python is missing, the launcher offers to install the official Python 3.12 runtime through Windows Package Manager. Alternatively, install 64-bit Python 3.12 with Tcl/Tk from the [Python Windows downloads page](https://www.python.org/downloads/windows/) and rerun the launcher.
+2. Double-click **Start Mayotarkov.cmd**. The first launch prepares a private Python environment and installs the image libraries. If Python is missing, the launcher offers to install the official Python 3.12 runtime through Windows Package Manager. Alternatively, install 64-bit Python 3.12 with Tcl/Tk from the [Python Windows downloads page](https://www.python.org/downloads/windows/) and rerun the launcher.
 3. In the browser, export a companion file for the character and game mode you want. Where supported, linking a writable file from the journal lets the site update the same file while the page is open.
 4. Choose **Open journal file…** in the desktop app and select that JSON. The window shows the character, mode and export time. The companion checks for updates to this file before each capture. Run the launcher again to reopen the companion.
 
@@ -29,7 +29,7 @@ The companion measures repeating slot borders at the current resolution for stas
 
 - The ZIP includes a compact catalogue of visual signatures and a smaller set of item artwork. Visual matching works offline for items represented in your journal and the included library. **Settings → Download more item templates…** lets you refresh the local artwork for the current export from Tarkov.dev. A full catalogue download may take several minutes. Install Tesseract for Windows, with English recognition data, to also match visible inspect titles and readable stack counts.
 - A match score measures visual similarity. Confirm similar variants and stack counts in the review window. Amounts and character access reflect the export time shown. Each cursor result shows the age of its own flea quote. Re-export or keep the linked file current for fresh quotes. After the exported seasonal cutoff, the companion suppresses sale offers. FiR eligibility and used-item condition can also change the payout.
-- Screenshots and candidate crops stay in memory. Preferences, the last selected rectangle and optional item images live in `%LOCALAPPDATA%\TarkovBuddy\Companion`. To remove the companion, close it and delete that directory and the extracted ZIP folder.
+- Screenshots and candidate crops stay in memory. Preferences, the last selected rectangle and optional item images live in `%LOCALAPPDATA%\Mayotarkov\Companion`. To remove the companion, close it and delete that directory and the extracted ZIP folder.
 - If first-run installation fails, rerun the launcher from a terminal to see the installation output. The first dependency install and optional artwork download require internet access. Local matching uses the saved pack and installed templates.
 
 ## Run from source

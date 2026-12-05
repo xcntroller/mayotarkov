@@ -6,7 +6,7 @@ function localDay(time) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
 }
 
-// A connection belongs to this tab and one Buddy character. Closing the dialog leaves it running.
+// A connection belongs to this tab and one Mayotarkov character. Closing the dialog leaves it running.
 export function createLogSync({ character, commit, changed }) {
   let connection = null;
   let generation = 0;
@@ -141,7 +141,7 @@ export function createLogSync({ character, commit, changed }) {
       if (job === generation && character().key === current.key) await open(dir,true);
     } catch (e) {
       if (e.name !== 'AbortError' && job === generation) {
-        message = 'Folder watching is unavailable here. Choose a folder for a one-time import, or open Buddy directly in Chrome or Edge.';
+        message = 'Folder watching is unavailable here. Choose a folder for a one-time import, or open Mayotarkov directly in Chrome or Edge.';
         changed();
       }
     }

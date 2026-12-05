@@ -111,3 +111,9 @@
   .ni-summary .ni-total { grid-column:1; }.ni-summary .ni-owned { grid-column:2; }.ni-summary .ni-left { grid-column:3/5; }
   .ni-summary [data-label]::before { content:attr(data-label); display:block; color:var(--muted); font:400 .72rem/1.4 var(--body); }
 }
+
+.ni-quest-list > summary { cursor:pointer; padding:8px 0; color:var(--text); font-weight:700; }
+.ni-quest-list > summary::marker { color:var(--accent); }
+.ni-quest-list > summary span { margin-left:.5rem; color:var(--muted); font:400 .8rem/1.3 var(--mono); white-space:nowrap; }
+.ni-quest-list > div { margin:6px 0 12px; padding-left:12px; border-left:1px solid var(--line); }
+.ni-quest-list + .ni-upgrade { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }

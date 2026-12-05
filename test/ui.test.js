@@ -63,7 +63,7 @@ function browser(t, fetcher = fetchFixture, {deferSetup = true, configureWindow}
 
   return async function load(route, savedProfile, previousStorage, previousSession) {
     const window = new Window({
-      url: `https://tarkov-buddy.test/#${route}`,
+      url: `https://mayotarkov.test/#${route}`,
       settings: { disableJavaScriptFileLoading: true, enableImageFileLoading: false },
     });
     windows.push(window);
@@ -1129,6 +1129,9 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
     el.dispatchEvent(new window.Event(event,{bubbles:true}));
   };
   assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,7);
+  assert.equal(get('nav[aria-label="Quest tools"] a:last-child').dataset.questTab,'events');
+  assert.equal(window.document.querySelector('[data-nav="builds"]'),null);
+  assert.equal(get('.brand').textContent.trim(),'Mayotarkov');
   assert.equal(get('[data-quest-tab="unlock"]').getAttribute('href'),'#quests/unlock');
   assert.equal(window.document.querySelector('[data-quest-tab="items"]'),null);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
@@ -1160,6 +1163,11 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   get('[data-ni-item]').click();
   assert.match(get('dialog[open]').textContent,/Salewa/i);
   get('[data-dismiss]').click();
+  const list = get('[data-ni-quest-list]');
+  assert.equal(list.open,false);
+  assert.match(list.querySelector('summary').textContent,/\d+ quests?/);
+  list.querySelector('summary').click();
+  assert.equal(list.open,true);
   const source = get('[data-ni-quest]');
   const sourceId = source.dataset.niQuest;
   source.click();
@@ -1748,7 +1756,7 @@ test('the desktop companion is reachable from the Journal and scanner search',as
   const page=await browser(t)('dashboard');
   page.get('a[href="#companion"]').click();
   await waitForState(()=>page.window.document.querySelector('[data-rb-export]'),'Character export is available');
-  assert.equal(page.get('.rb-companion a[download]').getAttribute('href'),'/downloads/tarkov-buddy-companion.zip');
+  assert.equal(page.get('.rb-companion a[download]').getAttribute('href'),'/downloads/mayotarkov-companion.zip');
   globalSearch(page,'scanner');
   assert.equal(page.get('dialog [data-result="companion"]').dataset.kind,'Tool');
 });

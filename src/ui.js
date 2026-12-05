@@ -1,7 +1,7 @@
-const aliases = { companion:'binoculars', hideout: 'factory', 'needed-items': 'list-checks', dashboard: 'book-open', maps: 'map', quests: 'clipboard-list', skills: 'activity', market: 'shopping-cart', stonks: 'trending-up', items: 'package', crafts: 'hammer', cultist: 'circle-dot', builds: 'crosshair' };
+const aliases = { companion:'binoculars', hideout: 'factory', 'needed-items': 'list-checks', dashboard: 'book-open', maps: 'map', quests: 'clipboard-list', skills: 'activity', market: 'shopping-cart', stonks: 'trending-up', items: 'package', crafts: 'hammer', cultist: 'circle-dot' };
 export const routes = {
   dashboard: 'Raid journal', companion:'Desktop companion', maps: 'Quest map', quests: 'Quests', skills: 'Skills', market: 'Flea market', stonks:'Stonks',
-  hideout: 'Hideout', 'needed-items': 'Needed items', items: 'Item database', builds: 'Weapon builds', crafts: 'Craft calculator', cultist: 'Cultist circle'
+  hideout: 'Hideout', 'needed-items': 'Needed items', items: 'Item database', crafts: 'Craft calculator', cultist: 'Cultist circle'
 };
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 export const icon = (name, size = 18) => `<svg class="icon" width="${Number(size)}" height="${Number(size)}" aria-hidden="true" focusable="false"><use href="/icons/lucide.svg#${esc(aliases[name] || name)}"></use></svg>`;

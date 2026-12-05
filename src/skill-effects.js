@@ -153,6 +153,37 @@ export function skillGuide(id) {
   return Object.hasOwn(guide,id) ? guide[id] : null;
 }
 
+const seasonalStarts = {
+  TroubleShooting: ['tap-rack-roll', 'Tap, Rack, Roll', 40],
+  Crafting: ['fast-crafting', 'Fast Crafting', 40],
+  Search: ['kleptomaniac', 'Kleptomaniac', 40],
+  Sniper: ['the-tarkov-shooter', 'The Tarkov Shooter', 51],
+  Endurance: ['hercules', 'Hercules', 20],
+  Strength: ['hercules', 'Hercules', 20],
+};
+
+export function seasonalSkill(modifiers, id) {
+  const start = seasonalStarts[id];
+  const boosted = start && modifiers?.has(start[0]);
+  const average = modifiers?.has('average');
+  const conflict = Boolean(average && boosted);
+  const fixed = Boolean(average && !conflict);
+  const notes = [];
+  if (boosted) notes.push(start[1] + ' starts this skill at level ' + start[2] + '.');
+  if (average) notes.push('Average sets all skills to level 30 and prevents further training.');
+  if (conflict) notes.push('These starting levels conflict. Record the level shown in game.');
+  if (boosted && ['Crafting','Search'].includes(id)) notes.push(start[1] + ' gives +100% training speed for this skill.');
+  if (id === 'Charisma' && modifiers?.has('personality-vacuum')) notes.push('Personality Vacuum prevents Charisma from increasing.');
+  return {start:conflict ? null : fixed ? 30 : boosted ? start[2] : null, fixed, conflict, notes};
+}
+
+export function seasonSkillLevel(modifiers, recordedLevels, skillId) {
+  const rule = seasonalSkill(modifiers, skillId);
+  if (rule.fixed) return rule.start;
+  const measured = recordedLevels?.[skillId];
+  return Number.isInteger(measured) ? Math.min(ELITE_LEVEL, Math.max(0, measured)) : rule.start;
+}
+
 function percent(value) {
   const magnitude = Number(Math.abs(value).toFixed(2));
   return (value < 0 ? '−' : value > 0 ? '+' : '') + magnitude + '%';

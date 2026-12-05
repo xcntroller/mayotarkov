@@ -63,10 +63,10 @@ function archiveUrl(r) {
   return r?.directory ? 'https://github.com/sp-tarkov/server-csharp/blob/' + survey.source.revision + '/' + survey.source.locationPath + r.directory + '/base.json' : null;
 }
 
-function exitOption(map,exit,spawn,r,confirmed) {
+function exitOption(map,exit,spawn,r,confirmed,modifiers) {
   const match = r.assignments[exit.nameKey];
   const listed = confirmed.has(exit.id);
-  if (exit.faction === 'scav') return null;
+  if (exit.faction === 'scav' && !(listed && modifiers?.has('friends-extract'))) return null;
   if (!['pmc','shared'].includes(exit.faction) && !match?.pmcReference && !listed) return null;
   const matchesSide = Boolean(spawn.entryPoint && match?.entries.includes(spawn.entryPoint));
   if (spawn.entryPoint && match && !matchesSide && !listed) return null;
@@ -79,6 +79,8 @@ function exitOption(map,exit,spawn,r,confirmed) {
   if (listed) {
     status = 'listed';
     label = 'Listed on your PMC';
+  } else if (modifiers) {
+    label = 'Tough Times · confirm this exit on your in-raid list';
   } else if (matchesSide && ordinary) {
     status = 'assigned';
     label = 'Expected for this spawn · check your extract list';
@@ -210,7 +212,7 @@ function exitObjectivesFor(option,objectives,exitsById) {
   return {matchingExitObjectives,deferredExitObjectives};
 }
 
-export function raidRoute(map,{mode,spawnId,objectives=[],confirmedExitIds=[],unavailableExitIds=[],preferredExitId=null}={}) {
+export function raidRoute(map,{mode,spawnId,objectives=[],confirmedExitIds=[],unavailableExitIds=[],preferredExitId=null,seasonModifiers=null}={}) {
   const spawn = spawnPoints(map,mode).find(p => p.id === spawnId) || null;
   const unique = [...new Map(objectives.filter(o => o?.id && (!o.mapId || o.mapId === map?.id)).map(o => [o.id,o])).values()];
   const namedExits = unique.filter(o => Array.isArray(o.requiredExitIds));
@@ -222,7 +224,7 @@ export function raidRoute(map,{mode,spawnId,objectives=[],confirmedExitIds=[],un
   const origin = {...spawn,type:'spawn'};
   const r = record(map,mode), confirmed = new Set(confirmedExitIds), unavailable = new Set(unavailableExitIds);
   const exits = (map.extracts || []).filter(e => !unavailable.has(e.id))
-    .map(e => exitOption(map,e,spawn,r,confirmed)).filter(Boolean);
+    .map(e => exitOption(map,e,spawn,r,confirmed,mode === 'seasonal' ? seasonModifiers : null)).filter(Boolean);
   for (const e of exits) {
     Object.assign(e,exitObjectivesFor(e,namedExits,exitsById));
     const located = finitePoint(e.exit);

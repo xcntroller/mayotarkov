@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -154,7 +155,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def reply(self, status, data, **extra):
-        raw = encoded(data)
+        self.reply_json(status, encoded(data), **extra)
+
+    def reply_json(self, status, raw, **extra):
         self.headers_for(status, "application/json; charset=utf-8", len(raw), **extra)
         if self.command != "HEAD":
             self.wfile.write(raw)
@@ -316,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, store.revoke_squad_room_invite())
             return
         if path == "/squad/members" and method == "GET":
-            self.reply(200, store.squad_members())
+            self.reply_json(200, store.squad_members())
             return
         if path == "/squad/members" and method == "POST":
             self.reply(200, store.create_squad_member(self.body(4096)))
@@ -431,7 +434,7 @@ def main():
         with open(args.output, "xb"):
             pass
         try:
-            with Store(args.data).db() as source, sqlite3.connect(args.output) as target:
+            with Store(args.data).db() as source, closing(sqlite3.connect(args.output)) as target:
                 source.backup(target)
         except BaseException:
             Path(args.output).unlink(missing_ok=True)

@@ -2,11 +2,12 @@
 
 A personal Escape from Tarkov journal for PvP, PvE and Seasonal. Track quests, their keys and hideout upgrades, plan a raid around your available objectives, and price the items you bring home. The Windows companion scans a selected inventory region and sends game-log updates you approve.
 
-## Host on a Raspberry Pi 5
+## Self-host with Docker Compose
 
-On 64-bit Raspberry Pi OS with Docker Compose, download `compose.yaml` and `mayotarkov-linux-arm64.tar.gz` from the same release into a directory on the Pi. [Releases](https://github.com/xcntroller/mayotarkov/releases)
+The stable release includes standalone images for 64-bit Raspberry Pi OS (ARM64) and x86-64 Linux (AMD64). Download `compose.yaml`, `SHA256SUMS`, and the image archive for your architecture from the same release. The commands below use the Pi archive. [Latest release](https://github.com/xcntroller/mayotarkov/releases/latest)
 
 ```sh
+sha256sum --ignore-missing --check SHA256SUMS
 docker load -i mayotarkov-linux-arm64.tar.gz
 docker compose up -d --no-build --pull never
 docker compose exec journal python -m server.app owner-key

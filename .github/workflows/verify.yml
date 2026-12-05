@@ -1,0 +1,70 @@
+name: Verify Mayotarkov
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-fund
+      - run: npm audit --audit-level=high
+      - run: npm test
+        env:
+          # The browser fixtures hold multiple full game catalogues in memory.
+          NODE_OPTIONS: --max-old-space-size=4096
+      - run: npm run build
+      - run: python3 -m unittest discover -s server/tests
+
+  standalone:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and package the standalone images
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker compose build
+          mkdir release
+          cp compose.yaml release/
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          journal="mayotarkov/journal:$version"
+          https="mayotarkov/https:$version"
+          test "$(docker image inspect "$journal" --format '{{.Architecture}}')" = "$ARCH"
+          test "$(docker image inspect "$https" --format '{{.Architecture}}')" = "$ARCH"
+          docker image save "$journal" "$https" | gzip -n > "release/mayotarkov-linux-$ARCH.tar.gz"
+          docker image rm "$journal" "$https"
+          docker image load -i "release/mayotarkov-linux-$ARCH.tar.gz"
+          container=$(docker create "$journal")
+          docker cp "$container:/app/dist/downloads/mayotarkov-companion.zip" release/
+          docker rm "$container"
+      - name: Test HTTPS hosting from the downloaded bundle
+        run: python3 test/e2e/compose_smoke.py release/compose.yaml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: standalone-linux-${{ matrix.arch }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7

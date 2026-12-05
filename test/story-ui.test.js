@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { setQuestChoices } from './helpers/quest-filters.js';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { bindQuests, focusQuest, renderQuests } from '../src/quests.js';
@@ -68,7 +69,7 @@ test('side and story catalogues retain separate filters, counts and selections p
   assert.equal(get('[data-quest-total]').textContent, '2');
   assert.equal(get('[data-search]').value, '');
   assert.equal(get('[data-quest-select]').dataset.questSelect, story.id, 'Chapters initially follow the source order');
-  assert.equal(container.querySelector('[data-q-filter="trader"]'), null);
+  assert.equal(container.querySelector('[data-qf-field="trader"]'), null);
   search('After dawn');
   get('[data-quest-select="next"]').click();
   assert.equal(ctx.linkedQuest, nextChapter.id);
@@ -148,9 +149,7 @@ test('side dossiers and index filter confirmed goal requirements and sync select
   ];
   ctx.rerender();
   function filter(goal) {
-    const select = get('[data-q-filter="goal"]');
-    select.value = goal;
-    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    setQuestChoices(container,'goal',goal);
   }
   filter('kappa');
   assert.equal(container.querySelectorAll('[data-quest-select]').length, 1);
@@ -163,10 +162,10 @@ test('side dossiers and index filter confirmed goal requirements and sync select
   assert.equal(get('[data-quest-select]').dataset.questSelect, 'to-the-light');
   assert.equal(get('.q-dossier .q-goal-tag').title, 'Required for Lightkeeper access');
   navigate('storyline');
-  assert.equal(container.querySelector('[data-q-filter="goal"]'), null);
+  assert.equal(container.querySelector('[data-qf-field="goal"]'), null);
   assert.equal(container.querySelector('.q-goal-tag'), null);
   navigate('side');
-  assert.equal(get('[data-q-filter="goal"] option[selected]').value, 'lightkeeper');
+  assert.equal(get('[data-qf-check="goal"]:checked').value, 'lightkeeper');
 });
 
 test('a side requirement links to its chapter and the recorded step replaces manual confirmation', t => {
@@ -226,9 +225,7 @@ test('secondary filters stay visible in the summary after collapsing and remain 
   const panel = get('[data-q-extra]');
   assert.equal(panel.open,false);
   panel.open = true;
-  const map = get('[data-q-filter="map"]');
-  map.value = 'Customs';
-  map.dispatchEvent(new window.Event('change',{bubbles:true}));
+  setQuestChoices(panel,'map','Customs');
   panel.open = false;
   assert.equal(get('[data-q-extra-count]').textContent,'(1)');
   assert.equal(get('[data-quest-select]').textContent.includes('Supply request'),true);
@@ -236,5 +233,5 @@ test('secondary filters stay visible in the summary after collapsing and remain 
   assert.equal(get('[data-q-extra-count]').textContent,'');
   navigate('side');
   assert.equal(get('[data-q-extra-count]').textContent,'(1)');
-  assert.equal(get('[data-q-filter="map"] option[selected]').value,'Customs');
+  assert.equal(get('[data-qf-check="map"]:checked').value,'Customs');
 });

@@ -1,12 +1,13 @@
+import { bindQuestFilters, hasQuestFilters, matchesQuestFields, matchesQuestStatus, newQuestFilters, renderQuestFilters } from './quest-filters.js';
 import { questAvailability } from './availability.js';
-import { countsForProgress, goalNote, goalOptions, goalTags, matchesGoal, matchesStatus, statusMark, statusOptions, statusRank } from './quest-labels.js';
+import { countsForProgress, goalNote, goalTags, statusMark, statusRank } from './quest-labels.js';
 
 const rowLimit = 8;
 const views = new Map();
 
 function viewFor(ctx) {
   const key = ctx.data.source?.season?.id || ctx.mode || ctx.data.source?.mode || 'regular';
-  if (!views.has(key)) views.set(key, { query: '', scope: 'all', goal: 'all', expanded: null, limits: new Map() });
+  if (!views.has(key)) views.set(key, { ...newQuestFilters(), expanded: null, limits: new Map() });
   return views.get(key);
 }
 
@@ -17,7 +18,7 @@ function traderGroups(ctx, view, availability) {
   const byTrader = new Map();
   let total = 0, finished = 0;
   for (const q of roster) {
-    if (!matchesGoal(q, view.goal)) continue;
+    if (!matchesQuestFields(q,view)) continue;
     const trader = q.trader || 'Unknown trader';
     if (query && ![q.name, trader].some(value => value.toLowerCase().includes(query))) continue;
     const status = availability.get(q.id)?.status;
@@ -31,7 +32,7 @@ function traderGroups(ctx, view, availability) {
     }
     if (status === 'completed') finished++;
     if (['available', 'active', 'completed'].includes(status)) group[status]++;
-    if (!matchesStatus(view.scope, status, tracked.has(q.id))) continue;
+    if (!matchesQuestStatus(view,status,tracked.has(q.id))) continue;
     group.tasks.push({ q, status, rank: statusRank(status, tracked.has(q.id)) });
   }
   const groups = [...byTrader.values()].filter(group => group.tasks.length).sort((a, b) => a.trader.localeCompare(b.trader));
@@ -45,10 +46,6 @@ function traderGroups(ctx, view, availability) {
     view.expanded = new Set(first ? [first.trader] : []);
   }
   return { groups, roster, total, finished, matched };
-}
-
-function options(ctx, choices, current) {
-  return choices.map(([value, name]) => `<option value="${ctx.esc(value)}"${value === current ? ' selected' : ''}>${ctx.esc(name)}</option>`).join('');
 }
 
 function taskRows(ctx, group, view, index) {
@@ -83,7 +80,7 @@ function groupList(ctx, view, availability) {
   const coverage = goalNote(ctx, roster, view.goal);
   const summary = groups.length ? `${matched} ${matched === 1 ? 'task' : 'tasks'} across ${groups.length} ${groups.length === 1 ? 'trader' : 'traders'}`
     : 'No matching tasks';
-  const reset = view.query || view.scope !== 'all' || view.goal !== 'all';
+  const reset = hasQuestFilters(view);
   const faction = ['USEC', 'BEAR'].includes(ctx.state.faction) ? ctx.state.faction + ' · ' : '';
   return `<div class="to-results-head"><span role="status">${summary}</span>${total ? `<span>${faction}${finished} / ${total} completed</span>` : ''}</div>
     ${coverage ? `<p class="to-coverage">${coverage}</p>` : ''}
@@ -94,9 +91,7 @@ function groupList(ctx, view, availability) {
 export function renderTaskOverview(ctx) {
   const view = viewFor(ctx);
   return `<section class="task-overview" aria-labelledby="to-title"><h2 class="q-view-title" id="to-title">Task overview</h2>
-    <div class="to-toolbar"><label class="to-search">${ctx.icon('search', 17)}<input type="search" aria-label="Search tasks or traders" placeholder="Search tasks or traders…" data-to-search value="${ctx.esc(view.query)}"></label>
-    <label class="q-filter"><span>Status</span><select data-to-filter="scope">${options(ctx, statusOptions, view.scope)}</select>${ctx.icon('chevron-down',14)}</label>
-    <label class="q-filter"><span>Progression goal</span><select data-to-filter="goal">${options(ctx, goalOptions, view.goal)}</select>${ctx.icon('chevron-down',14)}</label></div>
+    ${renderQuestFilters(ctx,view,ctx.data.quests.filter(q => (q.kind ?? 'side') === 'side'),'overview')}
     <div data-to-results>${groupList(ctx, view, ctx.availability || questAvailability(ctx.data, ctx.state))}</div></section>`;
 }
 
@@ -110,21 +105,14 @@ export function bindTaskOverview(ctx, container) {
     availability ??= ctx.availability || questAvailability(ctx.data, ctx.state);
     results.innerHTML = groupList(ctx, view, availability);
   }
-  function filter(key, value) {
-    view[key] = value;
+  const syncFilters = bindQuestFilters(root,view,() => {
     view.expanded = null;
     view.limits.clear();
     redraw();
-  }
+  });
   root.addEventListener('error', event => {
     if (event.target.matches?.('.to-portrait img')) event.target.hidden = true;
   }, true);
-  root.addEventListener('input', event => {
-    if (event.target.matches('[data-to-search]')) filter('query', event.target.value);
-  });
-  root.addEventListener('change', event => {
-    if (event.target.dataset.toFilter) filter(event.target.dataset.toFilter, event.target.value);
-  });
   root.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -142,10 +130,11 @@ export function bindTaskOverview(ctx, container) {
       redraw();
       root.querySelectorAll(`#${groupId} [data-to-quest]`)[previous]?.focus({ preventScroll: true });
     } else if ('toReset' in button.dataset) {
-      Object.assign(view, { query: '', scope: 'all', goal: 'all', expanded: null });
+      Object.assign(view, { ...newQuestFilters(), expanded: null });
       view.limits.clear();
       root.querySelector('[data-to-search]').value = '';
-      for (const select of root.querySelectorAll('[data-to-filter]')) select.value = view[select.dataset.toFilter];
+      root.querySelector('[data-q-extra]').open = false;
+      syncFilters();
       redraw();
       root.querySelector('[data-to-search]').focus();
     }

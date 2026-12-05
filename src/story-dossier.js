@@ -1,3 +1,4 @@
+import { storyStepAvailability, storyStepSources } from './story-steps.js';
 import { editionObjectiveWaiver } from './editions.js';
 import { chapterChoices, recordStoryChoice, storyChapterNotes, storyChoiceImpact, storyObjectiveRoute } from './story-choices.js';
 
@@ -61,7 +62,11 @@ function decision(ctx, chapter, group, steps, renderSteps) {
   </fieldset>`;
 }
 
-export function storySteps(ctx, chapter, renderSteps) {
+export function storySteps(ctx, chapter, renderChecklist, chapterAvailability) {
+  const availability = storyStepAvailability(chapter, ctx.state, chapterAvailability || ctx.availability?.get(chapter.id));
+  const renderSteps = (steps, grouped) => renderChecklist(steps.map(o => ({
+    ...o, stepAvailability:availability.get(o.id),
+  })), grouped);
   const { esc, state } = ctx;
   const steps = chapter.objectives || [];
   const groups = chapterChoices(state, chapter.id);
@@ -74,7 +79,7 @@ export function storySteps(ctx, chapter, renderSteps) {
     return (!member || !member.group.conflict && member.group.selected === member.option.id)
       && !editionObjectiveWaiver(state, chapter.id, step.id) && !route.locked && !route.pendingPath;
   });
-  const checked = counted.filter(o => state.completedObjectives?.[chapter.id]?.includes(o.id)).length;
+  const checked = counted.filter(o => availability.get(o.id)?.status === 'completed').length;
   const ending = groups.find(group => group.id === 'ticket-ending');
   const sections = new Map((ending?.sharedObjectiveIds || []).map(id => [id, 'Shared ending steps']));
   for (const section of groups.flatMap(group => group.conditionalSections || [])) {
@@ -119,6 +124,7 @@ export function storySteps(ctx, chapter, renderSteps) {
     ${counted.length ? `<progress value="${checked}" max="${counted.length}" aria-label="Checked chapter steps"></progress>` : ''}
     ${chapter.referenceCoverage?.partial ? '<p class="q-branch-note">The chapter source lists only some objectives.</p>' : ''}
     ${chapter.branching && !groups.length && !choices.notes.length ? '<p class="q-branch-note">This chapter has alternative paths. Check the steps you took.</p>' : ''}
+    <details class="q-choice-evidence"><summary>How step availability is checked</summary><p>Steps open when you record their prerequisites. Parallel tasks can open together. For a step with unpublished prerequisites, confirm it is listed in your in-game journal to include it in raid planning. You can record earlier progress directly.</p>${references(ctx,storyStepSources(chapter))}</details>
     ${decisions}${notes}${timeline.join('') || '<p class="q-note">No objectives listed.</p>'}</section>`;
 }
 

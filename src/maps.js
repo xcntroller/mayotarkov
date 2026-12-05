@@ -1,5 +1,6 @@
 import { objectiveCounter } from './objective-counter.js';
-import { storyObjectiveRoute } from './story-choices.js';
+import { storyStepAvailability } from './story-steps.js';
+import { objectiveMapNames } from './objective-maps.js';
 import { focusQuest, objectiveDone } from './quests.js';
 import { MODES, questMapFile } from './modes.js';
 import { statusNames } from './quest-labels.js';
@@ -48,13 +49,14 @@ export function loadMaps(mode = 'regular', seasonId) {
   return requests.get(key);
 }
 
-function mapObjectiveIds(quest, state) {
-  if (quest?.kind !== 'story' || !state) return null;
-  return new Set(quest.objectives.filter(o => !storyObjectiveRoute(state,quest.id,o).locked).map(o => o.id));
+function mapObjectiveIds(quest, state, chapterStatus) {
+  if (quest?.kind !== 'story') return null;
+  const steps = storyStepAvailability(quest,state || {},chapterStatus);
+  return new Set([...steps].filter(([,step]) => step.available).map(([id]) => id));
 }
 const matchesQuest = (point, id, allowed) => point.questId === id && (!allowed || allowed.has(point.objectiveId));
 const hasPosition = (map, id, allowed) => map.locations.some(p => matchesQuest(p,id,allowed) && validPoint(p));
-const hasMapAssignment = (map, id, allowed) => map.unpositioned?.some(p => (p.kind === 'story-map' || p.kind === 'supplement-map') && matchesQuest(p,id,allowed));
+const hasMapAssignment = (map, id, allowed) => map.unpositioned?.some(p => (p.kind === 'story-map' || p.kind === 'supplement-map' || p.kind === 'objective-map') && matchesQuest(p,id,allowed));
 const mergedAtlases = new WeakMap();
 
 // The community survey uses native game X/Z. Its floor indices do not identify our calibrated layers.
@@ -75,7 +77,19 @@ function mapsWithCatalog(atlas, quests) {
   if (!atlas || !quests) return atlas?.maps;
   const cached = mergedAtlases.get(atlas);
   if (cached?.quests === quests) return cached.maps;
-  const supplemental = quests.filter(q => q.kind === 'story' || q.kind === 'event' || q.supplement === 'lightkeeper');
+  const assignments = new Map(), objectiveMaps = new Map();
+  for (const q of quests) {
+    for (const o of q.objectives || []) {
+      if (o.type === 'section') continue;
+      const names = objectiveMapNames(q,o);
+      if (!names.length) continue;
+      objectiveMaps.set(q.id + '/' + o.id,names);
+      for (const name of names) {
+        if (!assignments.has(name)) assignments.set(name,[]);
+        assignments.get(name).push([q,o]);
+      }
+    }
+  }
   const aliases = new Map(quests.filter(q => q.providerId).map(q => [q.providerId, q]));
   function identify(row) {
     const quest = aliases.get(row.questId);
@@ -85,22 +99,53 @@ function mapsWithCatalog(atlas, quests) {
   }
   const maps = atlas.maps.map(plan => {
     const map = aliases.size ? {...plan, locations:plan.locations.map(identify), unpositioned:plan.unpositioned?.map(identify)} : plan;
-    const locations = [], unpositioned = [];
-    for (const chapter of supplemental) {
-      for (const objective of chapter.objectives) {
-        if (objective.type === 'section' || !objective.maps?.includes(map.name)) continue;
-        if (map.locations.some(p => p.questId === chapter.id && p.objectiveId === objective.id)) continue;
-        const key = {questId:chapter.id, objectiveId:objective.id};
-        const shapes = (objective.points || []).filter(p => p.map === map.name).map(p => projectStoryShape(map,p)).filter(Boolean);
-        if (!shapes.length) unpositioned.push({...key, kind:chapter.kind === 'story' ? 'story-map' : 'supplement-map'});
-        for (const shape of shapes) locations.push({...key, ...shape, floorIds:[], elevation:null});
+    const key = row => row.questId + '/' + row.objectiveId;
+    // The provider also attaches unplaced rows to the parent quest's map.
+    // Prefer a more specific assignment when the objective supplies one.
+    const existing = (map.unpositioned || []).flatMap(row => {
+      const specific = objectiveMaps.get(key(row));
+      if (row.kind !== 'quest-map' || !specific) return [row];
+      return specific.includes(map.name) ? [{...row,kind:'objective-map'}] : [];
+    });
+    const places = [...map.locations];
+    const missing = [...existing];
+    const placed = new Set(places.map(key)), listed = new Set(existing.map(key));
+    for (const [q,o] of assignments.get(map.name) || []) {
+      const row = {questId:q.id, objectiveId:o.id};
+      if (placed.has(key(row))) continue;
+      const shapes = (o.points || []).filter(p => p.map === map.name).map(p => projectStoryShape(map,p)).filter(Boolean);
+      for (const shape of shapes) places.push({...row, ...shape, floorIds:[], elevation:null});
+      if (!shapes.length && !listed.has(key(row))) {
+        const kind = q.kind === 'story' ? 'story-map' : q.supplement || q.kind === 'event' ? 'supplement-map' : 'objective-map';
+        missing.push({...row,kind});
       }
     }
-    if (!locations.length && !unpositioned.length) return map;
-    return {...map, locations:[...map.locations,...locations], unpositioned:[...(map.unpositioned || []),...unpositioned]};
+    return {...map, locations:places, unpositioned:missing};
   });
   mergedAtlases.set(atlas, {quests, maps});
   return maps;
+}
+const sweepIndexes = new WeakMap();
+
+// Index only objective-specific atlas evidence. A row marked quest-map is a
+// display fallback for the whole task and cannot establish where a step works.
+export function sweepMapIndex(mode, seasonId) {
+  const atlas = cachedAtlas(mode,seasonId);
+  if (!atlas) return null;
+  if (!sweepIndexes.has(atlas)) {
+    const index = new Map();
+    for (const map of atlas.maps) {
+      const positions = (map.locations || []).filter(validPoint);
+      const assignments = (map.unpositioned || []).filter(row => ['objective-map','story-map','supplement-map'].includes(row.kind));
+      for (const row of [...positions,...assignments]) {
+        const key = row.questId + '/' + row.objectiveId;
+        if (!index.has(key)) index.set(key,new Set());
+        index.get(key).add(map.name);
+      }
+    }
+    sweepIndexes.set(atlas,index);
+  }
+  return sweepIndexes.get(atlas);
 }
 function mapEligible(availability, id) {
   if (!availability) return true;
@@ -119,7 +164,7 @@ function inQuestScope(id, availability, scope, tracked) {
 export function hasQuestMap(id, mode = 'regular', seasonId, quests, availability, state) {
   const quest = quests?.find(q => q.id === id);
   if (quest?.kind === 'event' && availability?.get(id)?.eventStatus !== 'active') return false;
-  const allowed = mapObjectiveIds(quest,state);
+  const allowed = mapObjectiveIds(quest,state,availability?.get(id));
   return mapEligible(availability,id) && Boolean(mapsWithCatalog(cachedAtlas(mode, seasonId), quests)?.some(map => hasPosition(map,id,allowed) || hasMapAssignment(map,id,allowed)));
 }
 const mapsFor = ctx => mapsWithCatalog(cachedAtlas(ctx.mode || 'regular', ctx.data.source?.season?.id), ctx.data.quests);
@@ -184,7 +229,7 @@ function chooseMap(ctx) {
     const starterMap = maps.find(m => m.slug === 'ground-zero') || maps[0];
     const requested = maps.find(m => m.slug === slug || m.id === slug || m.name === slug);
     const ordered = [starterMap, ...maps.filter(m => m !== starterMap)];
-    const allowed = mapObjectiveIds(quest && ctx.data.quests.find(q => q.id === quest),ctx.state);
+    const allowed = mapObjectiveIds(quest && ctx.data.quests.find(q => q.id === quest),ctx.state,ctx.availability?.get(quest));
     const questMap = quest && (ordered.find(m => hasPosition(m,quest,allowed)) || ordered.find(m => hasMapAssignment(m,quest,allowed)));
     const previous = switching && maps.find(m => m.id === view.mapId);
     const map = requested || questMap || previous || starterMap;
@@ -220,13 +265,16 @@ function mapRecords(ctx) {
   const tracked = new Set(ctx.state.trackedQuests);
   const quests = new Map(ctx.data.quests.filter(q => currentQuest(q,ctx.data) && inQuestScope(q.id,availability,view.scope,tracked)).map(q => [q.id, q]));
   const questGroups = new Map();
+  const eligibleStory = new Map([...quests.values()].filter(q => q.kind === 'story')
+    .map(q => [q.id,storyStepAvailability(q,ctx.state,availability?.get(q.id))]));
   function record(row, index) {
     const quest = quests.get(row.questId);
     const objective = quest?.objectives?.find(o => o.id === row.objectiveId);
-    if (!objective || quest.kind === 'story' && storyObjectiveRoute(ctx.state,quest.id,objective).locked) return;
+    const story = eligibleStory.get(row.questId);
+    if (!objective || story && !story.get(objective.id)?.available) return;
     if (!questGroups.has(quest.id)) questGroups.set(quest.id, {quest, byObjective: new Map()});
     const group = questGroups.get(quest.id).byObjective;
-    if (!group.has(objective.id)) group.set(objective.id, {objective, points: []});
+    if (!group.has(objective.id)) group.set(objective.id, {objective, points: [], requiredOnPath:story?.get(objective.id)?.requiredOnPath});
     if (index >= 0 && validPoint(row)) group.get(objective.id).points.push(index);
   }
   map.locations.forEach(record);
@@ -396,7 +444,7 @@ function selection(ctx, model) {
     <button type="button" class="btn qm-open-quest" data-qm-open="${ctx.esc(quest.id)}">${ctx.icon('clipboard-list',15)} Open quest</button>
     ${indices.length > 1 ? `<button type="button" class="qm-next-point" data-qm-cycle>Next objective here (${indices.indexOf(view.point) + 1}/${indices.length})</button>` : ''}</section>`;
 }
-function objectiveEntry(ctx, model, quest, {objective, points}) {
+function objectiveEntry(ctx, model, quest, {objective, points, requiredOnPath}) {
   const done = objectiveDone(ctx.state, quest.id, objective, quest.kind);
   const selected = points.includes(view.point);
   const description = objective.description || 'Objective';
@@ -411,7 +459,7 @@ function objectiveEntry(ctx, model, quest, {objective, points}) {
   }).join('');
   return `<li class="qm-objective-row${selected ? ' is-selected' : ''}${done ? ' is-done' : ''}" data-qm-objective="${ctx.esc(objective.id)}">
     <div class="qm-objective"><span class="qm-objective-mark" role="img" aria-label="${done ? 'Completed' : 'Incomplete'}">${ctx.icon(done ? 'circle-check' : points.length ? 'target' : 'circle-help',15)}</span><strong>${ctx.esc(description + quantity)}</strong></div>
-    ${done || objective.optional || counter ? `<span class="qm-objective-state">${[counter, done && 'Completed', objective.optional && 'Optional'].filter(Boolean).join(' · ')}</span>` : ''}
+    ${done || objective.optional || counter ? `<span class="qm-objective-state">${[counter, done && 'Completed', requiredOnPath ? 'Required on the selected path' : objective.optional && 'Optional'].filter(Boolean).join(' · ')}</span>` : ''}
     ${objectiveKeys(ctx,model.items,quest,objective,model.map)}
     ${locations ? `<div class="qm-locations">${locations}</div>` : ''}</li>`;
 }
@@ -681,7 +729,7 @@ export function bindMaps(ctx, container) {
       if (map) setMap(map);
     } else if (key === 'quest') {
       const id = event.target.value;
-      selectQuest(activeMap(),mapEligible(ctx.availability,id) ? id : '',mapObjectiveIds(ctx.data.quests.find(q => q.id === id),ctx.state));
+      selectQuest(activeMap(),mapEligible(ctx.availability,id) ? id : '',mapObjectiveIds(ctx.data.quests.find(q => q.id === id),ctx.state,ctx.availability?.get(id)));
       resetCamera();
     }
     else if (key === 'floor') { view.floor = event.target.value; view.point = -1; view.extractId = ''; }

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { setQuestChoices } from './helpers/quest-filters.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
@@ -105,6 +106,7 @@ function browser(t, fetcher = fetchFixture, {deferSetup = true, configureWindow}
 const sideTasks = data => data.quests.filter(q => q.kind === 'side');
 
 function setQuestFilter(page, key, value) {
+  if (key !== 'sort') return setQuestChoices(page.window.document,key,value);
   const select = page.get(`[data-q-filter="${key}"]`);
   select.value = value;
   select.dispatchEvent(new page.window.Event('change', { bubbles: true }));
@@ -173,11 +175,11 @@ test('first visit requires faction and edition to save, and the saved choices sh
     return reloaded.get('.to-results-head [role="status"]').textContent;
   };
   assert.match(search(bear.name),/^2 tasks across/);
-  selectField(reloaded,'[data-to-filter="scope"]','unavailable');
+  setQuestChoices(reloaded.window.document,'scope','unavailable');
   assert.match(search(usec.name),/^1 task across/);
-  selectField(reloaded,'[data-to-filter="scope"]','remaining');
+  setQuestChoices(reloaded.window.document,'scope','remaining');
   assert.match(search(usec.name),/No matching tasks/);
-  selectField(reloaded,'[data-to-filter="scope"]','all');
+  setQuestChoices(reloaded.window.document,'scope','all');
   search('');
   const quality = regular.quests.find(q => q.name === 'Quality Standard');
   reloaded.window.location.hash = '#quests/side?quest=' + quality.id;
@@ -313,8 +315,8 @@ test('Jaeger stays browsable while Introduction controls his inferred loyalty le
     await window.happyDOM.waitUntilComplete();
   };
   const autoLabel = field => field.querySelector('option[value=""]').textContent;
-  assert.equal(get('[data-to-filter="scope"]').value,'all');
-  assert.equal(window.document.querySelector('[data-to-filter="scope"] option[value="roster"]'),null);
+  assert.equal(get('[data-qf-all="scope"]').getAttribute('aria-pressed'),'true');
+  assert.equal(window.document.querySelector('[data-qf-check="scope"][value="roster"]'),null);
   assert.ok(get('[data-to-trader="Jaeger"]'));
   let level = openTrader();
   assert.equal(level.value,'');
@@ -1103,7 +1105,7 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
   assert.equal(window.document.querySelector('[data-quest-tab="items"]'),null);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
   for (const [goal,tasks] of [['kappa',12],['kappa-options',29],['lightkeeper',9]]) {
-    filter('[data-to-filter="goal"]',goal);
+    setQuestChoices(window.document,'goal',goal);
     assert.match(get('.to-results-head [role="status"]').textContent,new RegExp('^'+tasks+' tasks'));
   }
   const group = get('[data-to-trader="Mechanic"]');
@@ -2066,6 +2068,35 @@ test('an unavailable Counteraction record can be cleared without changing anothe
   assert.deepEqual(record.trackedQuests,[q.id]);
   assert.match(corrected.get('.q-dossier-head').textContent,/Unavailable/);
   assert.equal(corrected.window.document.querySelector('[data-clear-unavailable],.q-dossier [data-active],.q-dossier [data-complete]'),null);
+});
+
+test('Side tasks combines active and available, keeps filters while browsing a dossier and offers the same quick choice in Storyline', async t => {
+  const {regular}=await gameDataByMode();
+  const shortage=regular.quests.find(q => q.slug === 'shortage' && q.kind === 'side');
+  const page=await browser(t)('quests/side',{faction:'USEC',edition:'standard',level:12,activeQuests:[shortage.id],trackedQuests:[shortage.id]});
+  const {get,window}=page, document=window.document;
+  assert.ok(document.querySelector('[data-qf-toolbar]'),document.querySelector('main')?.textContent);
+  get('[data-qf-preset="ready"]').click();
+  const statuses=()=>[...document.querySelectorAll('.q-row .q-status')].map(el => el.textContent.trim());
+  assert.deepEqual(new Set(statuses()),new Set(['Active','Available']));
+  setQuestChoices(document,'scope','active','available','tracked');
+  assert.deepEqual(statuses(),['Active']);
+  get('[data-quest-select]').click();
+  assert.equal(get('.q-dossier h2').textContent,shortage.name);
+  get('[data-q-back]').click();
+  assert.equal(get('[data-qf-tracked]').checked,true);
+  assert.equal(get('[data-qf-preset="ready"]').getAttribute('aria-pressed'),'true');
+  setQuestChoices(document,'map','Customs','Woods');
+  assert.match(get('.q-empty').textContent,/No tasks match/);
+  get('[data-q-reset]').click();
+  assert.equal(get('[data-qf-reset]').hidden,true);
+  assert.equal(document.activeElement,get('.quests-page [data-search]'));
+  window.location.hash='quests/storyline';
+  await window.happyDOM.waitUntilComplete();
+  get('[data-qf-preset="ready"]').click();
+  assert.equal(document.querySelector('[data-qf-field="trader"]'),null);
+  assert.ok(statuses().length);
+  assert.ok(statuses().every(s => s === 'Active' || s === 'Available'));
 });
 
 test('Needed items persists shared Bolts for a Workbench upgrade and keeps PvP and PvE stock separate',async t => {

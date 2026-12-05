@@ -9,21 +9,13 @@ const statusIcons = {
   blocked: 'lock', completed: 'check-check', failed: 'x', unavailable: 'minus',
 };
 
-export const statusOptions = [['all', 'All statuses'], ['remaining', 'Remaining'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
-
 export function countsForProgress(status) {
   return status !== 'failed' && status !== 'unavailable';
 }
 
-export function matchesStatus(scope, status, tracked) {
-  if (scope === 'remaining') return countsForProgress(status) && status !== 'completed';
-  if (scope === 'tracked') return tracked;
-  return scope === 'all' || scope === status;
-}
-
 export function statusRank(status, tracked) {
   if (status === 'active') return 0;
-  if (tracked && matchesStatus('remaining', status)) return 1;
+  if (tracked && countsForProgress(status) && status !== 'completed') return 1;
   return {available:2, 'needs-confirmation':3, blocked:4, completed:5, failed:6, unavailable:7}[status] ?? 8;
 }
 
@@ -70,6 +62,7 @@ export function goalCoverage(quests, goal) {
 }
 
 export function goalNote(ctx, quests, goal) {
+  if (Array.isArray(goal)) return goal.map(id => goalNote(ctx,quests,id)).filter(Boolean).join(' ');
   const note = ctx.esc(goalCoverage(quests, goal));
   return note && goal === 'kappa' ? `${note} <a href="${KAPPA_REWORK_SOURCE}" target="_blank" rel="noopener noreferrer">Battlestate announcement</a>` : note;
 }

@@ -184,3 +184,22 @@ test('the final Terminal test with a card and the earlier shared test swipe have
   const earlier = story.chapters.find(q => q.id === endingGroup.chapterId).objectives.find(o => o.description === 'Swipe the keycard at the intercom reader' && o.id !== card.dataset.objective);
   assert.equal(step(earlier.id).disabled,false);
 });
+
+test('the dossier shows the next steps, explains what is missing and accepts a correction from the journal', t => {
+  const tour = story.chapters.find(q => q.slug === 'tour');
+  const { ctx, el, step } = dossier(t,{chapterId:tour.id},{activeQuests:[tour.id]});
+  const first = tour.objectives[0], second = tour.objectives[1];
+  const row = id => step(id).closest('li');
+  assert.match(row(first.id).textContent,/Available now/);
+  assert.match(row(second.id).textContent,/Waiting for.*Escape Ground Zero/);
+  step(first.id).click();
+  assert.match(row(second.id).textContent,/Available now/);
+  const card = tour.objectives.find(o => o.description === 'Obtain a keycard or access codes to enter the facility');
+  const selector = 'input[data-gate="story-step:' + tour.id + ':' + card.id + '"]';
+  assert.match(row(card.id).textContent,/Unconfirmed/);
+  el(selector).click();
+  assert.match(row(card.id).textContent,/Available now/);
+  assert.ok(ctx.state.confirmedGates.includes('story-step:' + tour.id + ':' + card.id));
+  el(selector).click();
+  assert.match(row(card.id).textContent,/Unconfirmed/);
+});

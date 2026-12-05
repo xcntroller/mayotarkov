@@ -25,8 +25,8 @@ async function mount(t, name) {
   const quests = [
     {id:'alpha', name:'Alpha task', kind:'side', objectives:names('meeting', 'office')},
     {id:'story', name:'Story chapter', kind:'story', objectives:[
-      ...names('contact', 'pickup', 'stairs'),
-      {id:'search', description:'Search the area', maps:['Ground Zero'],
+      ...names('contact', 'pickup', 'stairs').map(o => ({...o,storyStepRequirements:[]})),
+      {id:'search', description:'Search the area', storyStepRequirements:[], maps:['Ground Zero'],
         points:[{map:'Ground Zero', kind:'area', pts:[{x:10,z:30}, {x:20,z:30}, {x:14,z:49}]}]},
     ]},
     {id:'unplaced', name:'Unplaced task', kind:'side', objectives:names('await')},
@@ -34,7 +34,7 @@ async function mount(t, name) {
   t.mock.method(globalThis, 'fetch', async () => ({ok:true, json:async () => ({maps:[map]})}));
   await maps.loadMaps();
   const syncs = [];
-  const ctx = {data:{quests}, state:{trackedQuests:[], completedQuests:[], completedObjectives:{}}, esc, icon,
+  const ctx = {data:{quests}, state:{activeQuests:['story'], trackedQuests:[], completedQuests:[], completedObjectives:{}}, esc, icon,
     mapEntry:1, mapParams:new URLSearchParams('map=ground-zero&scope=all'), setMapParams:params => syncs.push(params)};
   body.innerHTML = maps.renderMaps(ctx);
   maps.bindMaps(ctx, body);

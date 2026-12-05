@@ -34,10 +34,10 @@ test('enriches a cached atlas with story assignments while preserving side objec
   const tour = chapter('Tour');
   ctx.state.activeQuests = [tour.id, snapshot.quests.find(q => q.name === 'First in Line').id];
   assert.equal(maps.hasQuestMap(tour.id, 'regular', null, snapshot.quests), false);
-  assert.equal(maps.hasQuestMap(tour.id, 'regular', null, data.quests), true);
+  assert.equal(maps.hasQuestMap(tour.id, 'regular', null, data.quests, null, ctx.state), true);
   assert.equal(maps.hasQuestMap(snapshot.quests.find(q => q.name === 'First in Line').id), true);
   visit({quest:tour.id});
-  assert.ok(body.querySelector('[data-qm-pin], [data-qm-area]'), 'Chapter links prefer an actual location');
+  assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent,'Ground Zero');
   visit({map:'ground-zero', quest:tour.id});
   assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent,'Ground Zero');
   assert.equal(body.querySelector('[data-qm-select="quest"] option[selected]').textContent,'Tour');
@@ -61,6 +61,9 @@ test('published story pins agree with known in-game landmarks on two independent
     const id = chapter(name).id;
     ctx.state.activeQuests = [id];
     visit({quest:id, map:slug});
+    assert.ok(![...body.querySelectorAll('[data-qm-pin]')].some(p => p.getAttribute('aria-label').includes(description)));
+    ctx.state.completedObjectives = {[id]:[name === 'Falling Skies' ? '68bdb2dca55fc9decb4551a2' : '68e3bb8a6e6d760057339232']};
+    visit({quest:id, map:slug});
     const pin = [...body.querySelectorAll('[data-qm-pin]')].find(p => p.getAttribute('aria-label').includes(description));
     assert.ok(pin, name);
     const label = atlas.maps.find(m => m.slug === slug).labels.find(l => l.name === landmark);
@@ -77,15 +80,12 @@ test('chapter links prefer verified geometry and The Ticket lists the correct Fe
       const index = JSON.parse(await readFile(new URL('../public/data/quest-maps' + suffix + '.json', import.meta.url)));
       const catalog = withTaskCatalog(raw, reference);
       const {body, ctx, visit} = await setup(sub, 'direct-' + mode, index, catalog);
-      for (const name of ['Tour','The Ticket','They Are Already Here']) {
-        const quest = catalog.quests.find(q => q.kind === 'story' && q.name === name);
-        ctx.state.activeQuests = [quest.id];
-        visit({quest:quest.id});
-        assert.equal(body.querySelector('[data-qm-select="quest"] option[selected]').textContent, name);
-        assert.ok(body.querySelector('[data-qm-pin], [data-qm-area]'), name + ' opens a mapped location');
-      }
       const ticket = catalog.quests.find(q => q.kind === 'story' && q.name === 'The Ticket');
       ctx.state.activeQuests = [ticket.id];
+      visit({map:'interchange',quest:ticket.id});
+      assert.ok(!body.querySelector('[data-qm-objective="69247e3953de0941eff6df58"]'));
+      ctx.state.storyChoices = {'ticket-offer':'accept', 'ticket-evidence-offer':'submit', 'ticket-evidence-delivery':'full'};
+      ctx.state.completedObjectives = {[ticket.id]:['68ead7cf17dfeaf7227a5a66']};
       for (const [map, id, valid] of [
         ['interchange', '69247e3953de0941eff6df58', mode === 'pve'],
         ['woods', 'szepiz:wiki-the-ticket-1s27h1l', mode !== 'pve'],
@@ -102,7 +102,8 @@ test('story areas preserve their outline and optional branch progress instead of
   const batya = chapter('Batya');
   const outpost = batya.objectives.find(o => o.description === 'Locate the Carousel outpost');
   const original = outpost.points.find(p => p.map === 'Interchange' && p.kind === 'area');
-  ctx.state.completedQuests = [batya.id];
+  ctx.state.activeQuests = [batya.id];
+  ctx.state.completedObjectives = {[batya.id]:['68dbe472fc1cbb19989a792e']};
   visit({map:'interchange',quest:batya.id});
   const areaForObjective = () => [...body.querySelectorAll('[data-qm-area]')].find(p => p.getAttribute('aria-label').includes(outpost.description));
   const area = areaForObjective();
@@ -112,19 +113,19 @@ test('story areas preserve their outline and optional branch progress instead of
   area.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
   assert.match(body.querySelector('.qm-picked').textContent, /Selected search area/);
   ctx.state.completedObjectives[batya.id] = [outpost.id]; render();
-  assert.equal(areaForObjective().classList.contains('is-done'), true);
+  assert.equal(areaForObjective(),undefined);
 });
 
 test('older atlases without a projection keep map-only entries and headings never become objectives', async t => {
   const oldAtlas = {...atlas, maps:atlas.maps.map(({worldToPercent, ...map}) => map)};
   const {maps, body, ctx, visit} = await setup(t, 'old-atlas', oldAtlas);
   const quest = {id:'chapter', kind:'story', name:'Chapter', objectives:[
-    {id:'assigned', description:'Inspect the station', maps:['Shoreline'], points:[{map:'Shoreline',kind:'pin',pts:[{x:0,z:0}]}]},
+    {id:'assigned', description:'Inspect the station', storyStepRequirements:[], maps:['Shoreline'], points:[{map:'Shoreline',kind:'pin',pts:[{x:0,z:0}]}]},
     {id:'heading', type:'section', description:'Section title', maps:['Shoreline']},
     {id:'unspecified', description:'Speak to a trader', maps:[]}
   ]};
   ctx.data = {...data, quests:[quest]}; ctx.state.activeQuests = [quest.id]; visit({quest:quest.id});
-  assert.equal(maps.hasQuestMap(quest.id, 'regular', null, ctx.data.quests), true);
+  assert.equal(maps.hasQuestMap(quest.id, 'regular', null, ctx.data.quests, ctx.availability,ctx.state), true);
   assert.equal(body.querySelector('[data-qm-select="map"] option[selected]').textContent,'Shoreline');
   assert.equal(body.querySelectorAll('.qm-unplaced [data-qm-objective]').length, 1);
   assert.equal(body.querySelector('[data-qm-pin], [data-qm-area]'), null);
@@ -139,7 +140,7 @@ test('unusable survey geometry keeps the named assignment without synthesizing a
     {kind:'area', pts:[{x:0,z:0},{x:1,z:1}]}
   ];
   const quest = {id:'survey', kind:'story', name:'Survey', objectives:broken.map((shape,i) =>
-    ({id:String(i), description:'Visit station ' + i, maps:[map], points:[{map,...shape}]}))};
+    ({id:String(i), description:'Visit station ' + i, storyStepRequirements:[], maps:[map], points:[{map,...shape}]}))};
   ctx.data = {...data, quests:[quest]}; ctx.state.activeQuests = [quest.id]; visit({quest:quest.id});
   assert.equal(body.querySelectorAll('.qm-unplaced [data-qm-objective]').length, 3);
   assert.equal(body.querySelector('[data-qm-pin], [data-qm-area]'), null);
@@ -152,6 +153,8 @@ test('case recovery on Lighthouse disappears from pins, selected details and dee
   // Only keep the published delivery geometry so a chapter-level link has no fallback.
   ctx.data = {...data,quests:[{...ticket,objectives:[handover]}]};
   ctx.state.activeQuests = [ticket.id];
+  ctx.state.storyChoices = {'falling-skies-case':'give-prapor'};
+  ctx.state.completedObjectives = {[ticket.id]:['67bc79d9d5807d6fa5b18466']};
   visit({quest:ticket.id});
   const directMap = () => maps.hasQuestMap(ticket.id,'regular',null,ctx.data.quests,ctx.availability,ctx.state);
   assert.ok(directMap());

@@ -46,18 +46,19 @@ test('dependent quest items, exclusive tasks and story sequence stay feasible', 
   const stash=objective('put',{}, {type:'plantQuestItem',questItemId:'package',maps:['Customs','Woods']});
   const transport=quest('Courier',[pickup,stash]);
   const choice=quest('Choose',[objective('choose')],{gates:{excludes:[{id:'Courier',statuses:['complete']}]}});
-  const story=quest('Story',[objective('trip',{}, {raidAction:'visit'}),objective('later',{}, {raidAction:'visit'})],{kind:'story'});
-  const branch=quest('Branch',[objective('branch',{}, {raidAction:'visit'}),objective('scoped',{}, {raidAction:'visit',raidPrerequisiteIds:['opening']})],{kind:'story',branching:true});
+  const story=quest('Story',[objective('trip',{}, {raidAction:'visit',storyStepRequirements:[]}),objective('later',{}, {raidAction:'visit',storyStepRequirements:[['trip']]})],{kind:'story'});
+  const branch=quest('Branch',[objective('branch',{}, {raidAction:'visit'}),objective('scoped',{}, {raidAction:'visit',storyStepRequirements:[['opening']]}),{id:'opening',description:'Open the chapter',storyStepRequirements:[]}],{kind:'story',branching:true});
   const unknown=quest('Indeterminate',[objective('uncert',{unverified:true})]);
   const fail=quest('Avoid failure',[objective('conflicting')],{hasRaidFailureConditions:true,raidFailureRules:[{type:'shoot',maps:['Woods'],raid:{shotType:'kill',targetIds:['bossSanitar'],targets:['Sanitar']}}]});
   const ctx=profile([transport,choice,story,branch,unknown,fail]);
   const result=planSweep(ctx);assert.deepEqual(ids(result.plans[0]), ['get','put','trip']);
   assert.ok(result.activeFailures.includes(fail));assert.ok(result.held.some(r=>r.q===fail));
-  assert.ok(!result.plans.some(p=>p.map==='Customs'));assert.ok(result.held.some(r=>r.o.id==='later'));
+  assert.ok(!result.plans.some(p=>p.map==='Customs'));assert.ok(!result.held.some(r=>r.o.id==='later'));
   ctx.state.completedObjectives={Courier:['get'],Branch:['opening']};
   assert.deepEqual(ids(planSweep(ctx).plans.find(p=>p.map==='Customs')),['put']);
   assert.ok(planSweep(ctx).plans[0].rows.some(r=>r.o.id==='scoped'));
-  ctx.availability.set('Story',{status:'available'});assert.ok(!planSweep(ctx).plans[0].rows.some(r=>r.q.id==='Story'));
+  ctx.availability.set('Story',{status:'available'});assert.ok(planSweep(ctx).plans[0].rows.some(r=>r.q.id==='Story'));
+  assert.ok(!planSweep(ctx,false).plans[0].rows.some(r=>r.q.id==='Story'));
 });
 
 test('sweep explains sources and supplies and opens alternative maps and quest dossiers', async t => {

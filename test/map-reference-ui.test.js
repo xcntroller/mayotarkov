@@ -30,7 +30,7 @@ const blank = {id:'g',slug:'ground-zero',name:'Ground Zero',baseFloor:'base',ima
 const city = { ...blank,id:'city',slug:'streets-of-tarkov',name:'Streets of Tarkov' };
 
 test('confirmation status hides quest map links, default map choice, polygons, pins, tracked rows and stale selection',async t => {
-  const unconfirmed = {id:'chapter',kind:'story',name:'Unconfirmed chapter',objectives:[{id:'secret',description:'Unconfirmed shape'}]};
+  const unconfirmed = {id:'chapter',kind:'story',name:'Unconfirmed chapter',objectives:[{id:'secret',description:'Unconfirmed shape',storyStepRequirements:[]}]};
   const side = {id:'side',name:'Unconfirmed task',objectives:[{id:'hidden',description:'Unconfirmed pin'}]};
   const confirmed = {id:'known',name:'Confirmed task',objectives:[{id:'public',description:'Public pin'}]};
   const quests = [unconfirmed,side,confirmed];
@@ -264,7 +264,7 @@ test('quest scopes filter pins, polygons, unplaced rows, and quest choices by th
     ['available','available'], ['running','active'], ['locked','blocked'], ['finished','completed'],
     ['lost','failed'], ['unresolved','needs-confirmation'], ['missing',null]
   ];
-  const quests = cases.map(([id]) => ({id,kind:'story',name:id,objectives:['pin','area','unplaced'].map(type => ({id:type,description:type}))}));
+  const quests = cases.map(([id]) => ({id,kind:'story',name:id,objectives:['pin','area','unplaced'].map(type => ({id:type,description:type,storyStepRequirements:[]}))}));
   const availability = new Map(cases.filter(([,status])=>status).map(([id,status])=>[id,{status}]));
   const map = {...blank,locations:quests.flatMap((q,i) => {
     const x = 5 + i * 10;
@@ -295,9 +295,9 @@ test('quest scopes filter pins, polygons, unplaced rows, and quest choices by th
   app.find('[data-qm-scope="playable"]').click();
   check('playable',['available','running']);
   app.find('[data-qm-scope="tracked"]').click();
-  check('tracked',['running','locked']);
+  check('tracked',['running']);
   app.find('[data-qm-scope="all"]').click();
-  check('all',['available','running','locked','finished','lost']);
+  check('all',['available','running']);
   app.navigate(saved);
   check('active',['running']);
   app.navigate('scope=unknown-scope');

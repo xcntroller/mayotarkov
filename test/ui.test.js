@@ -894,6 +894,48 @@ test('quest lists and recorded objectives follow each character, including after
   assert.ok(reloaded.get(`[data-quest-select="${quest}"]`));
 });
 
+test('Flea targets persist, match the observed ask, and can be changed or cleared in the watchlist and item sheet',async t=>{
+  const data=await gameDataByMode();
+  const bolts=data.regular.items.find(item=>item.slug==='bolts');
+  t.mock.method(Date,'now',()=>Date.parse(bolts.updatedAt)+3*3600000);
+  const load=browser(t);
+  let page=await load('market',{level:42,watchlist:[bolts.id]});
+  const watchOnly=()=>{
+    const button=page.get('[data-ec-toggle="watched"]');
+    if(button.getAttribute('aria-pressed')!=='true') button.click();
+  };
+  const submit=(container,value)=>{
+    const form=page.get(container+' [data-ec-target-form="'+bolts.id+'"]');
+    form.closest('details').open=true;
+    form.elements.price.value=String(value);
+    form.dispatchEvent(new page.window.Event('submit',{bubbles:true,cancelable:true}));
+  };
+  watchOnly();
+  submit('main',bolts.price);
+  await waitForState(()=>page.profile().watchTargets?.[bolts.id]===bolts.price,'target saved');
+  assert.match(page.get('main .ec-target-reading').textContent,/Met at scan.*3h ago/);
+  page.get('[data-ec-toggle="metOnly"]').click();
+  assert.ok(page.get('[data-ec-item="'+bolts.id+'"]'));
+  submit('main',bolts.price-1);
+  await waitForState(()=>page.get('[data-ec-results]').textContent.includes('No matching buy targets'),'filter updated');
+  page.get('[data-ec-toggle="metOnly"]').click();
+  assert.match(page.get('.ec-target-reading').textContent,/Above target/);
+  page=await load('market',null,page.window.localStorage);
+  watchOnly();
+  assert.equal(page.get('main [data-ec-target-form] input').valueAsNumber,bolts.price-1);
+  page.get('[data-ec-item="'+bolts.id+'"]').click();
+  page.get('dialog [data-ec-clear-target]').click();
+  await waitForState(()=>!page.profile().watchTargets?.[bolts.id],'target cleared');
+  assert.deepEqual(page.profile().watchlist,[bolts.id]);
+  submit('dialog',bolts.price+1);
+  await waitForState(()=>page.profile().watchTargets?.[bolts.id]===bolts.price+1,'item sheet saved');
+  page.get('dialog [data-econ-watch="'+bolts.id+'"]').click();
+  await waitForState(()=>!page.profile().watchlist.includes(bolts.id),'unstarred');
+  assert.equal(page.profile().watchTargets[bolts.id],undefined);
+  page.get('[data-dismiss]').click();
+  page.get('[data-ec-toggle="watched"]').click();
+});
+
 test('flea quotes switch in place and each mode keeps its own watchlist', async t => {
   const data = await gameDataByMode();
   const season = data.seasonal.source.season;

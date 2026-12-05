@@ -55,3 +55,9 @@
   .ls-actions .btn { flex: 1 1 auto; }
   .ls-rows { max-height: 36dvh; }
 }
+
+.ls-inbox { margin:1rem 0 .4rem; padding:.75rem 0 .3rem; border-top:1px solid var(--line); }
+.ls-inbox h3 { margin:0; font:700 1.15rem/1.2 var(--heading); }
+.ls-inbox p { margin:.4rem 0; color:var(--muted); line-height:1.45; }
+.ls-inbox small,.ls-inbox details { color:var(--muted); overflow-wrap:anywhere; }
+.ls-inbox summary { cursor:pointer; padding:.5rem 0; }

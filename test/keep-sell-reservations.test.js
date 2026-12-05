@@ -110,20 +110,30 @@ test('export separates screen-wide alternative pools from nonchoice review, pres
   assert.ok(!done.items[0].advice.reservationPlan.uses.some(u=>u.choiceId));
 });
 
-test('real trader-sale objectives inform surplus disposal without reserving any qualifying item', () => {
-  const data=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/'+snapshotFile('regular'),import.meta.url))));
-  const native=data.quests.find(q=>q.name==='Building Foundations');
-  const sale=native.objectives.find(o=>o.description==='Sell any items to Prapor');
-  const id=sale.itemNeeds[0].itemIds[0];
-  const ctx={mode:'regular',data:{...data,items:data.items.filter(i=>i.id===id),quests:[{...native,objectives:[sale]}],hideoutStations:[]},
-    state:{level:40,faction:'USEC',activeQuests:[native.id],objectiveCounts:{[native.id]:{[sale.id]:12}}}};
-  assert.equal(native.trader,'BTR Driver');
-  const exported=makeCompanionPack(ctx,Date.parse(data.source.updatedAt));
-  const advice=exported.items[0].advice,plan=advice.reservationPlan;
-  assert.equal(advice.reasonCounts.conditional,0);
-  assert.deepEqual(plan.now,{}); assert.deepEqual(plan.all,{}); assert.equal(plan.review,undefined);
-  assert.deepEqual(exported.choices,{});
-  assert.deepEqual(plan.sellUses,[{id:native.id,label:'Building Foundations',objective:'Sell any items to Prapor',count:38,active:true}]);
-  ctx.state.completedObjectives={[native.id]:[sale.id]};
-  assert.equal(makeCompanionPack(ctx).items[0].advice.reservationPlan.sellUses,undefined);
+for (const mode of ['regular','pve','seasonal']) test(`${mode} exports category sales only for the active task, outside every Keep source`, () => {
+  const data=withHideoutCatalog(JSON.parse(gunzipSync(readFileSync(new URL('../public/data/'+snapshotFile(mode),import.meta.url)))));
+  const saleQuests=data.quests.filter(q=>['Circulate','Building Foundations','Key Partner'].includes(q.name));
+  const circulate=saleQuests.find(q=>q.name==='Circulate'), objective=circulate.objectives[0];
+  const genericIds=new Set(saleQuests.filter(q=>q!==circulate).map(q=>q.id));
+  assert.equal(genericIds.size,mode==='seasonal' ? 1 : 2);
+  const state={level:40,faction:'USEC',activeQuests:saleQuests.map(q=>q.id),objectiveCounts:{[circulate.id]:{[objective.id]:240}}};
+  const ctx={mode,state,data};
+  const now=Date.parse(data.source.updatedAt);
+  const pack=makeCompanionPack(ctx,now);
+  const covered=pack.items.filter(item=>item.advice.sale.taskSales?.length);
+  assert.deepEqual(new Set(covered.map(item=>item.id)),new Set(objective.itemNeeds[0].itemIds));
+  for (const item of pack.items) {
+    const {reservationPlan,reasons,sale}=item.advice;
+    assert.ok(!('sellUses' in reservationPlan));
+    assert.ok([...reservationPlan.uses,...reasons].every(u=>!genericIds.has(u.id) && u.id!==circulate.id));
+    for (const use of sale.taskSales || []) assert.deepEqual(use,
+      {id:circulate.id,label:'Circulate',objective:'Sell Ragman any backpacks or tactical rigs',fiR:'unrestricted',count:10});
+  }
+  const pilot=covered.find(item=>item.name==='Pilgrim tourist backpack');
+  const handIn=data.quests.find(q=>q.slug==='sew-it-good-part-1');
+  assert.ok(pilot.advice.reservationPlan.uses.some(u=>u.id===handIn.id && u.fiR==='required'));
+  state.activeQuests=state.activeQuests.filter(id=>id!==circulate.id);
+  assert.equal(createKeepSellPlanner(ctx,now).advice(pilot.id).sale.taskSales,undefined);
+  state.activeQuests.push(circulate.id); state.completedObjectives={[circulate.id]:[objective.id]};
+  assert.equal(createKeepSellPlanner(ctx,now).advice(pilot.id).sale.taskSales,undefined);
 });

@@ -1,3 +1,4 @@
+import { cashShopReward } from './shop-rewards.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { questLink } from './quest-workspace.js';
 import { traderUnlockRewards } from './quest-milestones.js';
@@ -317,7 +318,7 @@ export function planUnlock(ctx, raw, now = Date.now()) {
     } else {
       result.offer = pair.offer;
       const otherPaths = entry.offers.filter(p => p !== pair).map(p => p.offer);
-      const tierOffers = (item.buyOffers || []).filter(o => o.traderId && Number.isInteger(o.level) && !o.taskUnlock && !o.unlockUnverified);
+      const tierOffers = (item.buyOffers || []).filter(o => o.traderId && Number.isInteger(o.level) && !o.taskUnlock && !o.unlockUnverified && !cashShopReward(item.id,o,data.source?.mode));
       result.alternatives = [...otherPaths,...tierOffers]
         .map(o => ({vendor:o.vendor,level:o.level,notice:retiredUnlockNotice(o.taskUnlock,data.source?.mode),questName:o.taskUnlock && (catalog.quests.get(o.taskUnlock)?.name || 'Unlisted quest'),action:offerQuestRule(o).action,
           goal:o.taskUnlock ? normalizeUnlockGoal({kind:'purchase',id:item.id,traderId:o.traderId,level:o.level,questId:o.taskUnlock})
@@ -339,7 +340,13 @@ export function planUnlock(ctx, raw, now = Date.now()) {
         check('Quest reward stage unlisted','unknown',name,prior?.id);
         step('Verify the offer with ' + pair.offer.vendor,'The source links ' + name + ' to this purchase without identifying the required quest state.',{questId:prior?.id});
       }
-      ready = trader(goal.traderId,goal.level,result.title) && questMet;
+      const accountReward = cashShopReward(item.id,pair.offer,data.source?.mode);
+      const accountMet = !accountReward || Boolean(ctx.shopRewards?.has(accountReward.id));
+      if (accountReward) {
+        check(accountReward.label,accountMet ? 'met' : 'unmet','Account shop reward');
+        if (!accountMet) step(accountReward.label,'Record this in-game reward under Account shop rewards in Stonks.');
+      }
+      ready = trader(goal.traderId,goal.level,result.title) && questMet && accountMet;
       if (!retired) result.notices.push('These are the published permanent requirements for this offer. Check stock, purchase limits and funds in game.');
       if (data.source?.season?.id === KORD_SEASON_ID && now >= KORD_FINALE_START && now < KORD_FINALE_END) {
         result.notices.push('The Kord Breach finale temporarily opens shops until December 7 at 12:00 UTC.');

@@ -1,3 +1,4 @@
+import { cashShopReward } from './shop-rewards.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { recordedQuestStates } from './quest-milestones.js';
 import { fleaFee } from './data.js';
@@ -94,7 +95,7 @@ export function fleaGates(ctx, market, item) {
   return gates;
 }
 
-export function traderGates(offer, selling, env) {
+export function traderGates(offer, selling, env, itemId) {
   const gates = [];
   // The Kord announcement lifts shop gates on actual, dated LL1–4 offers.
   // Never extrapolate it to a new trader tier, season or undated feed.
@@ -103,6 +104,8 @@ export function traderGates(offer, selling, env) {
   if (typeof trader?.accessible !== 'boolean') gates.push(offer.vendor + ' access unverified');
   else if (!trader.accessible) gates.push('Unlock ' + offer.vendor);
   if (selling) return gates;
+  const reward = cashShopReward(itemId,offer,env.market.source?.mode);
+  if (reward && !env.shopRewards?.has(reward.id)) gates.push('Account unlock required: ' + reward.label);
   if (!Number.isInteger(offer.level) || offer.level < 1 || offer.level > 4) gates.push(offer.vendor + ' loyalty unverified');
   else if (offer.level > (trader?.level || 0)) gates.push(offer.vendor + ' LL' + offer.level);
   if (offer.unlockUnverified) gates.push('Quest requirement unverified for this cash offer');
@@ -139,11 +142,12 @@ function comparison(strategy, item, buy, sell, fee, gates, shared, offer) {
     actionable:!shared.speculative && shared.quality === 'Recent scan' && !gates.length, ...shared};
 }
 
-function bestOffer(offers, selling, env, create) {
+function bestOffer(item, selling, env, create) {
+  const offers = selling ? item.sellOffers : item.buyOffers;
   const choices = [];
   for (const offer of offers || []) {
     if (!validOffer(offer,selling)) continue;
-    const gates = traderGates(offer,selling,env);
+    const gates = traderGates(offer,selling,env,item.id);
     const candidate = create(offer,gates);
     if (candidate) choices.push({candidate, unlocked:!gates.length});
   }
@@ -158,7 +162,7 @@ export function stonksAnalysis(ctx, now = Date.now()) {
   const rows = [], totals = {trader:0, discount:0, vendor:0};
   const analysis = {market, rows, totals, benchmarkCount:0};
   if (market.modeMismatch || market.rules.enabled !== true) return analysis;
-  const env = { market, traders:ctx.traderProgress, availability:ctx.availability, recorded:recordedQuestStates(ctx.state,ctx.data.quests),
+  const env = { market, shopRewards:ctx.shopRewards, traders:ctx.traderProgress, availability:ctx.availability, recorded:recordedQuestStates(ctx.state,ctx.data.quests),
     quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
   const rates = market.rules;
   // fleaFee validates both published coefficients and returns null for missing terms.
@@ -183,14 +187,14 @@ export function stonksAnalysis(ctx, now = Date.now()) {
       const tax = price => fleaFee(item.basePrice,price,rates,1,1 - market.reduction);
       const traderFee = tax(traderSale);
       const competition = {...shared,speculative:finaleQuote};
-      add(bestOffer(item.buyOffers,false,env,(offer,gates) =>
+      add(bestOffer(item,false,env,(offer,gates) =>
         comparison('trader',item,offer.price,traderSale,traderFee,[...gates,...access],competition,offer)));
       if (benchmark && item.price <= .9 * ceiling) {
         const target = Math.floor(ceiling);
         add(comparison('discount',item,item.price,target,tax(target),access,shared,null));
       }
     }
-    add(bestOffer(item.sellOffers,true,env,(offer,gates) =>
+    add(bestOffer(item,true,env,(offer,gates) =>
       comparison('vendor',item,item.price,offer.price,0,[...gates,...access],shared,offer)));
   }
   return analysis;

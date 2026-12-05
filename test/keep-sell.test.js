@@ -176,3 +176,21 @@ test('wrong faction, impossible outcomes, archived events and wrong modes cannot
   ctx.data.events=[{id:'old',startsAt:'2020-01-01',endsAt:'2020-02-01'}];
   assert.equal(createKeepSellPlanner(ctx,now).summary('x').reasonCounts.conditionalFuture,0);
 });
+
+test('item detail offers a specific active sale only from eligible extras after future hand-ins', async () => {
+  const win=new Window(),root=win.document.body,ctx=fixture();
+  ctx.data.hideoutStations=[];
+  ctx.data.quests=[q('Order',[objective('a',need('sell',4,true),{description:'Sell Bolts to Mechanic'})]),
+    q('Handover',[objective('b',need('handover',1,true))]),
+    q('General',[objective('c',need('sell',50,false),{description:'Sell any items to Prapor'})])];
+  ctx.state.activeQuests=['Order','General'];
+  root.innerHTML=renderKeepSell(ctx,'x');bindKeepSell(ctx,root);
+  const result=()=>root.querySelector('[data-ks-result]').textContent;
+  function enter(kind,n) {const field=root.querySelector(`[data-ks-count=${kind}]`);field.value=String(n);field.dispatchEvent(new win.Event('input',{bubbles:true}));}
+  enter('ordinary',5);enter('foundInRaid',1);
+  assert.doesNotMatch(result(),/Sell Bolts|Prapor/);
+  enter('foundInRaid',2);
+  assert.match(result(),/Sell Bolts to Mechanic · Order · up to 1 surplus copy/);
+  assert.doesNotMatch(root.querySelector('[data-ks-sources]').textContent,/Order|General/);
+  await win.happyDOM.abort();
+});

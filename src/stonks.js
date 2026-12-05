@@ -1,3 +1,4 @@
+import { cashShopReward, shopRewards, transferSource } from './shop-rewards.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { questLink } from './quest-workspace.js';
 import { MODES, providerMode, KORD_FINALE_URL } from './modes.js';
@@ -65,6 +66,14 @@ function quoteEvidence(row, ctx, market) {
       return `<a id="st-unlock-${esc(item.id)}-${esc(q.id)}" href="${esc(questLink('unlock',params))}">${esc(verb + ' ' + q.name)}</a>` + note;
     });
     unlock = `<p class="st-links">${levels}${current}</p>${links.length ? '<p class="st-links">' + links.join(' or ') + '</p>' : ''}`;
+  }
+  const reward = row.strategy === 'trader' && cashShopReward(item.id,offer,ctx.mode);
+  if (reward) {
+    const claimed = ctx.shopRewards?.has(reward.id);
+    const status = claimed ? 'Recorded as unlocked on this account.' : 'Permanent account unlock unconfirmed.';
+    unlock += '<p><a href="'+esc(reward.source)+'" target="_blank" rel="noopener noreferrer">'+esc(reward.label)+'</a> · '+status+'</p>';
+    if (row.finaleQuote) unlock += '<p>This seasonal quote uses the temporary finale shop rules.</p>';
+    if (ctx.setShopReward) unlock += '<button type="button" class="st-refresh" data-st-show-reward="'+esc(reward.id)+'">Review account reward</button>';
   }
   const trend = Number.isFinite(item.change) ? (item.change > 0 ? '+' : '') + whole.format(item.change) + '% over 48h' : '';
   return `<div class="st-detail-body"><div><h4>Trade calculation</h4><p>${esc(explanation)}</p>
@@ -141,6 +150,16 @@ function analyze(ctx) {
   return stonksAnalysis(enriched);
 }
 
+function rewardControls(ctx) {
+  const claimed = ctx.shopRewards;
+  return `<details class="st-method st-rewards" data-st-rewards><summary>Account shop rewards</summary>
+    <p>Check rewards you already unlocked in game. Mayotarkov applies these records to all characters in this browser.
+    <a href="${transferSource}" target="_blank" rel="noopener noreferrer">BSG reward carryover</a></p>
+    <div class="st-reward-list">${shopRewards.map(r=>`<div><label><input type="checkbox" data-st-reward="${r.id}" ${claimed?.has(r.id) ? 'checked' : ''} ${ctx.setShopReward ? '' : 'disabled'}>
+      <strong>${esc(r.label)}</strong></label><p>${esc(r.details)} <a href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">Reward source</a></p></div>`).join('')}</div>
+    <p data-st-reward-status role="status"></p></details>`;
+}
+
 function strategyCounts(rows, filters) {
   const counts = {all:0,trader:0,discount:0,vendor:0};
   for (const row of selectStonks(rows,{...filters,strategy:'all'})) {
@@ -164,7 +183,7 @@ export function renderStonks(ctx) {
     </div>
     <div class="st-source">${icon('radio',16)}<div><strong>${esc(modeName)}</strong><span>tarkov.dev · ${sourceName(market.source.status)}</span><small>${date(market.feedTime)}</small><button type="button" class="st-refresh" data-st-refresh>${icon('refresh-cw',12)} Refresh prices</button></div></div></header>
     ${closed}${!market.closed && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. Record your current level to check access. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
-    ${marketControls(ctx,market)}
+    ${marketControls(ctx,market)}${rewardControls(ctx)}
     <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(counts.all)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>
     <label>Access<select data-st-select="access">${choices({character:'My character',unlocked:'Unlocked only',actionable:'Recent + unlocked',locked:'Locked or unverified',all:'All'},filters.access)}</select></label>
@@ -226,6 +245,19 @@ export function bindStonks(ctx, container) {
     paint();
   });
   root.addEventListener('change',event => {
+    const rewardId = event.target.dataset.stReward;
+    if (rewardId) {
+      const status = root.querySelector('[data-st-reward-status]');
+      if (!ctx.setShopReward?.(rewardId,event.target.checked)) {
+        event.target.checked = Boolean(ctx.shopRewards?.has(rewardId));
+        status.textContent = 'Browser storage is unavailable. The account reward was not changed.';
+        return;
+      }
+      status.textContent = event.target.checked ? 'Account unlock recorded.' : 'Account unlock record removed.';
+      analysis = analyze(ctx);
+      paint();
+      return;
+    }
     if (event.target === modifier && !analysis.market.closed) {
       ctx.update({seasonalNoFlea:modifier.value === 'on' ? true : modifier.value === 'off' ? false : null});
       return;
@@ -239,6 +271,11 @@ export function bindStonks(ctx, container) {
   root.addEventListener('click',event => {
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.dataset.stShowReward) {
+      root.querySelector('[data-st-rewards]').open = true;
+      root.querySelector('[data-st-reward="'+button.dataset.stShowReward+'"]')?.focus();
+      return;
+    }
     if (button.hasAttribute('data-st-refresh')) {
       button.disabled = true;
       button.textContent = 'Refreshing…';

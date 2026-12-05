@@ -1,3 +1,5 @@
+import { cashShopReward } from './shop-rewards.js';
+import { KORD_FINALE_START, KORD_FINALE_END, KORD_SEASON_ID } from './modes.js';
 import { craftAccess } from './craft-access.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { bindKeepSell, renderKeepSell } from './keep-sell-view.js';
@@ -149,12 +151,21 @@ export function renderItem(ctx, id) {
       return name ? ctx.esc((offerQuestRule(path).action || 'Verify') + ' ' + name) : 'Quest unlock unverified';
     }).join(' or ') || questUnlock(ctx,offer.taskUnlock);
   };
-  const offers = (list, title) => {
+  const feedTime = Date.parse(ctx.data.source?.updatedAt);
+  const finaleQuote = ctx.data.source?.mode === 'seasonal' && ctx.data.source.season?.id === KORD_SEASON_ID &&
+    feedTime >= KORD_FINALE_START && feedTime < KORD_FINALE_END;
+  const offers = (list, title, buying = false) => {
     const rows = (list || []).filter(o => !/flea/i.test(o.vendor) && positive(o.price));
     return `
-      <section class="ec-offers"><h3>${title}</h3>${rows.length ? rows.map(o => `
-        <div><span>${ctx.esc(o.vendor)}${o.level ? ` <small>LL${ctx.esc(String(o.level))}</small>` : ''}${o.taskUnlock || o.unlockUnverified ? `<small class="ec-unlock">${purchaseRequirement(o)}</small>` : ''}</span><b class="mono">${money(ctx, o.price)}</b>
-        </div>`).join('') : '<p>No trader quotes available.</p>'}</section>`;
+      <section class="ec-offers"><h3>${title}</h3>${rows.length ? rows.map(o => {
+        const reward = buying && cashShopReward(item.id,o,ctx.mode || ctx.data.source?.mode);
+        let account = '';
+        if (reward) {
+          const status = ctx.shopRewards?.has(reward.id) ? 'Recorded as unlocked' : 'Permanent account unlock unconfirmed';
+          account = `<small class="ec-unlock"><a href="${ctx.esc(reward.source)}" target="_blank" rel="noopener noreferrer">${ctx.esc(reward.label)}</a> · ${status}${finaleQuote ? ' · Temporarily open in this finale quote' : ''}</small>`;
+        }
+        return `<div><span>${ctx.esc(o.vendor)}${o.level ? ` <small>LL${ctx.esc(String(o.level))}</small>` : ''}${o.taskUnlock || o.unlockUnverified ? `<small class="ec-unlock">${purchaseRequirement(o)}</small>` : ''}${account}</span><b class="mono">${money(ctx,o.price)}</b></div>`;
+      }).join('') : '<p>No trader quotes available.</p>'}</section>`;
   };
   const url = `https://tarkov.dev/item/${encodeURIComponent(item.slug)}`;
   const lastScan = Date.parse(item.updatedAt);
@@ -168,7 +179,7 @@ export function renderItem(ctx, id) {
       ${renderKeepSell(ctx,id)}
       <dl class="ec-metrics">${[['Flea price', fleaAllowed(item) ? money(ctx, fleaPrice(item)) : 'Restricted'], ['24h average', money(ctx, fleaAllowed(item) && positive(item.averagePrice) ? item.averagePrice : null)], ['48h change', fleaAllowed(item) ? change(item.change) : '—'], ['Base value', money(ctx, item.basePrice)], ['Dimensions', `${item.width ?? '—'} × ${item.height ?? '—'}`], ['Weight', missing(item.weight) ? '—' : `${item.weight} kg`]].map(([k,v]) => `
         <div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-      <div class="ec-offer-grid">${offers(item.buyOffers, 'Buy from traders')}${offers(item.sellOffers, 'Sell to traders')}
+      <div class="ec-offer-grid">${offers(item.buyOffers, 'Buy from traders', true)}${offers(item.sellOffers, 'Sell to traders')}
       </div>${item.buyOffers?.some(offer=>offer.traderId && offer.taskUnlock) ? `<a class="ec-source" href="#quests/unlock?item=${encodeURIComponent(item.id)}">Plan trader purchase</a>` : ''}${presetParts(ctx, item)}${quoteTime ? `<p class="ec-note">Last flea scan · ${ctx.esc(quoteTime)}</p>` : ''}<a class="ec-source" href="${url}" target="_blank" rel="noopener noreferrer">View item on tarkov.dev</a>
     </div>`;
 }

@@ -1,3 +1,5 @@
+import { lootJournal } from './key-loot-journal-ui.js';
+import { personalLootOrder } from './key-loot-journal.js';
 import { filterKeyPurchases, mapKeyValues } from './key-value.js';
 import { MODES } from './modes.js';
 import { questLink } from './quest-workspace.js';
@@ -6,6 +8,7 @@ import { referenceUrl } from './source-links.js';
 const stages = {now:'Now',later:'Later',partial:'Needs another key',covered:'Already covered',optional:'Optional',uncertain:'Unconfirmed',unverified:'Quest reference'};
 const currency = new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 const money = n => Number.isFinite(n) ? (n < 0 ? '−₽' : '₽') + currency.format(Math.abs(n)) : '—';
+const amountLabel=n=>n.toLocaleString('en-US')+(n===1?' opening':' openings');
 const day = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
 const stamp = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 
@@ -45,7 +48,7 @@ function roomDetail(ctx,info,items) {
   return `<section class="qm-room-intel"><h4>${ctx.esc(room.name)}</h4><p>${lines.join(' ')}</p>
     ${drops ? '<h5>Possible finds</h5><ul class="qm-key-finds">'+drops+'</ul>' : ''}
     ${test ? `<p><strong>${money(test.mean)} average loot per ${test.costCaveat ? 'tested run' : 'opening'}</strong> across ${test.openings} ${ctx.esc(MODES[test.mode])} ${test.costCaveat ? 'runs' : 'openings'}, ${day.format(Date.parse(test.date))}. Loot was valued at the time of the test. ${info.beforeFinale ? 'This sample predates the Kord finale’s trader discounts.' : ''}</p>`
-      : '<p>No recorded opening sample for this mode. Drop frequencies and average room value are unknown.</p>'}
+      : '<p>No published opening sample for this mode.</p>'}
     </section>`;
 }
 
@@ -114,9 +117,9 @@ function locationDetail(ctx,row) {
   return lines.length ? '<section class="qm-room-intel"><h4>Where it works</h4><ul>'+lines.join('')+'</ul></section>' : '';
 }
 
-function keyRow(ctx,row,items,view) {
-  const {room,item,owned,quote} = row, open = view.keyRow === item.id;
-  const location = [...new Set([room?.room.map,...row.locations.map(l=>l.name),row.reference?.map,...row.uses.flatMap(u=>[...u.maps])].filter(Boolean))].join(' / ');
+function keyRow(ctx,row,items,view,maps,currentMap) {
+  const {room,item,owned,quote} = row, listId=row.listId || item.id, open = view.keyRow === listId;
+  const location = [...new Set([room?.room.map,...row.locations.map(l=>l.name),row.reference?.map,...row.uses.flatMap(u=>[...u.maps]),...row.journals.filter(j=>j.reported).map(j=>j.map+' (player-reported)')].filter(Boolean))].join(' / ');
   const otherDoors=room?.room.extraAccess?.[item.id] ? ' · also opens other doors' : '';
   const status=room?.covered ? 'Same room as your owned key · '+items.get(room.coveredBy).name+otherDoors :
     room?.cheaper ? 'A cheaper key opens the same room · '+items.get(room.cheaper).name+otherDoors :
@@ -124,19 +127,24 @@ function keyRow(ctx,row,items,view) {
   const objectiveCount = row.now || row.later ? row.now+' now · '+row.later+' later' : row.uses.length ? 'Conditional access' : 'No outstanding objectives';
   const proof = room?.test ? room.test.openings+(room.test.costCaveat ? ' runs, ' : ' openings, ')+day.format(Date.parse(room.test.date))+(room.beforeFinale ? ' · Before finale' : '') : room?.entryOnly ? 'Surveyed lock only' : room ? 'Room guide only' : 'No measured yield';
   const role=row.reference?.kind || (row.locations.some(l=>l.entry) ? 'Map entry' : row.locations.some(l=>l.locks.length) ? 'Surveyed lock' : row.locations.some(l=>l.extracts.length) ? 'Extract access' : row.uses.length ? 'Quest reference' : 'No verified lock');
-  const charge = room ? room.cost : row.openingCost;
+  const charge = row.personal?.reported ? null : room ? room.cost : row.openingCost;
   const chargeLabel = room?.entry ? 'Route cost unknown' : 'Cost per use unknown';
   const after = Number.isFinite(room?.afterCost) ? money(room.afterCost) : '—';
-  return `<div class="qm-key-row"><button type="button" class="qm-key-summary" data-qm-key-row="${ctx.esc(item.id)}" aria-expanded="${open}">
+  const personal=row.personal || row.journals.find(j=>j.history);
+  const own=personal?.history;
+  const ownLabel=own ? money(own.mean)+' gross · '+amountLabel(own.openings) : '';
+  return `<div class="qm-key-row"><button type="button" class="qm-key-summary" data-qm-key-row="${ctx.esc(listId)}" aria-expanded="${open}">
     <span class="qm-key-identity">${item.image ? '<img alt="" width="42" height="42" loading="lazy" src="'+ctx.esc(item.image)+'">' : ctx.icon('key-round',24)}
       <span><strong>${ctx.esc(item.name)}</strong><small>${ctx.esc([location,room?.authored ? room.room.loot : row.locations.find(l=>l.contents)?.contents || role].filter(Boolean).join(' · '))}</small>${status ? '<em>'+ctx.esc(status)+'</em>' : ''}</span></span>
-    <span class="qm-key-stat"><small class="qm-key-mobile-label">Purchase cost</small><b>${money(row.buyIn)}</b><small>${Number.isFinite(charge) ? '≈ '+money(charge)+'/opening if full' : chargeLabel}</small><small>${ctx.esc(quote?.quality || 'Ask unavailable')}</small></span>
-    <span class="qm-key-stat"><small class="qm-key-mobile-label">Room loot per opening</small><b>${room?.test ? money(room.test.mean)+(room.test.costCaveat ? ' gross/run' : ' gross') : 'Unmeasured'}</b>${Number.isFinite(room?.afterCost) ? '<small>'+after+(room?.entry ? ' after route cost' : ' after key cost')+'</small>' : ''}<small>${ctx.esc(proof)}</small></span>
+    <span class="qm-key-stat"><small class="qm-key-mobile-label">Purchase cost</small><b>${money(row.buyIn)}</b><small>${Number.isFinite(charge) ? '≈ '+money(charge)+(row.personal && !room ? '/key use if full' : '/opening if full') : chargeLabel}</small><small>${ctx.esc(quote?.quality || 'Ask unavailable')}</small></span>
+    <span class="qm-key-stat"><small class="qm-key-mobile-label">Room loot per opening</small>
+      ${row.personal ? `<b>${money(own.mean)} gross</b><small>Your journal · ${amountLabel(own.openings)}</small><small>${Number.isFinite(personal.net)?money(personal.net)+' after access costs':'Access cost unknown'}</small><small>${ctx.esc(personal.name)}</small>` :
+      `<b>${room?.test ? money(room.test.mean)+(room.test.costCaveat ? ' gross/run' : ' gross') : own ? 'No published value' : 'Unmeasured'}</b>${Number.isFinite(room?.afterCost) ? '<small>'+after+(room?.entry ? ' after route cost' : ' after key cost')+'</small>' : ''}<small>${room?.test?'Published · ':''}${ctx.esc(proof)}</small>${own ? '<small class="qm-personal-stat">Yours · '+ownLabel+' · '+ctx.esc(personal.map)+'</small>' : ''}`}</span>
     <span class="qm-key-quests-cell">${ctx.esc(objectiveCount)}</span>${ctx.icon('chevron-down',14)}</button>
     ${open ? `<div class="qm-key-detail"><div class="qm-key-actions">
       <button type="button" class="btn" data-qm-own="${ctx.esc(item.id)}" aria-pressed="${owned}"${ctx.readOnly || !ctx.update ? ' disabled' : ''}>${ctx.icon(owned ? 'check' : 'plus',14)} ${owned ? 'Remove from owned keys' : 'Mark owned'}</button>
       ${ctx.openItem ? '<button type="button" class="qm-item" data-qm-item="'+ctx.esc(item.id)+'">Item details</button>' : ''}</div>
-      <div class="qm-key-dossier">${roomDetail(ctx,room,items)}${locationDetail(ctx,row)}${costDetail(ctx,row,items)}</div>${questDetails(ctx,row,items)}${sourceLinks(ctx,row)}</div>` : ''}</div>`;
+      <div class="qm-key-dossier">${roomDetail(ctx,room,items)}${locationDetail(ctx,row)}${costDetail(ctx,row,items)}</div>${lootJournal(ctx,row,maps,currentMap)}${questDetails(ctx,row,items)}${sourceLinks(ctx,row)}</div>` : ''}</div>`;
 }
 
 export function keyComparison(ctx,model,maps,view) {
@@ -146,25 +154,25 @@ export function keyComparison(ctx,model,maps,view) {
     const values = mapKeyValues(ctx,maps,view.allKeyMaps ? null : model.map,model.items,Date.now(),order);
     const filtered = filterKeyPurchases(values,budget,query);
     const shown=filtered.slice(0,view.keyLimit);
-    const expanded=filtered.find(row=>row.item.id===view.keyRow);
+    const expanded=filtered.find(row=>(row.listId || row.item.id)===view.keyRow);
     if (expanded && !shown.includes(expanded)) shown.push(expanded);
     const options = options => options.map(([value,label,selected])=>`<option value="${value}"${selected ? ' selected' : ''}>${ctx.esc(label)}</option>`).join('');
     const hasFilters = Number.isSafeInteger(budget) || query;
     const withLoot=filtered.filter(r=>r.room && !r.room.entryOnly || r.locations.some(l=>l.contents)).length;
     const withTests=filtered.filter(r=>r.room?.test).length;
-    const showArmory=!Number.isSafeInteger(budget) && (view.allKeyMaps ? maps.some(m=>m.slug==='terminal') : model.map.slug==='terminal')
+    const showArmory=!personalLootOrder(order) && !Number.isSafeInteger(budget) && (view.allKeyMaps ? maps.some(m=>m.slug==='terminal') : model.map.slug==='terminal')
       && query.toLowerCase().trim().split(/\s+/).every(word=>'terminal armory armoury key the ticket'.includes(word));
     const armory=showArmory ? '<aside class="qm-room-intel qm-raid-key"><h4>Terminal · Armory key</h4><p>Find this key inside the raid to recover your confiscated equipment during The Ticket. It has no flea price or repeatable loot estimate.</p><a class="qm-ref-source" href="https://escapefromtarkov.fandom.com/wiki/The_Ticket" target="_blank" rel="noopener noreferrer">The Ticket guide</a></aside>' : '';
     content = `<div class="qm-key-content"><div class="qm-key-filters">
       <label>Map<select data-qm-key-scope>${options([['map',model.map.name,!view.allKeyMaps],['all','All maps & catalog keys',view.allKeyMaps]])}</select></label>
-      <label>Rank by<select data-qm-key-order>${options([['loot','Loot after access costs',order==='loot'],['gross','Recorded gross loot',order==='gross'],['name','Key name',order==='name'],['price','Lowest buy-in',order==='price'],['quests','Quest access',order==='quests']])}</select></label>
+      <label>Rank by<select data-qm-key-order>${options([['loot','Published loot after costs',order==='loot'],['gross','Published gross loot',order==='gross'],['personal','My gross loot',order==='personal'],['personal-net','My loot after costs',order==='personal-net'],['name','Key name',order==='name'],['price','Lowest buy-in',order==='price'],['quests','Quest access',order==='quests']])}</select></label>
       <form data-qm-key-search-form><label>Max buy-in (₽)<input type="number" inputmode="numeric" name="budget" min="0" max="9007199254740991" step="1" placeholder="Any budget" value="${budget ?? ''}"></label>
       <label>Find a key or loot<input type="search" name="q" placeholder="e.g. LEDX" value="${ctx.esc(query)}"></label>
       <button type="submit" class="btn" data-qm-key-apply>Apply</button>${hasFilters ? '<button type="button" class="qm-item" data-qm-key-clear>Clear</button>' : ''}</form></div>
-      <div class="qm-key-results"><span>${filtered.length.toLocaleString('en-US')} ${filtered.length===1 ? 'key' : 'keys'} · ${ctx.esc(MODES[ctx.mode || 'regular'])} · ${withLoot} with room intel · ${withTests} with measured loot</span>
-      <details class="qm-key-method"><summary>How values work</summary><p>Buy-in covers missing route items at observed flea asks. Net loot deducts one use of each required full key and each consumed admission item from the measured average. An owned item reduces buy-in but still contributes to the cost per visit. Gear, sale fees and extraction losses are excluded. Room guides describe possible contents across modes. Only dated opening tests in the selected mode supply a gross value. Unmeasured rooms have unknown average loot. The all-maps catalog also lists keys with no verified lock.</p></details></div>
-      ${shown.length ? '<div aria-hidden="true" class="qm-key-columns"><span>Key / room loot</span><span>Purchase cost</span><span>Room loot / opening</span><span>Objectives</span></div>'+shown.map(row=>keyRow(ctx,row,model.items,view)).join('') :
-        '<p class="qm-key-empty">'+(hasFilters ? 'No matching keys within these filters. A budget needs a dated price for each missing route item.' : 'No surveyed locks, access items or documented quest keys for this map.')+'</p>'}
+      <div class="qm-key-results"><span>${filtered.length.toLocaleString('en-US')} ${personalLootOrder(order) ? (filtered.length===1 ? 'room' : 'rooms') : (filtered.length===1 ? 'key' : 'keys')} · ${ctx.esc(MODES[ctx.mode || 'regular'])} · ${withLoot} with room intel · ${personalLootOrder(order) ? filtered.reduce((n,r)=>n+BigInt(r.personal.history.openings),0n).toLocaleString('en-US')+' personal openings' : withTests+' with published samples'}</span>
+      <details class="qm-key-method"><summary>How values work</summary><p>Buy-in covers missing route items at observed flea asks. Net loot deducts one use of each required full key and each consumed admission item from the measured average. An owned item reduces buy-in but still contributes to the cost per visit. Gear, sale fees and extraction losses are excluded. Room guides describe possible contents across modes. Published averages use dated opening tests in the selected mode. Your rankings use total logged loot divided by total openings, including empty runs. Each linked suite appears once in your rankings. The all-maps catalog also lists keys with no verified lock.</p></details></div>
+      ${shown.length ? '<div aria-hidden="true" class="qm-key-columns"><span>Key / room loot</span><span>Purchase cost</span><span>Room loot / opening</span><span>Objectives</span></div>'+shown.map(row=>keyRow(ctx,row,model.items,view,maps,model.map)).join('') :
+        '<p class="qm-key-empty">'+(hasFilters ? 'No matching keys within these filters. A budget needs a dated price for each missing route item.' : personalLootOrder(order) ? (ctx.readOnly ? 'No openings recorded here for this archived character.' : 'No personal openings recorded here. Choose a published ranking or Key name, expand a key and record its loot.') : 'No surveyed locks, access items or documented quest keys for this map.')+'</p>'}
       ${armory}
       ${shown.length < filtered.length ? '<button type="button" class="qm-quest-link" data-qm-more-keys>Show more keys ('+(filtered.length-shown.length)+' remaining)</button>' : ''}</div>`;
   }

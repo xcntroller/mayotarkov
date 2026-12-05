@@ -93,3 +93,5 @@
 .sw-linked article { margin-top:.65rem; }
 .sw-linked h4 small { color:var(--muted); font:normal .85rem var(--body); }
 .sw-linked p { margin:.28rem 0; }
+
+.sw-scopes { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem 1rem; }

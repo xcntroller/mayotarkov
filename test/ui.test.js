@@ -103,6 +103,105 @@ function browser(t, fetcher = fetchFixture, {deferSetup = true, configureWindow}
   };
 }
 
+test('key loot journal records zero and batch totals, reloads, corrects and deletes entries on the same character',async t=>{
+  const load=browser(t), route='quests/map?map=interchange';
+  let page=await load(route,{level:40,faction:'USEC',edition:'standard'});
+  const lookup=sel=>page.window.document.querySelector(sel);
+  const key='5e42c71586f7747f245e1343';
+  async function openKey() {
+    await waitForState(()=>lookup('.qm-key-comparison > summary'),'Map mounted');
+    if (!lookup('[data-qm-key-search-form]')) page.get('.qm-key-comparison > summary').click();
+    const search=page.get('[data-qm-key-search-form]');
+    search.elements.namedItem('q').value='ULTRA medical';
+    search.requestSubmit();
+    page.get('[data-qm-key-row="'+key+'"]').click();
+    assert.ok(lookup('form[data-loot-room]:not([data-loot-run])'));
+  }
+  async function record(amount,count) {
+    const form=page.get('form[data-loot-room]:not([data-loot-run])');
+    form.elements.namedItem('gross').value=String(amount);
+    form.elements.namedItem('openings').value=String(count);
+    form.requestSubmit();
+    await waitForState(()=>page.profile()?.keyLootRuns?.some(r=>r.gross===amount),'Opening saved');
+  }
+  await openKey();
+  await record(100000,4); await record(0,1);
+  page=await load(route,undefined,page.window.localStorage);
+  await openKey();
+  assert.match(page.get('.qm-loot-journal').textContent,/₽20,000 gross per opening · 5 recorded/);
+  const id=page.profile().keyLootRuns.find(r=>r.gross===100000).id;
+  let form=page.get('[data-loot-run="'+id+'"]');
+  form.elements.namedItem('gross').value='40000'; form.elements.namedItem('openings').value='1';
+  form.requestSubmit(form.querySelector('[value="edit"]'));
+  await waitForState(()=>page.profile().keyLootRuns.some(r=>r.gross===40000),'Correction persisted');
+  form=page.get('[data-loot-run="'+id+'"]');
+  form.requestSubmit(form.querySelector('[value="delete"]'));
+  await waitForState(()=>page.profile().keyLootRuns.length===1,'Entry deleted');
+  const sort=page.get('[data-qm-key-order]');
+  sort.value='personal'; sort.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  assert.match(page.get('[data-qm-key-row]').textContent,/₽0 gross[\s\S]*Your journal · 1 opening/);
+  selectMode(page,'pve');
+  await waitForState(()=>page.get('[data-mode-select]').value==='pve' && !page.get('[data-mode-select]').disabled,'PvE selected');
+  await waitForState(()=>lookup('.qm-key-comparison > summary'),'PvE map loaded');
+  if (!lookup('[data-qm-key-order]')) page.get('.qm-key-comparison > summary').click();
+  const otherSort=page.get('[data-qm-key-order]');
+  otherSort.value='personal'; otherSort.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  assert.equal(lookup('[data-qm-key-row]'),null);
+  assert.equal(page.profile().keyLootRuns.length,1);
+});
+
+test('a player explicitly assigns an unlisted safe to a map and reopens its private gross record after reload',async t=>{
+  const load=browser(t), route='quests/map?map=woods', id='63a39ddda3a2b32b5f6e007a';
+  let page=await load(route,{level:40,faction:'USEC',edition:'standard'});
+  const lookup=sel=>page.window.document.querySelector(sel);
+  async function panel(){
+    await waitForState(()=>lookup('.qm-key-comparison > summary'),'Key comparison loaded');
+    if (!lookup('[data-qm-key-scope]')) page.get('.qm-key-comparison > summary').click();
+  }
+  function select(selector,value) {
+    const field=page.get(selector); field.value=value;
+    field.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  }
+  await panel();
+  select('[data-qm-key-scope]','all');
+  select('[data-qm-key-order]','name');
+  const search=page.get('[data-qm-key-search-form]');
+  search.elements.namedItem('q').value='apartment locked room safe';search.requestSubmit();
+  page.get('[data-qm-key-row="'+id+'"]').click();
+  const form=page.get('form[data-loot-unlisted="'+id+'"]'),picker=form.elements.namedItem('lootMap');
+  assert.equal(picker.value,'');
+  assert.match(picker.options[1].textContent,/Woods.*viewing/);
+  form.elements.namedItem('gross').value='27200';form.requestSubmit();
+  assert.equal(page.profile()?.keyLootRuns?.length || 0,0);
+  const chosen=[...picker.options].find(o=>o.textContent==='Customs');
+  assert.ok(chosen);
+  picker.value=chosen.value;
+  form.requestSubmit();
+  await waitForState(()=>page.profile()?.keyLootRuns?.length===1,'Player-reported observation persisted');
+  const stored=page.profile().keyLootRuns[0];
+  assert.equal(stored.room,chosen.value+'/~'+id);
+  page=await load('quests/map?map=customs',undefined,page.window.localStorage);
+  await panel();
+  select('[data-qm-key-scope]','map');select('[data-qm-key-order]','personal-net');
+  const row=page.get('[data-qm-key-row]');
+  assert.match(row.textContent,/Apartment locked room safe key/);
+  assert.match(row.textContent,/Customs \(player-reported\)/i);
+  assert.match(row.textContent,/₽27,200 gross/);
+  row.click();
+  assert.match(page.get('.qm-loot-journal').textContent,/Player-reported opening/);
+  assert.match(page.get('.qm-loot-journal').textContent,/access costs are unverified/);
+  assert.equal(lookup('.qm-key-math'),null);
+  const edit=page.get('form[data-loot-run="'+stored.id+'"]');
+  const observed=edit.elements.namedItem('lootMap');
+  assert.equal(observed.value,chosen.value);
+  const woods=[...observed.options].find(o=>o.textContent==='Woods');
+  observed.value=woods.value;
+  edit.requestSubmit(edit.querySelector('[value="edit"]'));
+  await waitForState(()=>page.profile().keyLootRuns[0].room===woods.value+'/~'+id,'Map correction persisted');
+  assert.equal(page.profile().keyLootRuns.length,1);
+  assert.equal(lookup('[data-qm-key-row]'),null);
+});
+
 const sideTasks = data => data.quests.filter(q => q.kind === 'side');
 
 function setQuestFilter(page, key, value) {
@@ -2183,4 +2282,66 @@ test('Sources & data exposes the selected mode’s catalogues and retains the ma
   }
   assert.ok(!links.some(url => url.startsWith('https://json.tarkov.dev/regular/')));
   assert.ok(page.get('#source-credits').closest('details').querySelector('a[href="/data/maps/CREDITS.txt"]'));
+});
+
+test('Desktop companion inbox imports only after review and remembers the source on the same journal', async t => {
+  const page=await browser(t)('companion',{faction:'USEC',edition:'standard'});
+  page.get('.rb-companion [data-overlay="log-sync"]').click();
+  const file=page.get('[data-ls-inbox-file]');
+  const profile='abcdef0123456789abcdef01';
+  const date=Date.now()-3*86400000;
+  const approved={kind:'mayotarkov.quest-inbox',schemaVersion:1,profile,mode:'regular',seasonId:null,
+    events:[{questId:logQuests.cans,status:'completed',timeSource:'message',time:date}]};
+  Object.defineProperty(file,'files',{value:[new File([JSON.stringify(approved)],'mayotarkov-regular-quest-inbox.json')]});
+  file.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  await waitForState(()=>page.window.document.querySelector('.ls-rows')?.textContent.includes('Shooting Cans'),'Expected the approved quest to be previewed');
+  assert.equal(page.profile().completedQuests?.includes(logQuests.cans) || false,false);
+  page.get('[data-ls-apply]').click();
+  await waitForState(()=>page.profile().questInboxProfile===profile,'Expected the approved inbox to pair with this journal');
+  assert.ok(page.profile().completedQuests.includes(logQuests.cans));
+  assert.equal(page.profile().questCompletedAt[logQuests.cans],date);
+});
+
+test('Stonks records and revokes an account shop reward across characters and reloads',async t => {
+  const load=browser(t), skier='58330581ace78e27b8b10cee', id='69fb18608a19a890b70a6ba4';
+  const profile={level:79,edition:'standard',faction:'USEC',traderLevels:{[skier]:4}};
+  const page=await load('stonks',profile);
+  const checkbox='[data-st-reward="kord-pass-qbz"]';
+  const row=`[data-st-item="${id}"]`;
+  function searchBarrel(p) {
+    access(p,'character');
+    p.get('[data-st-strategy="trader"]').click();
+    const search=p.get('[data-st-search]'); search.value='QBZ-191 5.8x42 368mm';
+    search.dispatchEvent(new p.window.Event('input',{bubbles:true}));
+  }
+  function access(p,value) {
+    const input=p.get('[data-st-select="access"]'); input.value=value;
+    input.dispatchEvent(new p.window.Event('change',{bubbles:true}));
+  }
+  searchBarrel(page);
+  assert.equal(Boolean(page.window.document.querySelector(row)),false);
+  page.get('[data-st-locked]').click();
+  const signal=page.get(row).closest('article'); signal.querySelector('[data-st-expand]').click();
+  assert.ok(signal.querySelector('a[href="https://tarkov-market.com/season-1/battle-pass"]'));
+  signal.querySelector('[data-st-show-reward]').click();
+  assert.ok(page.window.document.activeElement===page.get(checkbox));
+  page.get(checkbox).click();
+  assert.match(page.get('[data-st-reward-status]').textContent,/unlock recorded/);
+  assert.equal(Boolean(page.window.document.querySelector(row)),false);
+  access(page,'character');
+  assert.ok(page.get(row));
+  const storage=page.window.localStorage;
+  storage.setItem(profileKey+'.pve',JSON.stringify(profile));
+  selectMode(page,'pve');
+  await waitForState(()=>page.window.document.title.includes('PvE') && page.window.document.querySelector(checkbox)?.checked,'PvE reads the account claim');
+  const restored=await load('stonks',undefined,storage);
+  assert.equal(restored.get(checkbox).checked,true);
+  searchBarrel(restored);
+  assert.ok(restored.get(row));
+  restored.get(checkbox).click();
+  assert.equal(Boolean(restored.window.document.querySelector(row)),false);
+  selectMode(restored,'regular');
+  await waitForState(()=>restored.window.document.title.includes('PvP') && !restored.window.document.title.includes('PvE') && restored.window.document.querySelector(checkbox)?.checked===false,'removal is shared with PvP');
+  searchBarrel(restored);
+  assert.equal(Boolean(restored.window.document.querySelector(row)),false);
 });

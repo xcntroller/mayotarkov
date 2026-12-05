@@ -12,11 +12,13 @@ from PIL import ImageDraw, ImageTk
 
 import capture_windows as native
 import desktop_style as theme
+from log_sync_window import LogSync
 from companion_core import (CATEGORIES, POOL_LABELS, allocation_sections, confidence, cursor_region, drag_region, export_detail_level, export_time, flea_label,
                             group_quantity, load_pack, market_gate, matches, money, price_candidate_line, read_settings,
                             reserve_summary, sales, scan_feedback, scan_scale, source_notes, source_rows, source_title, stash_groups, valid_region, write_settings)
 
 from stash_choices import stash_decisions
+from quest_sales import surplus_quest_sales
 
 APP_DIR = Path(__file__).resolve().parent
 APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home())
@@ -28,6 +30,7 @@ class Companion:
     def __init__(self, root):
         self.root = root
         self.config = read_settings(USER_DIR / "settings.json", LEGACY_DIR / "settings.json")
+        self.log_sync = LogSync(self,USER_DIR)
         self.events = Queue()
         self.hotkeys = native.Hotkeys(self.events)
         self.busy = False
@@ -60,6 +63,8 @@ class Companion:
         head.pack(fill="x")
         ttk.Label(head, text="Mayotarkov", style="Brand.TLabel").pack(side="left")
         ttk.Button(head, text="Settings", command=self.settings).pack(side="right")
+        self.log_sync.button = ttk.Button(head, text="Game logs", command=self.log_sync.open, state="disabled")
+        self.log_sync.button.pack(side="right", padx=(0, 7))
         self.journal_button = ttk.Button(head, text="Open journal…", command=self.choose_pack, style="Primary.TButton")
         self.journal_button.pack(side="right", padx=(0, 7))
         ttk.Label(body, textvariable=self.profile, style="Muted.TLabel").pack(anchor="w", pady=(1, 5))
@@ -196,6 +201,7 @@ class Companion:
             self.rows = [row for row in self.rows if row["itemId"] in items]
             self.draw_rows()
         self.update_profile_label()
+        self.log_sync.attach(pack,canonical)
         return True
 
     def update_profile_label(self):
@@ -505,6 +511,8 @@ class Companion:
                 field("Market",gate)
             else:
                 trader, _, flea = sales(item,self.pack)
+                for line in surplus_quest_sales(item,decision):
+                    field("Surplus for an active task",line)
                 field("Value per item", f"Trader   {trader}\nFlea net   {flea_label(flea)}")
                 self.detail.insert("end",flea.get("quality") or "Quote date unverified", "label")
         else:
@@ -554,8 +562,6 @@ class Companion:
             rows = [row for row in uses if row.get("category") == key] if key else []
             overview.insert("end", heading + "\n", "heading")
             summary_lines = lines[:-len(rows)] if rows else lines
-            if heading == "Task sales":
-                summary_lines = [f"{len(lines)} sale objective{'s' if len(lines) != 1 else ''}"]
             for line in summary_lines:
                 overview.insert("end",line + "\n")
             if rows:
@@ -569,11 +575,6 @@ class Companion:
                         notes = source_notes(row, decision, show_origin=False)
                         if notes:
                             detail.insert("end"," · ".join(notes) + "\n", "detail")
-                detail.configure(state="disabled")
-            elif heading == "Task sales":
-                detail = page(heading)
-                for line in lines:
-                    detail.insert("end",line + "\n", "detail")
                 detail.configure(state="disabled")
         if not gate:
             trader, _, flea = sales(item, self.pack)
@@ -817,6 +818,7 @@ class Companion:
         self.status.set("Could not complete the capture. " + str(error))
 
     def close(self):
+        self.log_sync.close()
         self.hotkeys.close()
         self.root.destroy()
 

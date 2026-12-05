@@ -5,6 +5,7 @@ import { objectiveProgress, remainingItemCount } from './objective-progress.js';
 import { esc } from './ui.js';
 import { planUnlock, unlockLink } from './unlock-goals.js';
 import { goalTags } from './quest-labels.js';
+import { lockedRooms } from './locked-room-loot.js';
 import { objectiveKeyEvidence } from './quest-access.js';
 import { loadMaps, sweepMapIndex } from './maps.js';
 import { allowedAt, dependsOnLoadout, relevantRules, riskOptions, ruleLabel } from './sweep-conditions.js';
@@ -64,7 +65,34 @@ function candidate(q, o, status, tracked, maps, checked) {
     exit: r.exitName ? [r.exitName] : [], outcome: nonempty(r.exitStatuses) };
 }
 
-function collect(ctx, includeAvailable) {
+function missingDoorKeys(quest,objective,map,keyring) {
+  const {groups} = objectiveKeyEvidence(keyring.items,quest,objective,map);
+  const missing = [];
+  for (const group of groups) {
+    if (group.condition || group.optional) continue;
+    const keys = new Set(group.itemIds);
+    // A connected balcony grants access to the location. A task that explicitly
+    // consumes or uses a particular key still needs that key.
+    if (group.role !== 'use' && objective.type !== 'useItem') {
+      for (const id of group.itemIds) for (const alternative of keyring.alternates.get(map + '/' + id) || []) keys.add(alternative);
+    }
+    if (![...keys].some(id => keyring.owned.has(id))) {
+      missing.push([...keys].map(id => keyring.items.get(id)?.name || 'Unlisted key').join(' or '));
+    }
+  }
+  return missing;
+}
+
+function recordedKeyring(ctx) {
+  const alternates = new Map();
+  for (const room of lockedRooms) if (room.access === 'either') {
+    for (const id of room.keys) alternates.set(room.map+'/'+id,room.keys);
+  }
+  return {owned:new Set(ctx.state.ownedKeys || []),items:new Map((ctx.data.items || []).map(item=>[item.id,item])),alternates};
+}
+
+function collect(ctx, includeAvailable, keyring) {
+  const keyBlocked = [];
   const candidates = [], held = [], linkedRuns = new Map(), unmapped = new Set(), activeFailures = [];
   const tracked = new Set(ctx.state.trackedQuests || []);
   const availability = ctx.availability;
@@ -91,6 +119,10 @@ function collect(ctx, includeAvailable) {
       const reason = objectiveCheck(q, o);
       if (reason) { held.push({ q, o, maps, reason }); continue; }
       const verifiedMaps = maps.filter(map => {
+        if (keyring) {
+          const missing = missingDoorKeys(q,o,map,keyring);
+          if (missing.length) { keyBlocked.push({q,o,map,missing}); return false; }
+        }
         if (!o.raid?.time || !['Factory','Night Factory','The Lab','The Lab (Dark)','The Labyrinth','Terminal','Icebreaker'].includes(map)) return true;
         held.push({q,o,maps:[map],reason:'Check the instance clock against this objective’s time window'});
         return false;
@@ -99,7 +131,7 @@ function collect(ctx, includeAvailable) {
         requiredOnPath:Boolean(steps?.get(o.id)?.requiredOnPath)});
     }
   }
-  return { candidates, held, linkedRuns:[...linkedRuns.values()], unmapped: unmapped.size, activeFailures };
+  return { candidates, held, keyBlocked, linkedRuns:[...linkedRuns.values()], unmapped: unmapped.size, activeFailures };
 }
 
 function jointlyAllowedByQuests(rows) {
@@ -237,8 +269,8 @@ function requiredWaivers(row,map,guards) {
   return waivers.values();
 }
 
-export function planSweep(ctx, includeAvailable = true, {visibleRoutesOnly = false, routeMap} = {}) {
-  const { candidates, held, linkedRuns, unmapped, activeFailures } = collect(ctx, includeAvailable);
+export function planSweep(ctx, includeAvailable = true, {visibleRoutesOnly = false, routeMap, useKeyring = false} = {}) {
+  const { candidates, held, keyBlocked, linkedRuns, unmapped, activeFailures } = collect(ctx,includeAvailable,useKeyring ? recordedKeyring(ctx) : null);
   const goal = planUnlock(ctx,ctx.state.unlockGoal);
   const byMap = new Map();
   candidates.forEach((row, index) => {
@@ -295,7 +327,7 @@ export function planSweep(ctx, includeAvailable = true, {visibleRoutesOnly = fal
       }
     }
   }
-  return {plans,alternatives,held,linkedRuns,unmapped,activeFailures,goal};
+  return {plans,alternatives,held,keyBlocked,linkedRuns,unmapped,activeFailures,goal};
 }
 
 function clock(hour) {
@@ -694,6 +726,14 @@ function linkedRaids(model) {
     <p>${esc(route.label)}</p><a class="sw-link" href="${esc(route.source)}" target="_blank" rel="noopener noreferrer">Route guide</a></article>`).join('')}</section>`;
 }
 
+function keyringDetails(model) {
+  if (!model.keyBlocked.length) return '';
+  const count = new Set(model.keyBlocked.map(row => row.q.id+'/'+row.o.id)).size;
+  return `<details class="sw-review"><summary>Missing objective keys · ${quantity(count,'objective')}</summary>
+    <ul>${model.keyBlocked.map(({q,o,map,missing})=>`<li>${questButton(q)}<span>${esc(o.description)}</span>
+      <small>${esc(map)} · ${esc(missing.join(' + '))}</small></li>`).join('')}</ul></details>`;
+}
+
 function otherConditions(model,plan) {
   const review = model.held.filter(row => !row.conflict && (!plan || row.maps.includes(plan.map)));
   if (!review.length && !model.unmapped) return '';
@@ -713,7 +753,7 @@ export function renderSweep(ctx) {
   const view = viewFor(ctx);
   const target = JSON.stringify(ctx.state.unlockGoal || null);
   if (view.target !== target) { view.target = target; view.map = ''; view.routeId = ''; }
-  const model = planSweep(ctx,view.includeAvailable,{visibleRoutesOnly:true,routeMap:view.map});
+  const model = planSweep(ctx,view.includeAvailable,{visibleRoutesOnly:true,routeMap:view.map,useKeyring:view.useKeyring});
   const goalKey = model.goal ? unlockLink(model.goal.goal) : '';
   const base = model.plans.find(p => p.map === view.map) || model.plans[0];
   const plan = model.alternatives.get(view.map)?.find(p => p.routeId === view.routeId) || base;
@@ -722,7 +762,8 @@ export function renderSweep(ctx) {
   if (plan) prepViews.set(ctx,{plan,items});
   return `<section class="sw-page" aria-labelledby="sw-title"><header class="sw-heading"><div><h2 id="sw-title">Optimal Next Sweep</h2>
     <p>Required objectives you can advance in one PMC raid.</p></div>
-    <label class="sw-scope"><input type="checkbox" data-sweep-available${view.includeAvailable ? ' checked' : ''}>Include quests to accept</label></header>
+    <div class="sw-scopes"><label class="sw-scope"><input type="checkbox" data-sweep-available${view.includeAvailable ? ' checked' : ''}>Include quests to accept</label>
+    <label class="sw-scope"><input type="checkbox" data-sweep-keyring${view.useKeyring ? ' checked' : ''}>Use my keyring</label></div></header>
     ${model.goal ? `<p class="sw-goal">Pinned goal · <a href="${esc(goalKey)}">${esc(model.goal.title)}</a> · ${model.plans[0]?.goalCount ? 'Eligible goal steps take priority.' : 'No eligible goal steps in this sweep.'}</p>` : ''}
     ${plan ? `<div class="sw-layout"><div><section class="sw-plan" aria-labelledby="sw-map"><span class="sw-caption">${plan === model.plans[0] ? 'Recommended map' : 'Alternative map'}</span>
       <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button>${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}</div>
@@ -730,9 +771,9 @@ export function renderSweep(ctx) {
       ${routePicker(model,plan)}${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
       ${failureNotice(model,plan,items)}
       ${journal(plan,ctx.state)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
-      <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. Each plan uses published locations, overlapping raid times, compatible equipment and an extraction that fits its objectives. The default protects active quests. Select another plan to see its objectives and any recorded failure condition.</p><p>Confirm map access and inventory before entry. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
-      `<div class="sw-empty"><h3>${model.alternatives.size ? 'No raid plan protects every active quest' : model.linkedRuns.length ? 'No single-map raid objectives' : 'No verified raid objectives'}</h3><p>${model.alternatives.size ? 'Choose a plan below to review its objectives and the quest at risk.' : view.includeAvailable ? 'Record your active quests and completed steps, or review the quest requirements.' : 'Include quests to accept or record an active quest with a published raid location.'}</p><a class="sw-link" href="#quests">Open quest log</a></div>${routePicker(model)}`}
-    ${linkedRaids(model)}${otherConditions(model, plan)}</section>`;
+      <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. Each plan uses published locations, overlapping raid times, compatible equipment and an extraction that fits its objectives. The default protects active quests. Select another plan to see its objectives and any recorded failure condition.</p><p>Use my keyring excludes objectives behind a documented door if you own none of its keys. Mark keys as owned on the Quest map. Check map entry and inventory before deploying. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
+      `<div class="sw-empty"><h3>${model.alternatives.size ? 'No raid plan protects every active quest' : model.linkedRuns.length ? 'No single-map raid objectives' : model.keyBlocked.length ? 'No raid objectives with your keyring' : 'No verified raid objectives'}</h3><p>${model.alternatives.size ? 'Choose a plan below to review its objectives and the quest at risk.' : model.keyBlocked.length ? 'Review the missing objective keys below, or turn off Use my keyring to plan with a squadmate’s keys.' : view.includeAvailable ? 'Record your active quests and completed steps, or review the quest requirements.' : 'Include quests to accept or record an active quest with a published raid location.'}</p><a class="sw-link" href="#quests">Open quest log</a></div>${routePicker(model)}`}
+    ${keyringDetails(model)}${linkedRaids(model)}${otherConditions(model, plan)}</section>`;
 }
 
 export function bindSweep(ctx, container) {
@@ -770,12 +811,14 @@ export function bindSweep(ctx, container) {
       access.innerHTML = accessSupplies(prepared.plan,prepared.items,map);
     }).catch(() => { /* Keep the native objective assignments and supplies when the atlas is unavailable. */ });
   }
-  container.querySelector('[data-sweep-available]')?.addEventListener('change', event => {
-    view.includeAvailable = event.currentTarget.checked;
-    view.map = ''; view.routeId = '';
-    ctx.rerender();
-    container.querySelector('[data-sweep-available]')?.focus();
-  });
+  for (const [selector,field] of [['[data-sweep-available]','includeAvailable'],['[data-sweep-keyring]','useKeyring']]) {
+    container.querySelector(selector)?.addEventListener('change',event => {
+      view[field] = event.currentTarget.checked;
+      view.map = ''; view.routeId = '';
+      ctx.rerender();
+      container.querySelector(selector)?.focus();
+    });
+  }
   for (const button of container.querySelectorAll('[data-sweep-alternative]')) button.addEventListener('click', () => {
     view.map = button.dataset.sweepAlternative; view.routeId = '';
     ctx.rerender();

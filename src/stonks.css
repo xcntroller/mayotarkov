@@ -78,3 +78,9 @@
  .st-quality small{margin:0}.st-return small{display:inline}.st-detail-body{grid-template-columns:1fr;gap:.9rem}
  .st-source strong{font-size:.8rem}.st-details p{font-size:.85rem}
 }
+
+.st-reward-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:1rem; }
+.st-reward-list label { display:flex; align-items:baseline; gap:.5rem; }
+.st-reward-list input { flex:none; }
+.st-reward-list p { margin:.25rem 0 0 1.5rem; }
+.st-rewards [role=status]:empty { display:none; }

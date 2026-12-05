@@ -1,3 +1,4 @@
+import { isShopRewardStorageKey, readShopRewards, recordShopReward } from './shop-rewards.js';
 import { mergeObjectiveCounts, normalizeObjectiveCounts } from './objective-progress.js';
 import { editsStoryBranch, mergeStoryProgress, normalizeStoryChoices, storyProfileMode } from './story-choices.js';
 import { hasEditionStanding, isEdition, signedStanding, traderStanding } from './editions.js';
@@ -24,6 +25,8 @@ import { bindUnlockPlan, normalizeUnlockGoal, renderUnlockPlan } from './unlock-
 import { normalizeHideoutShopping, shoppingBuildPatch } from './hideout-shopping.js';
 import { bindCompanion, createPackLink, paintLinkStatus, renderCompanion } from './desktop-companion.js';
 import { createLogSync } from './log-sync.js';
+import { normalizeKeyLootRuns } from './key-loot-journal.js';
+import { eftProfile } from './companion-inbox.js';
 import { normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
 import { renderLogSync, bindLogSync } from './log-sync-view.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
@@ -71,12 +74,19 @@ function scheduleCheck(at) {
   availabilityTimer = window.setTimeout(() => preserveInteraction(content,renderPage),delay);
 }
 function context() {
+  let claimedShopRewards;
   let availability;
   let traders;
   let hideout;
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
     characterKey:storageKey,companionBridge,unlockParams:params,recordShoppingBuild,
+    get shopRewards() { return claimedShopRewards ??= readShopRewards(); },
+    setShopReward(id,claimed) {
+      if (!recordShopReward(id,claimed)) return false;
+      claimedShopRewards = readShopRewards();
+      return true;
+    },
     saveRaidPlan(plan) {
       const raidPlan = saveSweep(plan);
       if (raidPlan && !isSeasonReadOnly()) { update({raidPlan}); go('dashboard'); }
@@ -145,13 +155,14 @@ function setNeededItemsParams(filters) {
   const target = '#needed-items' + (query ? '?' + query : '');
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
-function setMapParams({map,quest,scope,floor,faction},{push = false} = {}) {
+function setMapParams({map,quest,scope,floor,faction,spawn},{push = false} = {}) {
   if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
   if (scope) params.set('scope',scope);
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
+  if (spawn) params.set('spawn',spawn);
   if (['all','pmc','scav'].includes(faction)) params.set('faction',faction);
   const target = questLink('map',params);
   if (location.hash === target) return;
@@ -254,9 +265,9 @@ function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
-    ownedKeys:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
+    ownedKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
-    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
+    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
   try {
@@ -267,6 +278,8 @@ function readProfile(fallback) {
     initial.raidPlan = normalizeRaidPlan(saved.raidPlan);
     initial.raidReport = normalizeRaidReport(saved.raidReport);
     initial.unlockGoal = normalizeUnlockGoal(saved.unlockGoal);
+    initial.keyLootRuns = normalizeKeyLootRuns(saved.keyLootRuns,mode,data.source?.season?.id);
+    initial.questInboxProfile = eftProfile(saved.questInboxProfile);
     initial.questLogReceipts = normalizeQuestLogReceipts(saved.questLogReceipts);
     initial.objectiveCounts = normalizeObjectiveCounts(saved.objectiveCounts);
     for (const key of [...selections, ...questStates]) {
@@ -459,7 +472,7 @@ async function commitQuestLog(key, makePlan) {
   return locks ? locks.request(key + '.journal-write',write) : write();
 }
 function fillLogSync() {
-  const ctx = { sync:logSync.snapshot(), actions:logSync.actions, modeLabel:data.source.season?.name || MODES[mode], readOnly:isSeasonReadOnly(),
+  const ctx = { sync:logSync.snapshot(), actions:logSync.actions, mode,seasonId:data.source.season?.id, modeLabel:data.source.season?.name || MODES[mode], readOnly:isSeasonReadOnly(),
     canPickFolder:typeof window.showDirectoryPicker === 'function', esc, icon };
   dialog.innerHTML = renderLogSync(ctx);
   bindLogSync(ctx,dialog);
@@ -902,6 +915,11 @@ document.addEventListener('error', e => {
   if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';
 },true);
 window.addEventListener('storage', e => {
+  if ((isShopRewardStorageKey(e.key) || e.key === null) && data && !pendingMode) {
+    preserveInteraction(content,renderPage);
+    if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
+    return;
+  }
   if (e.key !== storageKey || !data || pendingMode || storageFailed) return;
   state = readProfile();
   companionBridge.queue();

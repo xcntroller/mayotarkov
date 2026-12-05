@@ -322,3 +322,74 @@
   .qm-marker-copy { padding:.48rem .6rem; }
   .qm-marker-kind,.qm-marker-heading { padding-right:2rem; }
 }
+
+.qm-pin[hidden] { display:none; }
+.qm-floor-hints { display:inline-flex; align-items:center; gap:.4rem; color:var(--text); font-size:.88rem; cursor:pointer; }
+.qm-floor-hints input { accent-color:var(--accent); }
+.qm-pin.is-map-stack > i { visibility:hidden; }
+.qm-pin.is-map-stack::after { content:attr(data-qm-stack-count); display:grid; place-items:center; position:absolute;
+  min-width:1.55rem; height:1.55rem; padding:0 .12rem; border:2px solid #392e1b; border-radius:50%;
+  color:#251f13; background:#eac085; box-shadow:0 0 0 1px #fde0a3,0 1px 5px #000b; font:700 .77rem/1 var(--mono); }
+.qm-pin.is-map-stack.has-other-floors::after { border-style:dashed; }
+.qm-other-floor-pin.is-map-stack::after { background:#343a36; color:#f0eee3; border-color:#c3c4b8; box-shadow:0 0 0 1px #252c27; }
+.qm-pin.is-map-stack:is(.is-selected,:focus-visible,:hover,.is-quest-highlighted)::after { outline:2px solid #fff3cc; outline-offset:2px; }
+.qm-pin.is-map-stack.has-stack-key::after { border-bottom-color:#9f4834; }
+.qm-pin.is-map-stack > .qm-lock-chip { z-index:1; }
+.qm-stack-picker { margin-top:.4rem; }
+.qm-stack-picker h4 { font:600 .85rem var(--body); color:var(--muted); margin:0 0 .2rem; }
+.qm-stack-picker ul { margin:0; padding:0; list-style:none; }
+.qm-stack-picker button { display:grid; gap:.12rem; width:100%; padding:.42rem .25rem; text-align:left; background:none;
+  color:var(--text); font:.86rem/1.2 var(--body); border:0; border-top:1px solid var(--line); cursor:pointer; }
+.qm-stack-picker button[aria-current] { border-left:2px solid var(--accent); padding-left:.4rem; }
+.qm-stack-picker small { color:var(--accent); }
+.qm-marker-preview:not([data-pinned]) .qm-stack-picker li:nth-child(n+4),
+.qm-marker-preview:has(.qm-stack-picker):not(:has(.qm-marker-objective)) .qm-reader-action { display:none; }
+
+.qm-route-panel { --route-ink:#9cc8c0; }
+.qm-route-panel>p,.qm-route-body { padding:.7rem .85rem; }
+.qm-route-body { display:grid; gap:.75rem; min-width:0; color:var(--text); font:.92rem/1.35 var(--body); }
+.qm-route-body h3,.qm-route-panel header strong { font:700 1rem var(--heading); color:var(--text); margin:0 0 .25rem; }
+.qm-route-body p { margin:.3rem 0; color:var(--muted); font-size:.84rem; }
+.qm-route-field { display:grid; gap:.2rem; color:var(--text); font:.85rem var(--body); }
+.qm-route-field select { display:block; min-width:0; width:100%; min-height:2.55rem; background:var(--bg); color:var(--text);
+  border:1px solid var(--line); padding:.3rem .4rem; border-radius:.2rem; font:inherit; }
+.qm-route-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.23rem .55rem; }
+.qm-route-body button,.qm-spawn-options button { background:var(--bg); color:var(--text); font:inherit; cursor:pointer;
+  border:1px solid var(--line); border-radius:.15rem; padding:.3rem .45rem; }
+.qm-route-actions button { display:inline-flex; align-items:center; gap:.3rem; min-height:2.1rem; font-size:.85rem; }
+.qm-route-body section,.qm-route-body details { border-top:1px solid var(--line); padding-top:.55rem; }
+.qm-route-body summary { cursor:pointer; padding:.22rem 0; color:var(--text); font-weight:600; }
+.qm-route-body details[open] summary { margin-bottom:.3rem; }
+.qm-route-stops ol,.qm-route-inputs ul,.qm-spawn-options ul { margin:.25rem 0; padding:0; list-style:none; }
+.qm-route-stops li { display:grid; grid-template-columns:1.55rem minmax(0,1fr); align-items:start; gap:.38rem; margin:.22rem 0; }
+.qm-route-stops li>b { border:1px solid #728b84; color:var(--route-ink); background:#26312c; border-radius:.1rem; text-align:center; font:600 .78rem/1.5rem var(--mono); }
+.qm-route-stops li button { text-align:left; padding:.13rem 0; line-height:1.22; border:0; background:none; }
+.qm-route-stops small,.qm-route-exit>small { display:block; color:var(--muted); line-height:1.35; }
+.qm-route-inputs li { display:flex; justify-content:space-between; align-items:start; gap:.3rem; margin:.35rem 0; }
+.qm-route-inputs li button { flex:none; }
+.qm-route-exit { padding:.3rem 0 .5rem; }
+.qm-route-exit+.qm-route-exit { border-top:1px solid var(--line); }
+.qm-route-exit ul { margin:.3rem 0; padding-left:1rem; }
+.qm-route-source { display:inline-flex; color:var(--muted); font-size:.78rem; margin:0 .4rem .3rem 0; text-underline-offset:.12rem; }
+.qm-route-alternatives>button[aria-expanded=true] { border-color:#819e92; }
+.qm-waypoint,.qm-spawn-pin { position:absolute; }
+.qm-waypoint { transform:translate(-50%,-50%); pointer-events:none; z-index:5; }
+.qm-waypoint b { display:block; transform:translate(-.86rem,-.8rem); padding:0 .22rem; min-width:1rem; text-align:center;
+  border:1px solid #c0e1ce; border-radius:.15rem; background:#274a43; color:#f0f7ea; font:700 .73rem/1rem var(--mono); }
+.qm-waypoint-spawn b { transform:none; border-radius:50%; box-shadow:0 0 0 3px #254a42b8; }
+.qm-canvas.is-picking-spawn :is(.qm-pin,.qm-ref-pin,.qm-areas,.qm-waypoint) { display:none; }
+.qm-spawn-pin { z-index:5; transform:translate(-50%,-50%); border:2px solid #bedbd2; border-radius:50%; min-width:1.65rem; height:1.65rem;
+  padding:0 .12rem; color:#ecf6ed; background:#264c43; box-shadow:0 1px 5px #000b; font:700 .7rem var(--mono); cursor:pointer; }
+.qm-spawn-pin[data-qm-spawn-group] { border-style:double; border-width:3px; border-radius:.25rem; }
+.qm-spawn-pin[hidden],.qm-spawn-options[hidden] { display:none; }
+.qm-pick-hint { position:absolute; z-index:6; bottom:.5rem; right:.5rem; background:#213d34; color:#e4f2e7;
+  border:1px solid #a5c1b6; border-radius:.2rem; cursor:pointer; padding:.45rem .6rem; font:500 .85rem var(--body); }
+.qm-spawn-options { position:absolute; z-index:8; top:.5rem; left:.5rem; max-height:72%; overflow:auto;
+  width:min(19rem,calc(100% - 1rem)); padding:.5rem .65rem; border:1px solid #90ab9c; background:#202820; box-shadow:0 3px 14px #0009; }
+.qm-spawn-options header { display:flex; justify-content:space-between; gap:.45rem; align-items:center; }
+.qm-spawn-options li button { display:block; width:100%; text-align:left; padding:.42rem; }
+@media(max-width:550px) {
+  .qm-tool-buttons { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.25rem; }
+  .qm-tool { font-size:.83rem; }
+  .qm-route-body button,.qm-spawn-options button { min-height:2.45rem; }
+}

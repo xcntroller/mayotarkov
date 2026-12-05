@@ -627,7 +627,7 @@ test('key buyer applies an upfront budget and named-loot search, compares record
   app.find(row).click();
   assert.match(app.find('.qm-room-intel').textContent,/TerraGroup Labs keycard \(Red\)/);
   assert.match(app.find('.qm-room-intel').textContent,/Injector case/);
-  assert.match(app.find('.qm-room-intel').textContent,/No recorded opening sample for this mode/);
+  assert.match(app.find('.qm-room-intel').textContent,/No published opening sample for this mode/);
   assert.equal(app.find('.qm-key-math'),null,'A pricey trophy does not generate an opening payout');
   app.find('[data-qm-key-clear]').click();
   assert.equal(app.find(form+' [name=budget]').value,'');

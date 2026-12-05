@@ -55,14 +55,20 @@ function indexClaims(data,state,now,items,availability,recorded) {
   const inMode = quest => !quest?.gates?.modes?.length || quest.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode);
   for (const row of collectNeededItems(data,state,now,availability)) {
     if (!inMode(row.quest)) continue;
-    const ids = row.options.filter(item => !item.unlisted).map(item => item.id);
-    if (row.need.role === 'sell') {
-      // The quest giver may differ from the buyer. Preserve the journal's
-      // actual instruction (e.g. the BTR Driver asks for sales to Prapor).
-      const notice = {id:row.quest.id,label:row.quest.name,objective:row.objective.description,count:row.count,active:row.active};
-      for (const id of ids) add(sales,id,notice);
+    if (row.need.role === 'sell' || row.objective?.type === 'sellItem') {
+      // Generic sale objectives publish the trader's entire assortment. Require
+      // an explicit item or category in the instruction before suggesting a sale.
+      const instruction = row.objective.description?.trim().toLowerCase();
+      if (!row.active || row.conditional || !instruction || !quantity(row.count) || row.count === 0 || row.restrictions?.length
+          || /\b(?:any|some) (?:items?|goods|loot)\s*(?:to\b|[.!]?\s*$)/.test(instruction)) continue;
+      const namedTarget = row.options.some(item => [item.name,item.shortName,item.category,row.need.groupLabel].some(label =>
+        typeof label === 'string' && label.length > 2 && !['item','items'].includes(label.toLowerCase()) && instruction.includes(label.toLowerCase())));
+      if (!namedTarget) continue;
+      const notice = {id:row.quest.id,label:row.quest.name,objective:row.objective.description,count:row.count,fiR:row.fir};
+      for (const item of row.options) if (!item.unlisted) add(sales,item.id,notice);
       continue;
     }
+    const ids = row.options.filter(item => !item.unlisted).map(item => item.id);
     const reason = reasonFor(row);
     if (reason.choiceId) choices.set(reason.choiceId,ids);
     for (const id of ids) add(claims,id,reason);
@@ -207,14 +213,14 @@ export function createKeepSellPlanner(ctx, now = Date.now()) {
     const reasonCounts={now:current.length,future:future.length,conditional:conditional.length,
       conditionalNow:conditionalNow.length,conditionalFuture:conditionalFuture.length};
     return {reserve,future:reserveFor(future),all,reasons:list.map(publicReason),reasonCounts,
-      stock:allocateHoldings(includeFuture ? all : reserve,holdings),sale:saleFor(ctx,market,item,traders,recorded)};
+      stock:allocateHoldings(includeFuture ? all : reserve,holdings),sale:{...saleFor(ctx,market,item,traders,recorded),
+        ...(!ctx.readOnly && !market.closed && !market.modeMismatch && sales.has(itemId) && {taskSales:sales.get(itemId)})}};
   }
   const summary = itemId => advice(itemId,null,false,true);
   let stations;
   function companionSummary(itemId) {
     stations ??= ctx.hideoutProgress || hideoutProgress(data,state,traders);
     const plan = companionReservations(indexed.get(itemId) || [],stations);
-    if (sales.has(itemId)) plan.sellUses = sales.get(itemId);
     return {...summary(itemId),reservationPlan:plan};
   }
   return {advice,summary,companionSummary,choices};

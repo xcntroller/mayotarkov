@@ -5,6 +5,8 @@ import math
 import os
 from pathlib import Path
 
+from quest_sales import normalize_legacy_sales
+
 
 DEFAULTS = {"stash_hotkey": "Ctrl+Shift+F8", "price_hotkey": "Ctrl+Shift+F9",
             "cell_size": 64, "reuse_region": False, "select_price": False, "include_future": True, "pack_path": "", "region": None,
@@ -78,6 +80,8 @@ def load_pack(filename):
         elif isinstance(advice, dict) and "reservationPlan" in advice and not has_source_plan(advice):
             # A partial plan cannot label all stock as surplus. Keep independently available totals.
             advice.pop("reservationPlan")
+        if isinstance(advice, dict):
+            normalize_legacy_sales(advice)
     return pack, items
 
 
@@ -210,6 +214,8 @@ def has_conditional(advice, include_future):
 
 def reserve_summary(item, include_future=True):
     advice = item.get("advice") or {}
+    if advice.get("needsUpdatedReservations"):
+        return "Refresh character export to verify needs"
     if not isinstance(advice.get("reserve"), dict):
         return "Need data unavailable"
     now, future = advice["reserve"], advice.get("future") or {}
@@ -350,6 +356,8 @@ def stash_decision(item, group, include_future, *, archived=False, review_overri
     advice = item.get("advice") or {}
     plan = advice.get("reservationPlan") or {}
     scope = "all" if include_future else "now"
+    if advice.get("needsUpdatedReservations"):
+        return {"label":"Review", "categories":{}, "held":0, "excess":0, "sell":0, "available":False}
     if scope in plan:
         categories = {key: plan[scope][key] for key in CATEGORIES if key in plan[scope]}
         review = (plan.get("review") or {}).get(scope, {})
@@ -468,9 +476,6 @@ def allocation_sections(item, group, decision, include_future, market_status):
         if target or sources or key == "legacy":
             lines.extend(" · ".join([source_title(row), *source_notes(row, decision)]) for row in sources)
             sections.append((name, lines))
-    if plan and plan.get("sellUses"):
-        sections.append(("Task sales", [f"{u['label']} · {u['objective']} · {u['count'] if u.get('count') is not None else '?'} remaining across eligible items"
-                                        for u in plan["sellUses"]]))
     if decision["held"]:
         sections.append(("Conditional uses", [f"Keep {decision['held']} additional copies pending verification of the listed uses."]))
     if market_status:

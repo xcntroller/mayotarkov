@@ -142,6 +142,25 @@ class Squad(unittest.TestCase):
             self.invite(f"Friend {i}")
         self.call("POST", PREFIX + "members", {"name":"Extra"}, owner=True, status=409)
 
+    def test_invitation_scope_and_out_of_order_publications(self):
+        token = self.invite("Guest")["token"]
+        good = snapshot(mode="seasonal", seasonId="UNTAR")
+        receipt = self.call("PUT", PREFIX + "publish", good, token=token)[1]
+        self.assertEqual(self.call("PUT", PREFIX + "publish", good, token=token)[1], receipt)
+        before = self.members()
+        for changed in (
+            {"mode": "pve", "seasonId": None},
+            {"seasonId": "Another"},
+            {"updatedAt": good["updatedAt"] - 1, "completed": 1},
+            {"completed": 1},
+        ):
+            with self.subTest(changed=changed):
+                self.call("PUT", PREFIX + "publish", {**good, **changed}, token=token, status=409)
+        self.assertEqual(self.members(), before)
+        newer = {**good, "completed": 3, "updatedAt": good["updatedAt"] + 1}
+        self.call("PUT", PREFIX + "publish", newer, token=token)
+        self.assertEqual(self.members()[0]["snapshot"], newer)
+
 
 if __name__ == "__main__":
     unittest.main()

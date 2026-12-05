@@ -360,6 +360,17 @@ class Store:
             raw = encoded(snapshot)
             if len(raw) > SQUAD_LIMIT:
                 raise APIError(413, "too_large", "This squad progress snapshot is too large.")
+            previous = db.execute(
+                "SELECT snapshot,received_at FROM squad_members WHERE token_digest=?", (cred,)
+            ).fetchone()
+            if previous["snapshot"] is not None:
+                if previous["snapshot"] == raw:
+                    return {"receivedAt": previous["received_at"]}
+                last = json.loads(previous["snapshot"])
+                if (last["mode"], last["seasonId"]) != (snapshot["mode"], snapshot["seasonId"]):
+                    raise APIError(409, "scope_mismatch", "Create another squad invitation for this mode or season.")
+                if snapshot["updatedAt"] <= last["updatedAt"]:
+                    raise APIError(409, "stale_squad_progress", "This invitation already has newer progress.")
             stored = db.execute(
                 "SELECT coalesce(sum(length(snapshot)),0) FROM squad_members WHERE token_digest<>?",
                 (cred,),

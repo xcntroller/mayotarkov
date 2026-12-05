@@ -246,6 +246,12 @@ export function planUnlock(ctx, raw, now = Date.now()) {
       const wait = reason.nextCheckAt ? ' · Recheck ' + new Date(reason.nextCheckAt).toLocaleString() : '';
       check(reason.label,reason.state,q.name + (reason.evidenceLabel ? ' · ' + reason.evidenceLabel : '') + wait,q.id);
       if (reason.state === 'unknown') unknown = true;
+      if (reason.storyPath) {
+        const action = {label:reason.evidenceLabel,detail:q.name,questId:reason.questId};
+        if (reason.storyPath === 'conflict') step(action.label,action.detail,{questId:action.questId});
+        else { impossible = true; barriers.push(action); }
+        continue;
+      }
       if (reason.excludedQuest && reason.state === 'unmet') {
         impossible = true; barriers.push({label:reason.label,detail:q.name,questId:q.id}); continue;
       }

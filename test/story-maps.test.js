@@ -144,3 +144,27 @@ test('unusable survey geometry keeps the named assignment without synthesizing a
   assert.equal(body.querySelectorAll('.qm-unplaced [data-qm-objective]').length, 3);
   assert.equal(body.querySelector('[data-qm-pin], [data-qm-area]'), null);
 });
+
+test('case recovery on Lighthouse disappears from pins, selected details and deep links after keeping the case', async t => {
+  const {maps,body,ctx,visit,render} = await setup(t,'case-route');
+  const ticket = chapter('The Ticket'), delivery = '67bc79ed0e70fe1ee20ca3eb';
+  const handover = ticket.objectives.find(o => o.id === delivery);
+  // Only keep the published delivery geometry so a chapter-level link has no fallback.
+  ctx.data = {...data,quests:[{...ticket,objectives:[handover]}]};
+  ctx.state.activeQuests = [ticket.id];
+  visit({quest:ticket.id});
+  const directMap = () => maps.hasQuestMap(ticket.id,'regular',null,ctx.data.quests,ctx.availability,ctx.state);
+  assert.ok(directMap());
+  assert.equal(body.querySelector('[data-qm-select="map"]').value,atlas.maps.find(m => m.slug === 'lighthouse').id);
+  assert.ok(body.querySelector('[data-qm-objective="' + delivery + '"]'));
+  assert.ok(body.querySelector('.qm-picked'));
+  ctx.state.storyChoices = {'falling-skies-case':'keep-case'}; render();
+  assert.equal(directMap(),false);
+  assert.equal(body.querySelector('[data-qm-objective], .qm-picked, [data-qm-pin], [data-qm-area]'),null);
+  visit({quest:ticket.id, map:'lighthouse'});
+  assert.equal(body.querySelector('[data-qm-select="quest"]').value,'');
+  assert.ok(!body.textContent.includes(handover.description));
+  ctx.state.storyChoices = {'falling-skies-case':'give-prapor'}; visit({quest:ticket.id});
+  assert.ok(directMap());
+  assert.ok(body.querySelector('[data-qm-objective="' + delivery + '"]'));
+});

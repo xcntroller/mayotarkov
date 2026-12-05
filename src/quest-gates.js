@@ -1,3 +1,4 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { MODES, providerMode } from './modes.js';
 
 const tour = '68cbd33676fe74b1e80bfd91';
@@ -137,6 +138,18 @@ export const ticketCaseGate = {
   label: 'Resolve the armored case choice in Falling Skies',
   source: 'https://escapefromtarkov.fandom.com/wiki/The_Ticket',
 };
+
+// A gate can accept several outcomes. An absent objective leaves that alternative unresolved.
+export function storyGateTargets(gate, chapter, state) {
+  const targets = gate.objectiveIds.map(id => {
+    const objective = chapter.objectives?.find(o => o.id === id);
+    return {objective, route:objective && storyObjectiveRoute(state,chapter.id,objective)};
+  });
+  const firstOpen = targets.find(t => t.objective && !t.route.locked);
+  const exclusion = targets.length && targets.every(t => t.route?.locked)
+    ? targets.find(t => t.route.conflict)?.route || targets[0].route : null;
+  return {objective:firstOpen?.objective, exclusion};
+}
 
 export function supplementalQuestGates(questId, mode, slug) {
   if (!Object.hasOwn(MODES, mode)) return [];

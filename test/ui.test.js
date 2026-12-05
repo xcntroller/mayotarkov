@@ -1697,3 +1697,61 @@ test('Storyline opens in availability order and keeps chapter order within each 
   assert.equal(rows().at(-1).dataset.questSelect,boreas);
   assert.equal(page.get('.q-dossier h2').textContent,'Boreas');
 });
+
+test('Falling Skies keeps the shared pickup when correcting a route and restores each character’s choice',async t => {
+  const load = browser(t);
+  const chapter = '68cbcdc4c964ab83cc0c928e';
+  const route = 'quests/storyline?quest=' + chapter;
+  const pickup = '679cdee4ce3a208fee0ad65a', handover = '679cdee4ce3a208fee0ad65b', keep = '690177dcaaed5ef80cdcd1ef';
+  const option = id => '[data-story-choice="falling-skies-case"][value="'+id+'"]';
+  const step = id => '[data-objective="'+id+'"]';
+  const page = await load(route,{name:'Operator',edition:'standard',faction:'USEC',activeQuests:[chapter]});
+  page.get(step(pickup)).click();
+  page.get(option('keep-case')).click();
+  assert.ok(page.get(step(keep)).checked);
+  assert.ok(page.get(step(handover)).disabled);
+  assert.deepEqual(new Set(page.profile().completedObjectives[chapter]),new Set([pickup,keep]));
+
+  const restored = await load(route,undefined,page.window.localStorage);
+  assert.ok(restored.get(option('keep-case')).checked);
+  assert.ok(restored.get(step(keep)).checked);
+  restored.get(option('give-prapor')).click();
+  restored.get('[data-story-confirm-box]:not([hidden]) [data-story-cancel]').click();
+  assert.ok(restored.get(step(keep)).checked);
+  restored.get(option('give-prapor')).click();
+  restored.get('[data-story-confirm-box]:not([hidden]) [data-story-confirm]').click();
+  assert.ok(restored.get(step(handover)).checked);
+  assert.ok(restored.get(step(keep)).disabled);
+  assert.equal(restored.get(step(keep)).checked,false);
+  assert.deepEqual(new Set(restored.profile().completedObjectives[chapter]),new Set([pickup,handover]));
+
+  selectMode(restored,'pve');
+  await waitForState(()=>restored.window.document.title.includes('PvE') && restored.window.document.querySelector('[data-quest-select="'+chapter+'"]'),'PvE Storyline loaded');
+  restored.get('[data-quest-select="'+chapter+'"]').click();
+  assert.equal(restored.get(option('give-prapor')).checked,false);
+  assert.equal(restored.get(step(pickup)).checked,false);
+  selectMode(restored,'regular');
+  await waitForState(()=>restored.window.document.title.includes('PvP') && restored.window.document.querySelector('[data-quest-select="'+chapter+'"]'),'PvP Storyline loaded');
+  restored.get('[data-quest-select="'+chapter+'"]').click();
+  assert.ok(restored.get(option('give-prapor')).checked);
+});
+
+test('an older journal with both case outcomes preserves its evidence until the player resolves it', async t => {
+  const chapter = '68cbcdc4c964ab83cc0c928e';
+  const pickup = '679cdee4ce3a208fee0ad65a', give = '679cdee4ce3a208fee0ad65b', keep = '690177dcaaed5ef80cdcd1ef';
+  const page = await browser(t)('quests/storyline?quest=' + chapter, {
+    name:'Operator',edition:'standard',faction:'USEC',activeQuests:[chapter],completedObjectives:{[chapter]:[pickup,give,keep]},
+  });
+  const group = '[data-story-group="falling-skies-case"]';
+  assert.match(page.get(group).textContent,/conflict/i);
+  assert.equal(page.window.document.querySelector(group+' input[type=radio]:checked'),null);
+  const old = page.profile().completedObjectives[chapter];
+  assert.deepEqual(new Set(old),new Set([pickup,give,keep]));
+  page.get(group+' [value="keep-case"]').click();
+  const confirm = page.get(group+' [data-story-confirm-box]:not([hidden])');
+  assert.match(confirm.textContent,/Hand over the armored case to Prapor/);
+  assert.deepEqual(page.profile().completedObjectives[chapter],old);
+  confirm.querySelector('[data-story-confirm]').click();
+  assert.ok(page.get(group+' [value="keep-case"]').checked);
+  assert.deepEqual(new Set(page.profile().completedObjectives[chapter]),new Set([pickup,keep]));
+});

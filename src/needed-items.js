@@ -1,7 +1,8 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { thumb } from './ui.js';
 import { currentQuest } from './event-catalog.js';
 import { editionObjectiveWaiver, eodQuestEntitlement, isEdition } from './editions.js';
-import { supplementalQuestGates } from './quest-gates.js';
+import { storyGateTargets, supplementalQuestGates } from './quest-gates.js';
 import { recordedQuestStates } from './quest-milestones.js';
 import { upgradeKey } from './hideout-shopping.js';
 import { remainingHideoutMaterials } from './hideout-progress.js';
@@ -46,7 +47,7 @@ function currentView(ctx) {
   return view;
 }
 
-function questScope(quest, state, statuses, mode, eod) {
+function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
   if (['complete','failed'].includes(statuses.get(quest.id))) return null;
   const faction = ['USEC','BEAR'].includes(quest.faction) ? quest.faction : '';
   if (faction && state.faction && faction !== state.faction) return null;
@@ -60,6 +61,8 @@ function questScope(quest, state, statuses, mode, eod) {
   let editionRule = '';
   if (statuses.get(quest.id) !== 'active') {
     for (const gate of supplementalQuestGates(quest.id,mode,quest.slug)) {
+      const chapter = byId.get(gate.chapterId);
+      if (storySupported && chapter?.kind === 'story' && storyGateTargets(gate,chapter,state).exclusion) return null;
       if (gate.profileField !== 'eodEntitlement' && !gate.excludedEdition) continue;
       const eligible = gate.excludedEdition ? (isEdition(state.edition) ? state.edition !== gate.excludedEdition : null) : eod;
       if (eligible === false) return null;
@@ -72,7 +75,8 @@ function questScope(quest, state, statuses, mode, eod) {
 }
 
 // A later task can depend on one exclusive handover several quests back in the chain.
-export function questScopes(quests, state, statuses, mode) {
+export function questScopes(quests, state, statuses, mode, storySeasonVerified = false) {
+  const storySupported = mode === 'regular' || mode === 'pve' || mode === 'seasonal' && storySeasonVerified;
   const byId = new Map(quests.map(q => [q.id,q]));
   const { value:eod } = eodQuestEntitlement(state,byId,statuses,mode);
   const resolved = new Map(), visiting = new Set();
@@ -80,7 +84,7 @@ export function questScopes(quests, state, statuses, mode) {
     if (resolved.has(quest.id)) return resolved.get(quest.id);
     if (visiting.has(quest.id)) return '';
     visiting.add(quest.id);
-    let label = questScope(quest,state,statuses,mode,eod);
+    let label = questScope(quest,state,statuses,mode,eod,byId,storySupported);
     if (label !== null && statuses.get(quest.id) !== 'active') {
       for (const gate of quest.requirements || []) {
         const prerequisite = byId.get(gate.id);
@@ -103,12 +107,11 @@ export function questScopes(quests, state, statuses, mode) {
   return resolved;
 }
 
-function condition(quest, objective, need, scope) {
-  if (objective.endingId) return objective.section || 'Ending-specific';
+function condition(objective, need, route) {
+  if (route?.pendingPath) return 'If you choose “' + route.pendingPath + '”';
+  if (objective.endingId && !route?.sharedEnding && !route?.activePath) return objective.section || 'Ending-specific';
   if (need.condition) return need.condition;
-  if (objective.optional) return 'Optional objective';
-  if (scope) return scope;
-  return '';
+  return objective.optional ? 'Optional objective' : '';
 }
 
 function conditionText(need) {
@@ -125,15 +128,18 @@ function questDemands(quest, state, scope) {
   const checked = new Set(state.completedObjectives?.[quest.id] || []);
   const rows = [];
   for (const objective of quest.objectives || []) {
-    if (editionObjectiveWaiver(state,quest.id,objective.id)) continue;
-    for (const [index, need] of (objective.itemNeeds || []).entries()) {
+    if (!objective.itemNeeds?.length || editionObjectiveWaiver(state,quest.id,objective.id)) continue;
+    const route = quest.kind === 'story' && storyObjectiveRoute(state,quest.id,objective);
+    if (route?.locked) continue;
+    for (const [index, need] of objective.itemNeeds.entries()) {
       const ids = [...new Set(need.itemIds || [])].filter(Boolean).sort();
       if (!ids.length && !need.questItemName) continue;
       const itemKey = ids.length ? ids.join('|') : quest.id + '/' + need.questItemName;
       const count = Number.isFinite(need.count) && need.count > 0 ? need.count : null;
       const restrictions = conditionText(need);
+      const stepCondition = condition(objective,need,route);
       const row = {id:quest.id + '/' + objective.id + '/' + index, quest, objective, need, ids, itemKey, count,
-        restrictions, conditional:condition(quest,objective,need,scope), checked:checked.has(objective.id)};
+        restrictions, stepCondition, conditional:stepCondition || scope, checked:checked.has(objective.id)};
       const stepScope = [quest.kind === 'story' ? objective.sourceQuestId : '', objective.endingId];
       row.pairKey = need.batchId ? 'batch:' + need.batchId
         : JSON.stringify([itemKey,count,restrictions,stepScope,typeof need.foundInRaid === 'boolean' ? need.foundInRaid : null]);
@@ -160,7 +166,7 @@ function questDemands(quest, state, scope) {
     const open = steps.filter(step => !step.checked);
     const primary = open.find(step => !step.conditional) || open[0];
     // An optional FiR collection step can precede a handover that accepts ordinary items.
-    const mandatory = open.filter(s => !s.objective.optional && !s.need.condition);
+    const mandatory = open.filter(s => !s.stepCondition);
     const applicable = mandatory.length ? mandatory : open;
     const fir = applicable.some(s => s.need.foundInRaid === true) ? 'required'
       : applicable.some(s => s.need.foundInRaid !== false) ? 'unknown' : 'unrestricted';
@@ -177,13 +183,13 @@ export function collectNeededItems(data, state, now = Date.now()) {
   const quests = (data.quests || []).filter(quest => currentQuest(quest, data, now));
   for (const quest of quests) {
     for (const objective of quest.objectives || []) {
-      if (!state.completedObjectives?.[quest.id]?.includes(objective.id)) continue;
+      if (!state.completedObjectives?.[quest.id]?.includes(objective.id) || quest.kind === 'story' && storyObjectiveRoute(state,quest.id,objective).locked) continue;
       for (const need of objective.itemNeeds || []) {
         if (need.batchId?.startsWith('story-shared/') && !isFind(need.role)) settledShared.add(need.batchId);
       }
     }
   }
-  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular');
+  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular',data.storySeasonVerified);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null) continue;

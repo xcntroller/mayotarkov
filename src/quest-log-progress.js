@@ -1,5 +1,6 @@
 import { eventStatus } from './event-catalog.js';
 import { MODES } from './modes.js';
+import { storyCompletionBlock, storyProfileMode } from './story-choices.js';
 import { questStatusPatch } from './quests.js';
 
 const fields = { completed:'completedQuests', failed:'failedQuests', active:'activeQuests' };
@@ -150,19 +151,26 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
   }
 
   const receipts = normalizeQuestLogReceipts(state.questLogReceipts);
-  let draft = state;
-  for (const [quest,group] of grouped) {
+  let draft = {...state,[storyProfileMode]:mode};
+  // Resolve the status and exact hand-in dates of any side quests first. Each chapter
+  // is then checked at its own game-message completion time, not the file scan time.
+  const ordered = [...grouped].sort(([a],[b]) => Number(a.kind === 'story') - Number(b.kind === 'story'));
+  for (const [quest,group] of ordered) {
     const id = quest.id;
     const selected = selectObservation(group);
     const {event} = selected;
     const current = statusOf(state,id);
     const old = receipts[id];
     let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve);
+    if (quest.kind === 'story' && event.status === 'completed' && current !== 'completed') {
+      const block = storyCompletionBlock(draft,id,selected.completionTime);
+      if (block) [action,reason,resolvable] = ['conflict',block,false];
+    }
     const fresh = !old || event.time > old.time;
     const matchingReceipt = old && event.eventId && old.eventId === event.eventId;
     if (action !== 'conflict' && fresh && !matchingReceipt) {
       const owned = action === 'apply' || Boolean(old?.owned && current === old.status && current === event.status);
-      const next = action === 'apply' ? questStatusPatch(draft,quest,event.status) : {};
+      const next = action === 'apply' ? questStatusPatch(draft,quest,event.status,selected.completionTime) : {};
       if (selected.completionTime && (action === 'apply' || old?.status !== 'completed') && !draft.questCompletedAt?.[id]) {
         next.questCompletedAt = { ...draft.questCompletedAt,[id]:selected.completionTime };
         if (action === 'unchanged') { action = 'apply'; reason = 'Add the game notification’s completion time.'; }

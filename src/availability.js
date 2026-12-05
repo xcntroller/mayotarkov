@@ -1,8 +1,9 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { eventStatus, nextEventBoundary } from './event-catalog.js';
 import { eodQuestEntitlement, isEdition, traderStanding } from './editions.js';
 import { countedMilestone, questGiverAccess, recordedQuestStates, traderProgress } from './quest-milestones.js';
 import { MODES, providerMode } from './modes.js';
-import { supplementalQuestGates, ticketCaseGate } from './quest-gates.js';
+import { storyGateTargets, supplementalQuestGates, ticketCaseGate } from './quest-gates.js';
 
 const taskStates = { complete: 'completed', active: 'active', failed: 'failed' };
 const operators = { '>=': '≥', '<=': '≤', '>': '>', '<': '<', '==': '=', '=': '=', '!=': '≠' };
@@ -64,10 +65,14 @@ function storyGateReason(gate, context) {
   const reason = { label: gate.label, source: gate.source };
   if (related) {
     reason.questId = related.id;
-    const objective = (related.objectives || []).find(o => gate.objectiveIds.includes(o.id));
+    const {objective,exclusion} = storyGateTargets(gate,related,context.profile);
+    if (storyRulesVerified && exclusion) {
+      return {...reason, storyPath:exclusion.conflict ? 'conflict' : 'locked', state:exclusion.conflict ? 'unknown' : 'unmet',
+        evidenceLabel:exclusion.reason};
+    }
     if (objective) reason.objectiveId = objective.id;
     if (storyRulesVerified) {
-      const match = checkedStory.get(related.id)?.find(o => gate.objectiveIds.includes(o.id));
+      const match = checkedStory.get(related.id)?.find(o => gate.objectiveIds.includes(o.id) && !storyObjectiveRoute(context.profile,related.id,o).locked);
       if (match) return { ...reason, objectiveId: match.id, state: 'met', evidenceLabel: related.name + ' · ' + match.description };
       if (gate.allowChapterCompletion && recorded.get(related.id) === 'complete') {
         return { ...reason, state: 'met', evidenceLabel: related.name + ' completed' };
@@ -113,8 +118,9 @@ function evaluateStory(quest, context) {
     // chapter before the preceding chapter is complete.
     const previousKey = quest.id + ':story-start';
     let key = previousKey;
-    const objective = checkedStory.get(quest.id)?.[0];
-    const inJournal = ['active', 'complete'].includes(recorded.get(quest.id)) || Boolean(objective);
+    const entries = checkedStory.get(quest.id) || [];
+    const objective = entries.find(o => !storyObjectiveRoute(context.profile,quest.id,o).locked);
+    const inJournal = ['active', 'complete'].includes(recorded.get(quest.id)) || entries.length > 0;
     let label = quest.unlockLabel || 'Confirm that ' + quest.name + ' has opened in your in-game journal';
     if (quest.id === ticketCaseGate.targetId) {
       // The old checkbox attested to the full chapter start, including resolving the case.
@@ -303,7 +309,7 @@ function evaluate(quest, context) {
       const reason = storyGateReason(gate, context);
       // Older PvE profiles could attest to the whole offer before its missing condition was identified.
       const offerKey = quest.id + ':verify-offer';
-      if (gate.coversMissingOther && reason.state !== 'met' && confirmed.has(offerKey)) {
+      if (gate.coversMissingOther && !reason.storyPath && reason.state !== 'met' && confirmed.has(offerKey)) {
         reasons.push(quest.startReference?.offerCheck ? { ...reason, key: undefined, state:'met', evidenceLabel:'In-game offer confirmed for this character' }
           : { ...reason, key: offerKey, state: 'met', label: quest.trader + ' offers this quest in game' });
       } else reasons.push(reason);

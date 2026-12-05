@@ -1,3 +1,4 @@
+import { storyObjectiveRoute } from './story-choices.js';
 import { collectNeededItems, questScopes } from './needed-items.js';
 import { recordedQuestStates } from './quest-milestones.js';
 import { editionObjectiveWaiver } from './editions.js';
@@ -18,7 +19,8 @@ function reasonFor(row) {
   const pinned = row.pinned;
   const scope = row.active || row.next || pinned ? 'now' : 'future';
   const alternatives = row.options.length > 1;
-  const findOnly = !station && row.steps.every(step => step.need.role === 'find' || step.need.role === 'quest-find');
+  const findOnly = !station && row.steps.filter(step => !step.checked && (row.conditional || !step.conditional))
+    .every(step => step.need.role === 'find' || step.need.role === 'quest-find');
   const uncertain = row.conditional || alternatives || findOnly || !quantity(row.count);
   const notes = [station ? (pinned ? 'Pinned upgrade' : row.next ? 'Next upgrade' : 'Later upgrade') : row.active ? 'Active quest' : 'Future quest'];
   if (row.conditional) notes.push(row.conditional);
@@ -48,7 +50,7 @@ function indexClaims(data,state,now,items) {
   const mode = data.source?.mode || 'regular';
   const quests = (data.quests || []).filter(quest => currentQuest(quest,data,now));
   const recorded = recordedQuestStates(state);
-  const scopes = questScopes(quests,state,recorded,mode);
+  const scopes = questScopes(quests,state,recorded,mode,data.storySeasonVerified);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null || quest.gates?.modes?.length && !quest.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode)) continue;
@@ -56,7 +58,7 @@ function indexClaims(data,state,now,items) {
     const complete = new Set(state.completedObjectives?.[quest.id] || []);
     const seen = new Set();
     for (const obj of quest.objectives || []) {
-      if (complete.has(obj.id) || editionObjectiveWaiver(state,quest.id,obj.id)) continue;
+      if (complete.has(obj.id) || editionObjectiveWaiver(state,quest.id,obj.id) || quest.kind === 'story' && storyObjectiveRoute(state,quest.id,obj).locked) continue;
       for (const map of obj.maps?.length ? obj.maps : [null]) {
         const {groups,options} = objectiveKeyEvidence(items,quest,obj,map);
         for (const group of [...groups,...options]) {

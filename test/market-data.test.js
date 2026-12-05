@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import {fleaFee, loadPriceHistory, enrichDiscountHistory} from '../src/data.js';
 import {itemMarket, marketRules, offerQuestRule} from '../src/market-data.js';
-import {priceObservations} from '../src/market-history.js';
+import {dailyListingRanges, priceObservations} from '../src/market-history.js';
 import {questStanding, loyaltyRows} from '../src/trader-data.js';
 import {MODES, snapshotFile, seasonSchedule, KORD_FINALE_END, KORD_SEASON_ID, KORD_FINALE_URL} from '../src/modes.js';
 
@@ -49,6 +49,25 @@ test('observations keep priceMin distinct from price, skip future observations a
     {timestamp:end-1,price:0,priceMin:null},
   ];
   assert.deepEqual(priceObservations(rows,end,end-5),[{time:end-2,low:7,price:null},{time:end,low:null,price:6}]);
+});
+
+test('listing history retains zero, days with counts only and independent daily ranges without counting sales', () => {
+  const end = Date.UTC(2026,11,4,10);
+  const rows = [
+    {timestamp:end,offerCount:0}, {timestamp:end-60_000,price:200,offerCount:12},
+    {timestamp:end-day,offerCount:'8',price:100}, {timestamp:end-2*day,offerCount:4},
+    {timestamp:end-7*day,offerCount:111}, {timestamp:end+1,offerCount:198},
+    {timestamp:end-3*day,price:150,offerCount:102,offerCountMin:3},
+  ];
+  const points=priceObservations(rows,end);
+  assert.equal(points.find(point => point.time === end).offerCount,0);
+  assert.deepEqual(points.find(point => point.time === end-3*day),{time:end-3*day,low:null,price:150});
+  assert.deepEqual(dailyListingRanges(points,end),[
+    {day:Date.UTC(2026,11,4),low:0,high:12}, {day:Date.UTC(2026,11,2),low:4,high:4},
+  ]);
+  assert.deepEqual(dailyListingRanges(priceObservations(rows,end,end-day),end),[
+    {day:Date.UTC(2026,11,4),low:0,high:12},
+  ]);
 });
 
 test('discount enrichment bounds concurrency, avoids same-data duplicate fetches and excludes future observations', async () => {

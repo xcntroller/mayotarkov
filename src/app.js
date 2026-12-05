@@ -16,7 +16,8 @@ import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, refreshSkillEditor, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
-import { renderMaps, bindMaps, loadMaps, hasQuestMap } from './maps.js';
+import { renderKeyring, bindKeyring } from './keyring.js';
+import { renderMaps, bindMaps, loadMaps, hasQuestMap, cachedAtlas } from './maps.js';
 import { questHeader, questLink, questLocation, questTabs } from './quest-workspace.js';
 import { renderTaskOverview, bindTaskOverview } from './task-overview.js';
 import { renderSweep, bindSweep } from './sweep.js';
@@ -158,6 +159,7 @@ function context(journal = state) {
       if (raidPlan && !isSeasonReadOnly()) { update({raidPlan}); go('dashboard'); }
     },
     updateQuestProgress:update,
+    get keyringMaps() { return cachedAtlas(mode,data.source.season?.id)?.maps || []; },
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability,journal); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
@@ -241,7 +243,7 @@ function prepareQuestIndex() {
   loadingIndices.add(character);
   loadMaps(mode,data.source.season?.id).then(() => {
     readyIndices.add(character);
-    if (storageKey === character && !pendingMode && (isDossier() || questTab === 'unlock')) preserveInteraction(content,renderPage);
+    if (storageKey === character && !pendingMode && (isDossier() || questTab === 'unlock' || questTab === 'keyring')) preserveInteraction(content,renderPage);
   }).catch(() => {
     // The tracker still works without the cartographic index; retry on the next visit.
   }).finally(() => { loadingIndices.delete(character); });
@@ -626,7 +628,7 @@ function renderPage() {
   };
   const questViews = {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],
-    events: [renderEvents,bindEvents], unlock:[renderUnlockPlan,bindUnlockPlan], map: [renderMaps,bindMaps], sweep: [renderSweep,bindSweep],
+    events: [renderEvents,bindEvents], unlock:[renderUnlockPlan,bindUnlockPlan], map: [renderMaps,bindMaps], keyring: [renderKeyring,bindKeyring], sweep: [renderSweep,bindSweep],
   };
   const notices = notice + (ctx.readOnly ? seasonNotice() : '') + (storageFailed ? '<p class="storage-notice" role="status">Browser storage is unavailable. Changes last for this session.</p>' : '');
   if (requestedQuestId && isDossier()) {
@@ -644,7 +646,7 @@ function renderPage() {
   const [render,bind] = inQuests ? questViews[questTab] : views[currentRoute];
   content.innerHTML = notices + (inQuests ? questHeader(ctx) : '') + render(ctx);
   bind?.(ctx,content);
-  if (isDossier() || questTab === 'unlock') prepareQuestIndex();
+  if (isDossier() || questTab === 'unlock' || questTab === 'keyring') prepareQuestIndex();
 }
 function setNav(open) {
   const sidebar = document.querySelector('#tool-nav');

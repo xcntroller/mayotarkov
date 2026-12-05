@@ -1,3 +1,4 @@
+import { dailyListingRanges, loadPriceHistory } from './market-history.js';
 import { cashShopReward } from './shop-rewards.js';
 import { KORD_FINALE_START, KORD_FINALE_END, KORD_SEASON_ID } from './modes.js';
 import { craftAccess } from './craft-access.js';
@@ -34,6 +35,9 @@ const money = (ctx, value) => missing(value) ? '—' : ctx.formatMoney(value);
 const signedMoney = (ctx, value) => (value > 0 ? '+' : '') + money(ctx, value);
 const signClass = value => value > 0 ? 'ec-up' : value < 0 ? 'ec-down' : '';
 const fleaAllowed = item => !item.types?.includes('noFlea');
+const listingFormat = new Intl.NumberFormat('en-US');
+const listingCount = item => Number.isSafeInteger(item.lastOfferCount) && item.lastOfferCount >= 0 ? item.lastOfferCount : null;
+const listingLabel = item => listingCount(item) === null ? '—' : listingFormat.format(item.lastOfferCount);
 const fleaPrice = item => fleaAllowed(item) && positive(item.price) ? item.price : null;
 
 function image(ctx, item, extra = '') {
@@ -108,6 +112,9 @@ function catalogResults(ctx) {
   items.sort((a, b) => {
     if (f.sort === 'priceHigh') return compared(fleaPrice(a), fleaPrice(b));
     if (f.sort === 'priceLow') return compared(fleaPrice(a), fleaPrice(b), 1);
+    if (f.sort === 'listingsHigh' || f.sort === 'listingsLow') {
+      return compared(listingCount(a), listingCount(b), f.sort === 'listingsLow' ? 1 : -1) || a.name.localeCompare(b.name);
+    }
     if (f.sort === 'change') return compared(a.change, b.change);
     return a.name.localeCompare(b.name);
   });
@@ -123,11 +130,11 @@ function catalogResults(ctx) {
     <div class="ec-table-wrap">
       <table class="ec-table ec-market-table" aria-label="Flea market prices">
         <thead>
-          <tr><th>Item</th><th>Latest flea low</th><th>24h average</th><th>48h change</th><th><span class="ec-sr">Watch</span></th>
+          <tr><th>Item</th><th>Latest flea low</th><th>24h average</th><th>48h change</th><th>Listings seen</th><th><span class="ec-sr">Watch</span></th>
           </tr></thead>
         <tbody>${paged.map(item => `
           <tr><td>${itemButton(ctx, item)}</td><td class="mono" data-label="Latest flea low">${money(ctx, fleaPrice(item))}</td><td class="mono" data-label="24h average">${money(ctx, positive(item.averagePrice) ? item.averagePrice : null)}</td>
-            <td class="mono" data-label="48h change">${change(item.change)}</td><td>${watchButton(ctx, item)}</td></tr>`).join('')}</tbody></table>
+            <td class="mono" data-label="48h change">${change(item.change)}</td><td class="mono" data-label="Listings seen">${listingLabel(item)}</td><td>${watchButton(ctx, item)}</td></tr>`).join('')}</tbody></table>
     </div>${pagination(ctx, items.length, 'items')}`;
 }
 function catalog(ctx) {
@@ -139,8 +146,9 @@ function catalog(ctx) {
     <div class="ec-index">
       <div class="ec-toolbar"><div class="ec-query-line">${search(ctx, 'Search items…')}
         <button type="button" class="ec-chip ${f.watched ? 'is-on' : ''}" data-ec-toggle="watched" aria-pressed="${f.watched}">${ctx.icon('star', 15)}Watchlist</button></div>
-        ${select(ctx, 'category', 'Category', [['', 'All categories'], ...categories.map(c => [c,c])], f.category)}${select(ctx, 'sort', 'Sort items', [['name', 'Name A–Z'], ['priceHigh', 'Highest price'], ['priceLow', 'Lowest price'], ['change', 'Largest gain']], f.sort)}
+        ${select(ctx, 'category', 'Category', [['', 'All categories'], ...categories.map(c => [c,c])], f.category)}${select(ctx, 'sort', 'Sort items', [['name', 'Name A–Z'], ['priceHigh', 'Highest price'], ['priceLow', 'Lowest price'], ['change', 'Largest gain'], ...(market ? [['listingsHigh','Most listings'],['listingsLow','Fewest listings']] : [])], f.sort)}
       </div>
+      ${market ? '<p class="ec-note">Listing counts come from each item’s last scan. The feed does not report completed sales or time to sell.</p>' : ''}
       <div data-ec-results>${catalogResults(ctx)}</div></div>`;
 }
 export function renderItem(ctx, id) {
@@ -184,10 +192,23 @@ export function renderItem(ctx, id) {
       ${renderKeepSell(ctx,id)}
       <dl class="ec-metrics">${[['Flea price', fleaAllowed(item) ? money(ctx, fleaPrice(item)) : 'Restricted'], ['24h average', money(ctx, fleaAllowed(item) && positive(item.averagePrice) ? item.averagePrice : null)], ['48h change', fleaAllowed(item) ? change(item.change) : '—'], ['Base value', money(ctx, item.basePrice)], ['Dimensions', `${item.width ?? '—'} × ${item.height ?? '—'}`], ['Weight', missing(item.weight) ? '—' : `${item.weight} kg`]].map(([k,v]) => `
         <div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      ${item.fleaEligible === true ? `<details class="ec-listing-history" data-ec-history="${ctx.esc(item.id)}"><summary>Flea listings · ${listingCount(item) === null ? 'Count unavailable' : listingLabel(item) + ' at last scan'}</summary>
+        <div data-ec-history-results aria-live="polite">Loading listing history…</div></details>` : ''}
       <div class="ec-offer-grid">${offers(item.buyOffers, 'Buy from traders', true)}${offers(item.sellOffers, 'Sell to traders')}
       </div>${item.buyOffers?.some(offer=>offer.traderId && offer.taskUnlock) ? `<a class="ec-source" href="#quests/unlock?item=${encodeURIComponent(item.id)}">Plan trader purchase</a>` : ''}${presetParts(ctx, item)}${quoteTime ? `<p class="ec-note">Last flea scan · ${ctx.esc(quoteTime)}</p>` : ''}<a class="ec-source" href="${url}" target="_blank" rel="noopener noreferrer">View item on tarkov.dev</a>
     </div>`;
 }
+function listingHistoryMarkup(points, scan) {
+  const ranges = dailyListingRanges(points,scan);
+  if (!ranges.length) return 'No listing counts for the seven days ending at this scan.';
+  const date = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  const rows = ranges.map(({day,low,high}) => {
+    const count = low === high ? listingFormat.format(low) : listingFormat.format(low) + '–' + listingFormat.format(high);
+    return `<div><dt>${date.format(day)}</dt><dd>${count}</dd></div>`;
+  });
+  return '<dl class="ec-listing-days">'+rows.join('')+'</dl><span>Open listings observed per UTC day. Days without a count are omitted.</span>';
+}
+
 function duration(seconds) {
   if (!positive(seconds)) return '—';
   const mins = Math.ceil(seconds / 60);
@@ -412,6 +433,17 @@ export function bindEconomy(ctx, container) {
   activeBindings.set(container, controller);
   const opts = {signal: controller.signal};
   bindKeepSell(ctx,container,opts);
+  const history = container.querySelector('[data-ec-history]');
+  history?.addEventListener('toggle', async () => {
+    if (!history.open || history.dataset.loaded) return;
+    history.dataset.loaded = 'true';
+    const id = history.dataset.ecHistory;
+    const item = ctx.data.items.find(row => row.id === id);
+    const result = await loadPriceHistory(ctx.data,id,opts);
+    if (!opts.signal.aborted && history.isConnected) {
+      history.querySelector('[data-ec-history-results]').innerHTML = listingHistoryMarkup(result.points,Date.parse(item?.updatedAt));
+    }
+  },opts);
   container.addEventListener('error', event => {
     if (event.target.matches?.('.ec-image img')) event.target.hidden = true;
   }, {...opts,capture:true});

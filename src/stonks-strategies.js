@@ -227,6 +227,12 @@ export function selectStonks(rows, filters) {
   }
   // Access also matters on stale captures, where no quote is actionable.
   return matching.sort((a,b) => {
+    if (filters.sort === 'listingsHigh' || filters.sort === 'listingsLow') {
+      const left = a.item.lastOfferCount, right = b.item.lastOfferCount;
+      const hasLeft = Number.isSafeInteger(left) && left >= 0, hasRight = Number.isSafeInteger(right) && right >= 0;
+      if (hasLeft !== hasRight) return Number(hasRight) - Number(hasLeft);
+      if (hasLeft && left !== right) return filters.sort === 'listingsLow' ? left-right : right-left;
+    }
     if (filters.sort === 'rank') {
       const eligible = Number(b.actionable) - Number(a.actionable);
       const recent = Number(b.quality === 'Recent scan') - Number(a.quality === 'Recent scan');

@@ -17,6 +17,7 @@ import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MO
 import { loadData, refreshData } from './data.js';
 import { renderProgress, bindProgress, refreshSkillEditor, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
+import { renderGameAmmo, bindGameAmmo } from './game-ammo.js';
 import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
 import { renderKeyring, bindKeyring } from './keyring.js';
 import { renderMaps, bindMaps, loadMaps, hasQuestMap, cachedAtlas } from './maps.js';
@@ -58,7 +59,7 @@ const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
 const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys','receivedQuestKeys'];
 const navigation = [
   ['dashboard','Journal'], ['quests','Quests'], ['squad','Squad'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
-  ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle']
+  ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['ammo','Ammo'], ['crafts','Crafts'], ['cultist','Cultist circle']
 ];
 const readyIndices = new Set();
 const loadingIndices = new Set();
@@ -665,7 +666,7 @@ function renderPage() {
   const views = {
     squad: [renderSquad,bindSquad], modifiers: [renderSeasonModifiers,bindSeasonModifiers], hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
     dashboard: [renderOverview,bindDebrief], companion:[renderCompanion,bindCompanion], skills: [renderProgress,bindProgress],
-    market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
+    ammo: [renderGameAmmo,bindGameAmmo], market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
   };
   const questViews = {
     overview: [renderTaskOverview,bindTaskOverview], storyline: [renderProgress,bindProgress], side: [renderProgress,bindProgress],

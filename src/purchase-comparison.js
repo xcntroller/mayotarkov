@@ -48,6 +48,13 @@ export function purchaseEnvironment(ctx, now = Date.now()) {
     quests:new Map((ctx.data.quests || []).map(q=>[q.id,q.name]))};
 }
 
+// Catalogue views can reuse the same character access environment for several
+// rows, avoiding the more expensive full material and barter comparison.
+export function compareDirectPurchases(ctx,items,now = Date.now()) {
+  const env = purchaseEnvironment(ctx,now);
+  return new Map(items.map(item=>[item.id,directQuotes(ctx,item,1,env)]));
+}
+
 // This compares acquisition costs for the complete purchase. Ingredients use
 // only accessible direct quotes; no recursive barter, stock inference or sale
 // of leftovers is assumed. Repeated ingredients share a single quantity cap.

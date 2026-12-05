@@ -69,7 +69,8 @@ class StashReview(unittest.TestCase):
                 app.change_scope()
                 item_id = items[0]["id"]
                 self.assertEqual(len(app.table.get_children()), 2)
-                self.assertEqual(app.table.item(item_id,"values"), (items[0]["name"],"2","Keep 1, Sell 1"))
+                self.assertEqual([app.rows[i]["foundInRaid"] for i in bolts], [False, False])
+                self.assertEqual(app.table.item(item_id,"values"), (items[0]["name"],"2","Sell 2"))
                 # Doublets are reviewed individually. Editing one stack's origin preserves the other.
                 for ordinal,origin in enumerate((1,2)):
                     app.table.selection_set(item_id)

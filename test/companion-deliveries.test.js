@@ -92,3 +92,14 @@ test('changing an actual story choice records the time on its owning chapter',()
   const after={...before,...patch};recordManualQuestTimes(before,after,patch,time);
   assert.equal(after.manualQuestTimes[chapter],time);assert.equal(after.manualQuestTimes[group],undefined);
 });
+
+test('honors an explicitly cleared hand-in date while filling an untouched missing time',async()=>{
+  const c=setup({completedQuests:[quest,other],completedObjectives:{[quest]:['manual step']},questCompletedAt:{}});
+  recordManualQuestTimes({...c.state,questCompletedAt:{[quest]:time-100}},c.state,{questCompletedAt:{}},time+1000);
+  await c.receiver.receive(inbox(event(quest,'completed'),event(other,'completed')),c.scope);
+  assert.equal(c.state.questCompletedAt[quest],undefined);assert.equal(c.state.questCompletedAt[other],time);
+  const review=describeDelivery(c.ctx,c.state,c.state.companionReview[0]);
+  assert.match(review.conflicts[0].reason,/cleared the hand-in time/);
+  await c.receiver.resolve(c.ctx,review,false);assert.equal(c.state.questCompletedAt[quest],time);
+  assert.deepEqual(c.state.completedObjectives[quest],['manual step']);
+});

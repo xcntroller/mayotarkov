@@ -20,7 +20,7 @@ export function makeCompanionPack(ctx, now = Date.now()) {
 
 // These journal fields never contribute to a scanner price, allocation or log
 // binding. New profile fields invalidate conservatively until audited here.
-const localOnly = new Set(['watchlist','keyLootRuns','raidPlan','raidReport','unlockGoal','cultistSlots','questLogReceipts','manualQuestTimes','companionReview','companionStreamId']);
+const localOnly = new Set(['watchlist','keyLootRuns','raidPlan','raidReport','unlockGoal','cultistSlots','questLogReceipts','manualQuestTimes','clearedQuestTimes','companionReview','companionStreamId']);
 const minute = 60_000;
 
 // Keep arrays in order: they include displayed examples and ordered allocations.

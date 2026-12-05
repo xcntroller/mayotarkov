@@ -38,6 +38,14 @@ export function recordManualQuestTimes(previous,next,patch,now = Date.now()) {
       for (const chapter of chaptersForChoice(id)) edited.add(chapter);
     }
   }
+  if (patch.questCompletedAt) {
+    const cleared = {...previous.clearedQuestTimes};
+    for (const id of Object.keys(previous.questCompletedAt || {})) {
+      if (!next.questCompletedAt?.[id] && statusOf(previous,id) === 'completed' && statusOf(next,id) === 'completed') cleared[id] = now;
+    }
+    for (const id of Object.keys(cleared)) if (next.questCompletedAt?.[id] || statusOf(next,id) !== 'completed') delete cleared[id];
+    next.clearedQuestTimes = cleared;
+  }
   if (edited.size) next.manualQuestTimes = {...previous.manualQuestTimes,...Object.fromEntries([...edited].map(id=>[id,now]))};
 }
 
@@ -225,6 +233,14 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
       [action,reason,resolvable] = ['unchanged','Already failed as a result of completing ' + winner.name + '.',false];
     }
     let manualAt = state.manualQuestTimes?.[id] || 0;
+    const clearedAt = state.clearedQuestTimes?.[id];
+    if (approved && current === 'completed' && event.status === current && selected.completionTime &&
+      !draft.questCompletedAt?.[id] && !old && clearedAt >= selected.completionTime && action === 'unchanged') {
+      manualAt = Math.max(manualAt,clearedAt);
+      reason = 'You cleared the hand-in time after this notification.';
+      resolvable = true;
+      action = resolve?.has(id) ? 'apply' : 'conflict';
+    }
     if (approved && event.status === 'completed' && current !== 'completed' && (action === 'apply' || resolvable)) {
       const newer = choiceSiblings(data.quests,id).filter(q => !opposing?.has(q.id) &&
         (state.manualQuestTimes?.[q.id] || 0) >= event.time && !state.failedQuests?.includes(q.id) &&
@@ -244,7 +260,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     const matchingReceipt = old && event.eventId && old.eventId === event.eventId;
     if (action !== 'conflict' && fresh && !matchingReceipt) {
       const owned = action === 'apply' || Boolean(old?.owned && current === old.status && current === event.status);
-      const next = action === 'apply' ? questStatusPatch(draft,quest,event.status,selected.completionTime) : {};
+      const next = action === 'apply' && current !== event.status ? questStatusPatch(draft,quest,event.status,selected.completionTime) : {};
       if (selected.completionTime && (action === 'apply' || old?.status !== 'completed') && !draft.questCompletedAt?.[id]) {
         next.questCompletedAt = { ...draft.questCompletedAt,[id]:selected.completionTime };
         if (action === 'unchanged') { action = 'apply'; reason = 'Add the game notification’s completion time.'; }

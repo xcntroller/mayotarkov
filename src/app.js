@@ -295,7 +295,7 @@ function readProfile(fallback) {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     ownedKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
-    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
+    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, clearedQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
   try {
@@ -310,6 +310,7 @@ function readProfile(fallback) {
     initial.companionStreamId = streamId(saved.companionStreamId);
     initial.companionReview = heldDeliveries(saved.companionReview);
     initial.questInboxProfile = eftProfile(saved.questInboxProfile);
+    initial.clearedQuestTimes = manualQuestTimes(saved.clearedQuestTimes);
     initial.manualQuestTimes = manualQuestTimes(saved.manualQuestTimes);
     initial.questLogReceipts = normalizeQuestLogReceipts(saved.questLogReceipts);
     initial.objectiveCounts = normalizeObjectiveCounts(saved.objectiveCounts);

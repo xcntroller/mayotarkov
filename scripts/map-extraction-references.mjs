@@ -29,7 +29,8 @@ const references = {
   },
   customs: {
     'Old Gas Station': { pmcOnly: true, conditions: ['Green smoke at the station indicates this PMC exit is open.'] },
-    'ZB-1013': { keyIds: [factoryKey], switchRequired: true, conditions: ['Turn on the power in Warehouse 4.'] },
+    'ZB-1013': { keyIds: ['6aa2f6565d82e97ee9076820'], switchRequired: true, conditions: ['Turn on the power in Warehouse 4.'],
+      sourceUrl: 'https://tarkov-market.com/maps/customs?obj=0ca39f6d-aa57-6ec8-ada6-f235a6d19ea8' },
     'Factory Shacks': { conditions: [disputed] }, 'Old Road Gate': { conditions: [disputed] },
     'Warehouse 4': { conditions: [disputed] }, 'Passage Between Rocks': { conditions: [disputed] },
     'Sniper Roadblock': { conditions: [disputed] },

@@ -1,0 +1,114 @@
+"""Complete desktop flow from an appended EFT log to an approved portable inbox."""
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+
+import test_eft_log_watch as logs
+from test_companion_ui import close_test_window
+import buddy
+
+
+@unittest.skipUnless(os.name == "nt" or os.environ.get("DISPLAY"), "A Tk desktop or virtual display is required.")
+class LogSyncWindow(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        self.folder = self.path / "Logs"
+        self.session = self.folder / logs.SESSION
+        self.session.mkdir(parents=True)
+        self.inbox = self.path / "mayotarkov-pve-quest-inbox.json"
+        self.packfile = self.path/"Mira's character.json"
+        self.pack = {"schemaVersion":1,"profile":{"mode":"pve","name":"Mira"},"questLog":{"quests":{logs.QUEST:"Signal"},"statuses":{logs.QUEST:"active"}},
+                     "items":[{"id":"a","name":"Inventory item"}]}
+        self.write_pack()
+        (self.session/"application.log").write_text(logs.mode(0)+logs.selection(1)+logs.selection(10,logs.SECOND),encoding="utf-8")
+        self.notifications = self.session/"notifications.log"
+        self.notifications.write_text(logs.notification(3,logs.payload()),encoding="utf-8")
+        for p in (patch.object(buddy,"USER_DIR",self.path/"preferences"),patch.object(buddy,"LEGACY_DIR",self.path/"old"),
+                  patch.object(buddy.native,"Hotkeys"),patch("log_sync_window.POLL_SECONDS",.1),
+                  patch.object(buddy.LogSync,"_now",return_value=(logs.BASE+450)*1000)):
+            p.start(); self.addCleanup(p.stop)
+
+    def write_pack(self):
+        self.packfile.write_text(json.dumps(self.pack),encoding="utf8")
+
+    def launch(self):
+        root = tk.Tk()
+        self.addCleanup(close_test_window,root)
+        app = buddy.Companion(root)
+        if not app.pack:
+            with patch.object(buddy.filedialog,"askopenfilename",return_value=str(self.packfile)):
+                app.choose_pack()
+        self.assertEqual(app.log_sync.button.cget("state").__str__(),"normal")
+        return root,app,app.log_sync
+
+    def wait(self,root,predicate):
+        deadline = time.monotonic()+12
+        while not predicate() and time.monotonic()<deadline:
+            root.update()
+            time.sleep(.025)
+        self.assertTrue(predicate())
+
+    def connect(self,root,sync):
+        sync.button.invoke()
+        with patch("log_sync_window.filedialog.askdirectory",return_value=str(self.folder)):
+            sync.folder_button.invoke()
+        self.wait(root,lambda:len(sync.profiles)==2)
+        with patch("log_sync_window.filedialog.asksaveasfilename",return_value=str(self.inbox)) as pick:
+            sync.inbox_button.invoke()
+            self.assertEqual(pick.call_args.kwargs["initialfile"],"mayotarkov-pve-quest-inbox.json")
+        self.assertEqual(sync.chosen_profile(),None)
+        sync.watch_button.invoke()
+        self.assertFalse(self.inbox.exists())
+        sync.profile_var.set(next(sync.profile_label(p) for p in sync.profiles if p["profile"]==logs.FIRST))
+        sync.date_var.set(datetime.fromtimestamp(logs.BASE).date().isoformat())
+        sync.watch_button.invoke()
+
+    def test_tail_closed_window_review_selected_restart_and_character_boundary(self):
+        root,app,sync = self.launch()
+        original = self.packfile.read_bytes()
+        self.connect(root,sync)
+        self.assertEqual(json.loads(self.inbox.read_bytes())["events"],[])
+        self.assertEqual(len(sync.pending),1)
+        first = sync.table.get_children()[0]
+        self.assertEqual(sync.table.item(first,"values")[:2],("Signal","Accepted → Completed"))
+        sync.hide()
+        # One notification from the chosen character and one after an actual switch.
+        with self.notifications.open("a",encoding="utf-8") as file:
+            file.write(logs.notification(7,logs.payload(7,11,"failMessageText", "43"*12)))
+            file.write(logs.notification(11,logs.payload(11,10,"description", "81"*12)))
+        self.wait(root,lambda:len(sync.pending)==2)
+        self.assertEqual(json.loads(self.inbox.read_bytes())["events"],[])
+        sync.open()
+        sync.table.selection_set(sync.table.get_children()[0])
+        root.update()
+        sync.send_button.invoke()
+        sent = json.loads(self.inbox.read_bytes())
+        self.assertEqual([e["status"] for e in sent["events"]],["completed"])
+        self.assertEqual(sent["profile"],logs.FIRST)
+        self.assertEqual(self.packfile.read_bytes(),original)
+        # EFT may delete the session before the next companion launch.
+        self.notifications.unlink()
+        sync.close()
+        root.withdraw()
+        # Restore the same watch. Previously approved receipts never prompt twice.
+        root2,app2,sync2 = self.launch()
+        self.assertTrue(sync2.watch)
+        self.wait(root2,lambda:len(sync2.pending)==1)
+        self.assertEqual(sync2.pending[0]["status"],"failed")
+        sync2.open()
+        sync2.select_all()
+        # A newer export explicitly binds the same journal name/path to another EFT character.
+        self.pack["questLog"]["profile"] = logs.SECOND
+        self.write_pack()
+        sync2.send_button.invoke()
+        self.assertFalse(sync2.watch)
+        self.assertEqual(len(json.loads(self.inbox.read_bytes())["events"]),1)
+        sync2.close()

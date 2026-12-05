@@ -9,6 +9,15 @@ The Windows companion reads visible inventory pixels when you press a shortcut. 
 3. In the browser, export a companion file for the character and game mode you want. Where supported, linking a writable file from the journal lets the site update the same file while the page is open.
 4. Choose **Open journal…** in the desktop app and select that JSON. The window shows the character, mode and export time. The companion checks for updates to this file before each capture. Run the launcher again to reopen the companion.
 
+## Review game log changes
+
+1. Open a character export in the desktop app and choose **Game logs**. Select the game’s **Logs** folder. Select the EFT character for this journal mode and the earliest local date to include.
+2. Choose a separate JSON changes file and click **Start watching**. Use the suggested filename to link its folder from the web journal. The companion watches while it is running, including when you close the Game logs window. **Pause watching** stops the connection.
+3. When **Game logs** shows a count, review the quest names, statuses and times. Select the notifications you want and click **Send to journal**. Unreviewed notifications stay in the companion’s local review queue across game log rotation and app restarts. Only approved notifications are written to the changes file. You can reopen that file after restarting the app.
+4. In the web journal’s **Game log sync**, choose the companion inbox or link its folder where supported. Review the proposed changes before applying them. The journal checks your current progress and flags conflicts with manual edits.
+
+Choose the main **Logs** directory to follow new game sessions. An individual session folder only tracks that session. Quest notifications without a confirmed character and mode are left unassigned. The inbox carries quest IDs, statuses, game profile ID and timestamps. Raw log lines, mail text, account IDs and network addresses stay out of it.
+
 ## Scan a stash or container
 
 Press **Ctrl+Shift+F8**, then drag a rectangle around the visible inventory slots. The image freezes for selection. Include full slot edges for the best grid alignment. Press **Esc** or right-click to cancel. Enable **Reuse the last area with the stash hotkey** to repeat the same crop with the shortcut. **Scan stash** always lets you draw a new rectangle, including on another monitor.

@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS packs (stream TEXT UNIQUE NOT NULL, payload BLOB NOT 
 CREATE TABLE IF NOT EXISTS batches (seq INTEGER PRIMARY KEY, id TEXT NOT NULL, stream TEXT NOT NULL,
     digest TEXT NOT NULL, inbox BLOB, UNIQUE(stream,id));
 CREATE INDEX IF NOT EXISTS pending ON batches(stream,seq) WHERE inbox IS NOT NULL;
-CREATE TABLE IF NOT EXISTS squad_room (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, invite_digest TEXT);
+CREATE TABLE IF NOT EXISTS squad_room (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, invite_digest TEXT, revision TEXT);
 CREATE TABLE IF NOT EXISTS squad_members (id TEXT PRIMARY KEY, name TEXT NOT NULL,
     token_digest TEXT UNIQUE NOT NULL, received_at INTEGER, snapshot BLOB);
 """
@@ -297,6 +297,8 @@ class Store:
                 raise ValueError("This journal requires a newer Mayotarkov host.")
             db.execute("PRAGMA journal_mode=DELETE")
             db.executescript(SCHEMA + "PRAGMA user_version=1;")
+            if "revision" not in {column["name"] for column in db.execute("PRAGMA table_info(squad_room)")}:
+                db.execute("ALTER TABLE squad_room ADD COLUMN revision TEXT")
         with self.db(write=True) as db:
             db.execute("INSERT OR IGNORE INTO owner VALUES(1,?)", (secrets.token_urlsafe(32),))
 
@@ -320,7 +322,7 @@ class Store:
                 db.execute("DELETE FROM sessions")
                 db.execute("UPDATE streams SET code=NULL,device=NULL,expiry=NULL")
                 db.execute("DELETE FROM squad_members")
-                db.execute("UPDATE squad_room SET invite_digest=NULL")
+                db.execute("UPDATE squad_room SET invite_digest=NULL,revision=NULL")
             return db.execute("SELECT key FROM owner").fetchone()[0]
 
     def login(self, key):
@@ -354,9 +356,10 @@ class Store:
 
     def squad_members(self):
         with self.db() as db:
-            room = db.execute("SELECT name FROM squad_room WHERE id=1").fetchone()
+            room = db.execute("SELECT name,revision FROM squad_room WHERE id=1").fetchone()
             return {
                 "roomName": room["name"] if room else None,
+                "roomRevision": room["revision"] if room else None,
                 "members": [{
                     "id": row["id"],
                     "name": row["name"],
@@ -373,17 +376,18 @@ class Store:
             raise invalid("Enter a squad name (up to 60 characters).")
         name = name.strip()
         invite = secrets.token_urlsafe(32)
+        revision = str(uuid.uuid4())
         with self.db(write=True) as db:
             db.execute(
-                "INSERT INTO squad_room(id,name,invite_digest) VALUES(1,?,?) "
-                "ON CONFLICT(id) DO UPDATE SET name=excluded.name,invite_digest=excluded.invite_digest",
-                (name, credential(invite)),
+                "INSERT INTO squad_room(id,name,invite_digest,revision) VALUES(1,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET name=excluded.name,invite_digest=excluded.invite_digest,revision=excluded.revision",
+                (name, credential(invite), revision),
             )
-        return {"name": name, "token": invite}
+        return {"name": name, "token": invite, "revision": revision}
 
     def revoke_squad_room_invite(self):
         with self.db(write=True) as db:
-            db.execute("UPDATE squad_room SET invite_digest=NULL")
+            db.execute("UPDATE squad_room SET invite_digest=NULL,revision=NULL")
         return {"ok": True}
 
     def join_squad(self, body):

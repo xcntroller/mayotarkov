@@ -148,7 +148,7 @@ class Squad(unittest.TestCase):
         self.server.store.owner_key(rotate=True)
         self.call("PUT", PREFIX + "publish", good, token=token, status=401)
         self.call("GET", PREFIX + "members", owner=True, status=401)
-        self.assertEqual(self.server.store.squad_members(), {"roomName":None, "members":[]})
+        self.assertEqual(self.server.store.squad_members(), {"roomName":None,"roomRevision":None, "members":[]})
 
     def room(self, name):
         return self.call("POST", PREFIX + "room", {"name":name}, owner=True)[1]
@@ -192,7 +192,7 @@ class Squad(unittest.TestCase):
         other = self.call("POST", PREFIX + "join", second)[1]
         self.assertNotEqual(receipt["id"], other["id"])
         visible = self.call("GET", PREFIX + "members", owner=True)[1]
-        self.assertEqual(visible, {"roomName":"Raid night","members":[
+        self.assertEqual(visible, {"roomName":"Raid night","roomRevision":room["revision"],"members":[
             {"id":receipt["id"],"name":"Ash","snapshot":data,"receivedAt":receipt["receivedAt"]},
             {"id":other["id"],"name":"Birch","snapshot":second_data,"receivedAt":other["receivedAt"]},
         ]})
@@ -233,7 +233,7 @@ class Squad(unittest.TestCase):
         self.assertEqual(len(self.members()),1)
         latest = self.room("New name")
         self.server.store.owner_key(rotate=True)
-        self.assertEqual(self.server.store.squad_members(),{"roomName":"New name","members":[]})
+        self.assertEqual(self.server.store.squad_members(),{"roomName":"New name","roomRevision":None,"members":[]})
         self.call("POST", PREFIX + "join", {**new_auth,"invite":latest["token"]}, status=401)
         self.call("PUT", PREFIX + "publish", data, token=member, status=401)
 

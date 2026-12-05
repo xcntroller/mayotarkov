@@ -106,3 +106,31 @@ test('squad share includes only attainable tasks, unfinished available steps, sa
   assert.deepEqual(archived.ready,[]);
   assert.deepEqual(archived.raids,[]);
 });
+
+test('preparation v2 preserves keys from friends with different individual requirements and uses a single matching combination',async()=>{
+  const {squadProgressOnly,squadPreparationLines}=await import('../src/squad-preparation.js');
+  const gear=(keys=[],supplies=[],equipment=[])=>({keys,supplies,equipment});
+  const key={kind:'door',ids:['door-key','alternative-key'],note:''};
+  const local=snapshot({version:2,name:'You',keyring:[],raids:[
+    {...raid('Woods',[['one','first']],[[0,6]]),preparation:gear([key],[{kind:'bring',ids:['marker'],label:'',count:2,unit:'units',unlisted:false,rules:[]}])},
+    {...raid('Woods',[['one','first']],[[18,20]]),preparation:gear([],[],[{axis:'outfit',kits:[['night-gear']]}])}
+  ]});
+  const friend=snapshot({version:2,keyring:['alternative-key'],raids:[
+    {...raid('Woods',[['one','first']],[[1,5]]),preparation:gear()}
+  ]});
+  const other=snapshot({name:'Other',raids:[raid('Woods',[['one','first']],[[0,24]])]});
+  const result=compareSquad(local,[friend,other],{includePreparation:true}).maps[0];
+  assert.deepEqual(result.preparationWindows,[[1,5]]);
+  const lines=squadPreparationLines(result,new Map([['door-key',{name:'Door key'}],['alternative-key',{name:'Alternate key'}],['marker',{name:'Marker'}]]),new Map());
+  assert.match(lines.keys[0].detail,/Friend \(Alternate key\)/);
+  assert.match(lines.members[0].requirements[0],/2 Marker/);
+  assert.equal(lines.members[2].requirements,null);
+  assert.doesNotMatch(JSON.stringify(lines),/night-gear/);
+  const old=squadProgressOnly(local);
+  assert.equal(old.version,1);
+  assert.ok(!Object.hasOwn(old,'keyring'));
+  assert.ok(old.raids.every(plan=>!Object.hasOwn(plan,'preparation')));
+  assert.doesNotThrow(()=>parseSquadSnapshot(old));
+  assert.throws(()=>parseSquadSnapshot({...local,keyring:['door-key','door-key']}),/keyring/);
+  assert.throws(()=>parseSquadSnapshot({...local,raids:[{...local.raids[0],preparation:{...local.raids[0].preparation,profile:'private'}}]}),/preparation/);
+});

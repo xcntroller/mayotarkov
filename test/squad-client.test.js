@@ -221,3 +221,19 @@ test('the host session check failing does not publish guest data',async()=>{
   assert.equal(f.writes.length,0);
   assert.match(client.state(f.ctx).message,/retry/);
 });
+
+test('older opt-in shares progress only until the guest explicitly enables preparation',async()=>{
+  const f=fixture(true,false), client=f.client();
+  f.ctx={...f.ctx,state:{...f.ctx.state,ownedKeys:['key']},data:{...f.ctx.data,items:[{id:'key',name:'Key',types:['keys']} ]}};
+  await client.join(f.ctx,'Guest',invite);
+  assert.equal(f.writes[0].snapshot.version,1);
+  assert.equal(f.writes[0].snapshot.keyring,undefined);
+  f.advance(30_000);
+  await client.setPreparation(f.ctx,true);
+  assert.equal(f.writes.at(-1).snapshot.version,2);
+  assert.deepEqual(f.writes.at(-1).snapshot.keyring,['key']);
+  f.advance(30_000);
+  await client.setPreparation(f.ctx,false);
+  assert.equal(f.writes.at(-1).snapshot.version,1);
+  assert.equal(f.writes.at(-1).snapshot.keyring,undefined);
+});

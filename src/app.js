@@ -24,10 +24,14 @@ import { bindDebrief, normalizeRaidPlan, normalizeRaidReport, saveSweep, updateR
 import { bindUnlockPlan, normalizeUnlockGoal, renderUnlockPlan } from './unlock-plan.js';
 import { normalizeHideoutShopping, shoppingBuildPatch } from './hideout-shopping.js';
 import { bindCompanion, createPackLink, paintLinkStatus, renderCompanion } from './desktop-companion.js';
+import { createCompanionApi } from './companion-api.js';
+import { paintCompanionApi } from './companion-api-view.js';
+import { companionSnapshot } from './companion-snapshot.js';
+import { bindDeliveryReview, createDeliveryJournal, heldDeliveries, streamId } from './companion-deliveries.js';
 import { createLogSync } from './log-sync.js';
 import { normalizeKeyLootRuns } from './key-loot-journal.js';
 import { eftProfile } from './companion-inbox.js';
-import { normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
+import { manualQuestTimes, recordManualQuestTimes, normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
 import { renderLogSync, bindLogSync } from './log-sync-view.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
 
@@ -56,6 +60,25 @@ const companionBridge = createPackLink({
   current:() => data && !pendingMode ? context() : null,
   changed:status => paintLinkStatus(content,status),
 });
+const apiContext = () => data && !pendingMode && !storageFailed ? context() : null;
+const apiCommit = (key,plan) => commitQuestLog(key,plan,true);
+const deliveryJournal = createDeliveryJournal({current:apiContext,commit:apiCommit});
+const companionApi = createCompanionApi({current:apiContext,
+  latest:() => data && !pendingMode && !storageFailed ? context(readProfile()) : null,
+  snapshot:companionSnapshot,receive:deliveryJournal.receive,acknowledged:deliveryJournal.acknowledged,
+  changed:status => paintCompanionApi(content,status),
+});
+function queueCompanion() {
+  companionBridge.queue();
+  companionApi.queue();
+}
+async function ensureCompanionStream(key) {
+  const result = await apiCommit(key,latest => {
+    const id = streamId(latest.companionStreamId) || crypto.randomUUID();
+    return {id,patch:latest.companionStreamId === id ? {} : {companionStreamId:id}};
+  });
+  return result?.id || '';
+}
 const logSync = createLogSync({
   character:() => ({ key:storageKey, mode, state, data, readOnly:!data || Boolean(pendingMode) || isSeasonReadOnly() }),
   commit:commitQuestLog,
@@ -73,14 +96,16 @@ function scheduleCheck(at) {
   const delay = Math.min(2_147_483_647,Math.max(1,at - Date.now()));
   availabilityTimer = window.setTimeout(() => preserveInteraction(content,renderPage),delay);
 }
-function context() {
+function context(journal = state) {
+  const key = storageKey;
   let claimedShopRewards;
   let availability;
   let traders;
   let hideout;
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  return {route: currentRoute, mode, data, state, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
-    characterKey:storageKey,companionBridge,unlockParams:params,recordShoppingBuild,
+  return {route: currentRoute, mode, data, state:journal, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
+    characterKey:key,companionBridge,companionApi,ensureCompanionStream:() => ensureCompanionStream(key),
+    bindCompanionReview:container => bindDeliveryReview(context(),container,deliveryJournal.resolve),unlockParams:params,recordShoppingBuild,
     get shopRewards() { return claimedShopRewards ??= readShopRewards(); },
     setShopReward(id,claimed) {
       if (!recordShopReward(id,claimed)) return false;
@@ -93,15 +118,15 @@ function context() {
     },
     updateQuestProgress:update,
     openProfile: (id, metric) => showOverlay('profile',id,metric),
-    hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability,state); },
+    hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability,journal); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
     questTab, eventEntry: routeEntry, eventParams: params, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
     openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: params, mapEntry: routeEntry, setMapParams,
-    get hideoutProgress() { return hideout ??= hideoutProgress(data,state,this.traderProgress); },
-    get traderProgress() { return traders ??= traderProgress(data,state); },
+    get hideoutProgress() { return hideout ??= hideoutProgress(data,journal,this.traderProgress); },
+    get traderProgress() { return traders ??= traderProgress(data,journal); },
     get availability() {
       if (availability) return availability;
-      availability = questAvailability(data,state,Date.now(),this.traderProgress);
+      availability = questAvailability(data,journal,Date.now(),this.traderProgress);
       let nextCheck = Infinity;
       for (const result of availability.values()) {
         for (const reason of result.reasons) if (reason.nextCheckAt) nextCheck = Math.min(nextCheck,reason.nextCheckAt);
@@ -212,6 +237,7 @@ function useData(next) {
   else storageKey = profilePrefix + '.' + mode;
   if (priorKey !== storageKey) {
     companionBridge.disconnect();
+    companionApi.suspend();
     logSync.reset();
     storageFailed = unsavedProfiles.has(storageKey);
     state = unsavedProfiles.get(storageKey) || readProfile();
@@ -220,6 +246,7 @@ function useData(next) {
 }
 async function switchMode(target, remember = true) {
   if (!Object.hasOwn(MODES,target)) return;
+  companionApi.suspend();
   if (data && target !== mode) { logSync.reset(); companionBridge.disconnect(); }
   const job = ++generation;
   pendingMode = target;
@@ -246,6 +273,7 @@ async function switchMode(target, remember = true) {
     failedMode = target;
   }
   pendingMode = '';
+  companionApi.activate();
   renderPage();
   if (data) { promptForProfile(); void sync(); }
 }
@@ -267,7 +295,7 @@ function readProfile(fallback) {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     ownedKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
-    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
+    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
   try {
@@ -279,7 +307,10 @@ function readProfile(fallback) {
     initial.raidReport = normalizeRaidReport(saved.raidReport);
     initial.unlockGoal = normalizeUnlockGoal(saved.unlockGoal);
     initial.keyLootRuns = normalizeKeyLootRuns(saved.keyLootRuns,mode,data.source?.season?.id);
+    initial.companionStreamId = streamId(saved.companionStreamId);
+    initial.companionReview = heldDeliveries(saved.companionReview);
     initial.questInboxProfile = eftProfile(saved.questInboxProfile);
+    initial.manualQuestTimes = manualQuestTimes(saved.manualQuestTimes);
     initial.questLogReceipts = normalizeQuestLogReceipts(saved.questLogReceipts);
     initial.objectiveCounts = normalizeObjectiveCounts(saved.objectiveCounts);
     for (const key of [...selections, ...questStates]) {
@@ -387,7 +418,7 @@ function applyProfileChange(latest, previous, patch) {
 }
 function update(patch, traderMeasurements) {
   const previous = state;
-  if ((typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
+  if ((previous.companionStreamId || typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
     const key = storageKey;
     return window.navigator.locks.request(key + '.journal-write',() => {
       if (key === storageKey && !pendingMode) saveChange(previous,patch,traderMeasurements);
@@ -409,13 +440,14 @@ function saveChange(previous,patch,traderMeasurements) {
       // A stale click can now be ineligible or already satisfied. Show the
       // authoritative character immediately, without writing the rejected edit.
       state = latest;
-      companionBridge.queue();
+      queueCompanion();
       renderPage();
       if (dialog.open && overlay === 'item') fillItem();
       return;
     }
   }
   state = applyProfileChange(latest,previous,protectManualQuestLogEdits(previous,patch));
+  recordManualQuestTimes(latest,state,patch);
   if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);
   if (['activeQuests','failedQuests','completedQuests','completedObjectives','traderLevels','traderStanding','level','confirmedGates'].some(key => Object.hasOwn(patch,key))) {
     state.raidReport = updateRaidReport(data,latest,state,'journal');
@@ -432,7 +464,7 @@ function saveProfile(onlySkillLevels = false) {
     unsavedProfiles.set(storageKey,state);
     storageFailed = true;
   }
-  companionBridge.queue();
+  queueCompanion();
   if (!onlySkillLevels || currentRoute !== 'skills' || previouslyFailed !== storageFailed || !refreshSkillEditor(context(),content)) renderPage();
   if (dialog.open && overlay === 'item') fillItem();
 }
@@ -450,10 +482,10 @@ async function recordShoppingBuild(pin) {
   }
   return window.navigator.locks ? window.navigator.locks.request(key + '.journal-write',build) : build();
 }
-async function commitQuestLog(key, makePlan) {
+async function commitQuestLog(key, makePlan, durableOnly = false) {
   function write() {
-    if (!data || pendingMode || storageKey !== key || isSeasonReadOnly()) return null;
-    const latest = storageFailed ? state : readProfile(state);
+    if (!data || pendingMode || storageKey !== key || isSeasonReadOnly() || (durableOnly && storageFailed)) return null;
+    const latest = durableOnly ? readProfile() : storageFailed ? state : readProfile(state);
     const plan = makePlan(latest);
     if (!plan || !Object.keys(plan.patch).length) return plan;
     const next = applyProfileChange(latest,latest,plan.patch);
@@ -463,7 +495,7 @@ async function commitQuestLog(key, makePlan) {
     state = next;
     storageFailed = false;
     unsavedProfiles.delete(key);
-    companionBridge.queue();
+    queueCompanion();
     preserveInteraction(content,renderPage);
     if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
     return plan;
@@ -839,7 +871,7 @@ async function sync(force = false) {
     const marketStatusChanged = currentRoute === 'stonks' && data.source.status !== next.source.status;
     const changed = next.items !== data.items || next.hideoutStations !== data.hideoutStations || marketStatusChanged || force || displayedReadOnly !== isSeasonReadOnly();
     useData(next);
-    companionBridge.queue();
+    queueCompanion();
     if (changed) {
       preserveInteraction(content,renderPage);
       if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
@@ -915,6 +947,7 @@ document.addEventListener('error', e => {
   if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';
 },true);
 window.addEventListener('storage', e => {
+  if (companionApi.isStorageKey(e.key) || e.key === null) companionApi.activate();
   if ((isShopRewardStorageKey(e.key) || e.key === null) && data && !pendingMode) {
     preserveInteraction(content,renderPage);
     if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
@@ -922,7 +955,7 @@ window.addEventListener('storage', e => {
   }
   if (e.key !== storageKey || !data || pendingMode || storageFailed) return;
   state = readProfile();
-  companionBridge.queue();
+  queueCompanion();
   if (dialog.open && overlay === 'setup' && state.faction && state.edition) dialog.close();
   preserveInteraction(content,renderPage);
   if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
@@ -962,4 +995,7 @@ function refreshIfDue() {
   void sync();
 }
 setInterval(refreshIfDue, 60000);
-document.addEventListener('visibilitychange',refreshIfDue);
+document.addEventListener('visibilitychange',() => {
+  if (!document.hidden) companionApi.activate();
+  refreshIfDue();
+});

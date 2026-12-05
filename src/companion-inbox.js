@@ -35,6 +35,10 @@ export async function readCompanionInbox(file, character, connectedProfile) {
   if (!file || file.size > 16 * 1024 * 1024) throw new Error('Choose a companion quest inbox under 16 MB.');
   let value;
   try { value = JSON.parse(await file.text()); } catch { throw new Error('Could not read the quest inbox. Retry after the companion finishes saving.'); }
+  return parseCompanionInbox(value,character,connectedProfile);
+}
+
+export function parseCompanionInbox(value,character,connectedProfile) {
   if (value?.kind !== 'mayotarkov.quest-inbox' || value.schemaVersion !== 1 || !Array.isArray(value.events) || value.events.length > 100000) {
     throw new Error('Choose the quest inbox saved by the desktop companion. The character export is a different file.');
   }

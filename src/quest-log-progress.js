@@ -15,6 +15,18 @@ function statusOf(state, id) {
   return '';
 }
 
+// A delayed desktop approval must respect a newer change made in the web journal.
+export function manualQuestTimes(raw) {
+  return Object.fromEntries(Object.entries(raw || {}).filter(([id,time])=>validKey(id) && validTime(time)));
+}
+export function recordManualQuestTimes(previous,next,patch,now = Date.now()) {
+  if (!Object.values(fields).some(field=>Object.hasOwn(patch,field))) return;
+  const ids = new Set(Object.values(fields).flatMap(field=>[...(previous[field] || []),...(next[field] || [])]));
+  const times = {...previous.manualQuestTimes};
+  for (const id of ids) if (statusOf(previous,id) !== statusOf(next,id)) times[id] = now;
+  next.manualQuestTimes = times;
+}
+
 export function normalizeQuestLogReceipts(raw) {
   const valid = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return valid;
@@ -107,7 +119,7 @@ function selectObservation(observations) {
   return { event, completionTime, reversesTerminal:ordered.some(e => e.status !== 'active' && e.status !== event.status) };
 }
 
-function decision(id, current, receipt, selected, resolve) {
+function decision(id, current, receipt, selected, resolve, approved, manualAt) {
   const { event, ambiguous, reversesTerminal } = selected;
   if (ambiguous) return ['conflict',ambiguous,false];
   if (receipt && (event.time < receipt.time || (event.status === receipt.status
@@ -120,6 +132,15 @@ function decision(id, current, receipt, selected, resolve) {
   if (current === event.status) return ['unchanged','Your journal already has this status.'];
   const manual = (current || receipt) && !(receipt?.owned && current === receipt.status);
   const terminal = reversesTerminal || (current && current !== 'active');
+  if (approved && manualAt && event.time <= manualAt) {
+    const reason = 'The journal has a manual edit made after this observation.';
+    return resolve?.has(id) ? ['apply',reason,true] : ['conflict',reason,true];
+  }
+  // Approval on the desktop covers ordinary forward progress on an active task.
+  // Ambiguous messages and reversals of terminal outcomes still need review.
+  if (approved && current === 'active' && !terminal && event.timeSource === 'message') {
+    return ['apply','Approved game notification advances your active quest.'];
+  }
   if (manual || terminal) {
     const reason = manual ? 'The log differs from your manually recorded status.' : 'The log would replace a completed or failed status.';
     return resolve?.has(id) ? ['apply',reason,true] : ['conflict',reason,true];
@@ -127,7 +148,7 @@ function decision(id, current, receipt, selected, resolve) {
   return ['apply',current ? 'A later notification advances the recorded quest.' : 'The quest has no recorded status.'];
 }
 
-export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,now = Date.now(),resolve } = {}) {
+export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,now = Date.now(),resolve,approved = false } = {}) {
   const rows = [], patch = {}, counts = { apply:0,unchanged:0,conflict:0,ignored:0 };
   const observations = Array.isArray(events) ? events : [];
   const season = data.source?.season;
@@ -179,7 +200,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     const beforeHandIn = Number.isSafeInteger(winningTime) && event.time < winningTime && event.timeSource === 'message';
     const current = winner && !beforeHandIn ? 'failed' : statusOf(state,id);
     const old = receipts[id];
-    let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve);
+    let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve,approved,state.manualQuestTimes?.[id]);
     const otherCompletion = event.status === 'completed' && choiceSiblings(data.quests,id)
       .find(q => !opposing?.has(q.id) && selectedById.get(q.id)?.event.status === 'completed');
     if (otherCompletion) {

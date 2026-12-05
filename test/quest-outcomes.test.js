@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { questAvailability } from '../src/availability.js';
-import { recordedQuestStates } from '../src/quest-milestones.js';
+import { recordedQuestStates, traderProgress } from '../src/quest-milestones.js';
 import { questStatusPatch } from '../src/quests.js';
-import { planQuestLogImport } from '../src/quest-log-progress.js';
+import { normalizeQuestLogReceipts, planQuestLogImport, protectManualQuestLogEdits } from '../src/quest-log-progress.js';
 import { updateRaidReport } from '../src/raid-debrief.js';
 import { withTaskCatalog } from '../src/task-catalog.js';
 import { snapshotFile } from '../src/modes.js';
@@ -29,6 +29,29 @@ for (const mode of ['regular','pve','seasonal']) {
   const get = state => questAvailability(data,{...bootstrap,...state});
   const prerequisite = (result,id) => result.reasons.find(reason => reason.questId === id);
   const commit = (state,id,status) => ({...state,...questStatusPatch(state,quest(id),status,undefined,data.quests)});
+
+  test(mode + ' restores Counteraction standing, trader contact, acceptance and completion credit only on a compatible character', () => {
+    const counteraction = live.quests.find(q => q.name === 'Counteraction');
+    const peacekeeper = '5935c25fb3acc3127c3d8cd9';
+    assert.equal(counteraction.faction,'USEC');
+    const follow = side('follow',{requirements:[taskRule(counteraction.id,'active')],gates:{other:[{
+      type:'globalVariable',compare:'>=',value:1,knownCreditIds:[counteraction.id],
+      taskPool:{traderId:peacekeeper,loyaltyLevel:1},
+    }]}});
+    const catalog = {...live,quests:[counteraction,follow]};
+    const saved = [counteraction.id];
+    for (const [faction,credit] of [['BEAR',0],['USEC',1],['BEAR',0]]) {
+      const character = {...bootstrap,faction,completedQuests:saved};
+      const availability = questAvailability(catalog,character);
+      const trader = traderProgress(catalog,character).get(peacekeeper);
+      assert.equal(trader.standing.questDelta,credit * 1.5);
+      assert.equal(trader.accessible,Boolean(credit));
+      assert.equal(availability.get(counteraction.id).status,credit ? 'completed' : 'unavailable');
+      assert.equal(availability.get(follow.id).reasons.find(r => r.questId === counteraction.id).state,credit ? 'met' : 'unmet');
+      assert.equal(availability.get(follow.id).reasons.find(r => r.requiredCount === 1).completedCount,credit);
+    }
+    assert.deepEqual(saved,[counteraction.id]);
+  });
 
   test(mode + ' selects one chemical hand-in, counts success as acceptance, and restores independent sibling states on correction', () => {
     const initial = {...bootstrap,activeQuests:[big],failedQuests:[curiosity]};
@@ -67,7 +90,7 @@ test('only reciprocal, current side tasks inherit a failure, and legacy conflict
   const q = sideData.quests;
   const raw = {completedQuests:['A']};
   assert.deepEqual([...recordedQuestStates(raw,q)], [['A','complete'],['B','failed']]);
-  assert.equal(questAvailability(sideData,raw).get('C').status,'blocked','one-way conditions retain their published trigger');
+  assert.equal(questAvailability(sideData,raw).get('C').status,'unavailable','the one-way exclusion blocks this path without recording a failure');
   const conflicting = {completedQuests:['A','B']}, rows = questAvailability(sideData,conflicting);
   assert.equal(rows.get('B').status,'completed');
   assert.match(rows.get('A').reasons.at(-1).label,/Conflicting hand-ins/);
@@ -92,4 +115,55 @@ test('one log scan applies the hand-in and derives its reported consequence rega
   assert.equal(conflict.counts.conflict,2);
   assert.deepEqual(conflict.patch,{});
   assert.equal(imported({completedQuests:['A']},[event('B','completed',500)]).counts.conflict,1);
+});
+
+test('separate watcher scans reconcile only the log-owned failure caused by the winning hand-in', () => {
+  const winner = event('A','completed',500), loser = event('B','failed',500);
+  const scan = (state,events) => ({...state,...imported(state,events).patch});
+  const reopen = state => ({...state,...questStatusPatch(state,sideData.quests[0],'',undefined,sideData.quests)});
+  for (const initial of [{},scan({},[event('B','active',200)])]) {
+    const together = scan(initial,[winner,loser]);
+    const split = scan(scan(initial,[loser]),[winner]);
+    const reversed = scan(scan(initial,[winner]),[loser]);
+    for (const result of [split,reversed]) {
+      assert.deepEqual(result.failedQuests,together.failedQuests);
+      assert.deepEqual(result.activeQuests,together.activeQuests);
+      assert.equal(recordedQuestStates(result,sideData.quests).get('B'),'failed');
+      assert.deepEqual([...recordedQuestStates(reopen(result),sideData.quests)],[...recordedQuestStates(initial,sideData.quests)]);
+      assert.equal(imported(result,[winner,loser]).counts.unchanged,2);
+    }
+  }
+  const dated = scan({},[loser]);
+  dated.questLogReceipts = normalizeQuestLogReceipts(JSON.parse(JSON.stringify(dated.questLogReceipts)));
+  assert.equal(scan(dated,[winner]).failedQuests.includes('B'),false,'reconciliation survives a reload');
+  assert.equal(scan(scan({},[event('B','failed',400)]),[winner]).failedQuests.includes('B'),true);
+  assert.equal(scan(scan({},[{...loser,timeSource:'log'}]),[winner]).failedQuests.includes('B'),true);
+  const manual = (s,status) => {
+    const change = questStatusPatch(s,sideData.quests[1],status,undefined,sideData.quests);
+    return {...s,...protectManualQuestLogEdits(s,change)};
+  };
+  const reviewed = manual(manual(dated,''),'failed');
+  assert.equal(scan(reviewed,[winner]).failedQuests.includes('B'),true,'a later manual failure retains ownership');
+  assert.equal(scan(scan({failedQuests:['B']},[loser]),[winner]).failedQuests.includes('B'),true);
+});
+
+test('opposing side task states cannot win a choice, award start grants or replace its compatible record during log sync', () => {
+  const grant = 'bonus-trader';
+  const quests = [side('A',{faction:'USEC',gates:{excludes:[taskRule('B','complete')]},
+    traderUnlockRewards:[{stage:'start',traderId:grant}]}),sideData.quests[1],
+    side('E',{kind:'event',faction:'USEC'})];
+  const data = {...sideData,quests};
+  const bear = {...bootstrap,faction:'BEAR',completedQuests:['A','E','historical'],activeQuests:['B']};
+  const effective = recordedQuestStates(bear,quests);
+  assert.deepEqual([...effective],[['B','active'],['E','complete'],['historical','complete']]);
+  assert.equal(questAvailability(data,bear).get('B').choiceFailure,undefined);
+  assert.equal(traderProgress(data,{...bear,activeQuests:['A']}).get(grant).accessible,false);
+  const known = {...bear,faction:'USEC'};
+  assert.equal(recordedQuestStates(known,quests).get('B'),'failed');
+  assert.equal(traderProgress(data,known).get(grant).accessible,true);
+  assert.equal(recordedQuestStates({...bear,faction:''},quests).get('A'),'complete');
+  const log = planQuestLogImport(data,{...bootstrap,faction:'BEAR'},[event('A','completed',500),event('B','completed',500)],options);
+  assert.deepEqual(log.patch.completedQuests,['B']);
+  assert.equal(log.rows.find(r => r.questId === 'A').resolvable,false);
+  assert.equal(log.counts.conflict,1);
 });

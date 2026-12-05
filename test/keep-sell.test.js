@@ -76,6 +76,16 @@ test('chooses the accessible trader, uses true posting fee, handles archive, lev
   ctx.data.fleaMarket.sellOfferFeeRate=null;assert.equal(sale().flea.access,false);assert.equal(sale().flea.net,null);
   ctx.readOnly=true;assert.equal(sale().trader,null);
 });
+test('a stale opposite-faction hand-in cannot unlock a quest-specific trader payment', () => {
+  const ctx=fixture();
+  ctx.data.quests.push({...q('offer',[]),faction:'USEC'});
+  ctx.data.items[0].sellOffers.find(offer => offer.traderId === 'a').taskUnlock = 'offer';
+  ctx.state.completedQuests=['offer'];
+  ctx.state.faction='BEAR';
+  assert.equal(createKeepSellPlanner(ctx,now).summary('x').sale.trader,null);
+  ctx.state.faction='USEC';
+  assert.equal(createKeepSellPlanner(ctx,now).summary('x').sale.trader.vendor,'A');
+});
 test('real Shortage reserves three FiR Salewas, accepts extra ordinary copies and clears after handover in every mode',()=>{
   for (const mode of ['regular','pve','seasonal']) {
     const data=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/snapshot'+(mode==='regular'?'':'-'+mode)+'.json.gz',import.meta.url))));

@@ -1,4 +1,4 @@
-import { choiceSiblings, choiceOutcome } from './quest-outcomes.js';
+import { choiceSiblings, choiceOutcome, opposingFactionQuestIds } from './quest-outcomes.js';
 import { roundStanding, traderStanding } from './editions.js';
 import { confirmedTourContact, directStoryGrant } from './quest-gates.js';
 import { MODES, providerMode } from './modes.js';
@@ -239,10 +239,12 @@ const recordedLabel = { active:'active', complete:'completed', failed:'failed' }
 
 export function recordedQuestStates(profile, quests) {
   const states = new Map();
+  const opposing = opposingFactionQuestIds(quests,profile.faction);
   for (const [ids, value] of [[profile.activeQuests,'active'],[profile.failedQuests,'failed'],[profile.completedQuests,'complete']]) {
-    for (const id of ids || []) states.set(id, value);
+    for (const id of ids || []) if (!opposing?.has(id)) states.set(id, value);
   }
   for (const winner of profile.completedQuests || []) {
+    if (!states.has(winner)) continue;
     for (const sibling of choiceSiblings(quests,winner)) {
       if (choiceOutcome(profile,quests,sibling.id)?.winner) states.set(sibling.id,'failed');
     }
@@ -282,7 +284,8 @@ export function traderProgress(data, profile = {}) {
   const recorded = recordedQuestStates(profile,data.quests);
   const standings = questStandingTotals(data,profile,recorded);
   const contacts = new Map();
-  const active = new Set(profile.activeQuests);
+  const opposing = opposingFactionQuestIds(data.quests,profile.faction);
+  const active = new Set((profile.activeQuests || []).filter(id => recorded.has(id)));
   const retiredContacts = new Set();
   for (const [id, state] of recorded) {
     if (state === 'failed' && !active.has(id)) continue;
@@ -303,7 +306,8 @@ export function traderProgress(data, profile = {}) {
   const context = { data, recorded, active, chapter, checked, retiredContacts, confirmed:new Set(profile.confirmedGates || []) };
   const result = new Map();
   for (const [id, trader] of catalog.roster) {
-    const automatic = automaticProgress(trader, catalog.routes.get(id) || [], contacts.get(id), context);
+    const routes = (catalog.routes.get(id) || []).filter(route => !opposing?.has(route.quest.id));
+    const automatic = automaticProgress(trader, routes, contacts.get(id), context);
     const value = profile.traderLevels?.[id];
     const manualLevel = Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
     const standing = traderStanding(profile,id,data.source?.mode,standings.get(id) || 0);

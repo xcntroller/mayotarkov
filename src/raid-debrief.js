@@ -90,7 +90,7 @@ export function renderDebrief(ctx) {
   const {state,data,availability,readOnly} = ctx;
   const byId = new Map(data.quests.map(q => [q.id,q]));
   const plan = state.raidPlan, report = state.raidReport;
-  const cargo = questCargo(data.quests,state);
+  const cargo = questCargo(data.quests,state).filter(({q}) => availability.get(q.id)?.status === 'active');
   const recorded = (report?.changes || []).filter(r => byId.has(r.id)).reverse();
   const newQuests = (report?.unlocks || []).map(id => byId.get(id)).filter(q => q && availability.get(q.id)?.status === 'available');
   const log = report ? `<div class="rb-report"><h3>Since last review <small>${esc(when(report.at))}</small></h3>
@@ -132,7 +132,8 @@ export function bindDebrief(ctx, container) {
     button.addEventListener('click',() => ctx.openProfile(button.dataset.rbTrader,'level'));
   }
   if (ctx.readOnly) return;
-  bindObjectiveCounters(ctx, root, container, recordObjectiveProgress, q => ctx.availability.get(q.id)?.status === 'active' && currentQuest(q, ctx.data));
+  const recordActiveCount = (ctx, q, id, amount, options) => recordObjectiveProgress(ctx,q,id,amount,{...options,requireActive:true});
+  bindObjectiveCounters(ctx, root, container, recordActiveCount, q => ctx.availability.get(q.id)?.status === 'active' && currentQuest(q, ctx.data));
   root.querySelector('[data-rb-reviewed]')?.addEventListener('click',() => ctx.update({raidReport:null}));
   root.querySelector('[data-rb-archive]')?.addEventListener('click',() => ctx.update({raidPlan:null}));
   root.addEventListener('change',event => {
@@ -140,7 +141,7 @@ export function bindDebrief(ctx, container) {
     if (!field.dataset.rbObj || field.disabled) return;
     const q = ctx.data.quests.find(q => q.id === field.dataset.rbQ);
     if (q && ctx.availability.get(q.id)?.status === 'active' && currentQuest(q,ctx.data)) {
-      const saved = recordObjective(ctx,q,field.dataset.rbObj,field.checked);
+      const saved = recordObjective(ctx,q,field.dataset.rbObj,field.checked,{requireActive:true});
       function restoreFocus() {
         const document = container.ownerDocument;
         if (document.activeElement !== field && document.activeElement !== document.body) return;

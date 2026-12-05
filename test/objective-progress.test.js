@@ -171,3 +171,21 @@ test('changing a story decision discloses partial supplies, preserves shared ste
   recordObjectiveProgress(ctx,ticket,step.id,2);
   assert.deepEqual(ctx.state.objectiveCounts,{shared:{step:1}});
 });
+
+test('all journal entry points reconsider direct and inherited faction locks against the latest character', () => {
+  const parent = {...side,id:'faction-access',faction:'USEC'};
+  const child = {...side,id:'child',faction:'Any',requirements:[{id:parent.id,statuses:['complete']}]};
+  const ctx = context({faction:'USEC'},[parent,child]);
+  const staleMap = new Map([parent,child].map(q => [q.id,{status:'available',reasons:[]}]));
+  ctx.availability = staleMap;
+  const fresh = {faction:'BEAR'};
+  let attempts = 0;
+  ctx.updateQuestProgress = edit => { ++attempts; assert.equal(edit(fresh),undefined); };
+  for (const q of [parent,child]) {
+    recordStatus(ctx,q,'completed');
+    recordObjective(ctx,q,find.id,true);
+    recordObjectiveProgress(ctx,q,kill.id,2);
+  }
+  assert.equal(attempts,6);
+  assert.deepEqual(fresh,{faction:'BEAR'});
+});

@@ -22,25 +22,39 @@ export function allowsFailedAcceptance(quest, other) {
 }
 
 const indexes = new WeakMap();
-export function choiceSiblings(quests, id) {
-  if (!quests) return [];
+function outcomeIndex(quests) {
   let index = indexes.get(quests);
   if (!index) {
     const byId = new Map(quests.map(quest => [quest.id,quest]));
-    index = new Map();
+    const siblingsById = new Map();
+    const factions = {BEAR:new Set(),USEC:new Set()};
     for (const q of quests) {
       const siblings = (q.gates?.excludes || []).map(rule => byId.get(rule.id)).filter(other => allowsFailedAcceptance(q,other));
-      if (siblings.length) index.set(q.id,siblings);
+      if (siblings.length) siblingsById.set(q.id,siblings);
+      if ((q.kind ?? 'side') === 'side' && Object.hasOwn(factions,q.faction)) factions[q.faction].add(q.id);
     }
+    index = {siblingsById,factions};
     indexes.set(quests,index);
   }
-  return index.get(id) || [];
+  return index;
+}
+
+// Journal records survive identity edits. Only a known opposing side task is ineligible as evidence.
+export function opposingFactionQuestIds(quests, faction) {
+  if (!quests || (faction !== 'BEAR' && faction !== 'USEC')) return null;
+  return outcomeIndex(quests).factions[faction === 'BEAR' ? 'USEC' : 'BEAR'];
+}
+
+export function choiceSiblings(quests, id) {
+  return quests && outcomeIndex(quests).siblingsById.get(id) || [];
 }
 
 // Only the choice that was handed in is saved. Its direct siblings can be shown as
 // failed even on old profiles. Reopening it reveals any independent active/failure record.
 export function choiceOutcome(profile, quests, id) {
-  const winners = choiceSiblings(quests,id).filter(q => profile.completedQuests?.includes(q.id));
+  const opposing = opposingFactionQuestIds(quests,profile.faction);
+  if (opposing?.has(id)) return null;
+  const winners = choiceSiblings(quests,id).filter(q => !opposing?.has(q.id) && profile.completedQuests?.includes(q.id));
   if (!winners.length) return null;
   if (profile.completedQuests?.includes(id) || winners.some((q,i) => winners.slice(i+1).some(other => allowsFailedAcceptance(q,other)))) {
     return {conflict:winners};

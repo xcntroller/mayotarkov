@@ -1,4 +1,4 @@
-import { choiceOutcome, choiceSiblings } from './quest-outcomes.js';
+import { choiceOutcome, choiceSiblings, opposingFactionQuestIds } from './quest-outcomes.js';
 import { eventStatus } from './event-catalog.js';
 import { MODES } from './modes.js';
 import { storyCompletionBlock, storyProfileMode } from './story-choices.js';
@@ -153,6 +153,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     grouped.get(q).push(e);
   }
 
+  const opposing = opposingFactionQuestIds(data.quests,state.faction);
   const receipts = normalizeQuestLogReceipts(state.questLogReceipts);
   let draft = {...state,[storyProfileMode]:mode};
   // Resolve the status and exact hand-in dates of any side quests first. Each chapter
@@ -167,6 +168,12 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     const id = quest.id;
     const selected = selectedById.get(id);
     const {event} = selected;
+    if (opposing?.has(id)) {
+      counts.conflict++;
+      rows.push({questId:id,name:quest.name,status:event.status,previous:statusOf(state,id),time:event.time,
+        action:'conflict',reason:quest.name + ' is for ' + quest.faction + '. Check this character’s faction to import its progress.',resolvable:false});
+      continue;
+    }
     const winner = choiceOutcome(draft,data.quests,id)?.winner;
     const winningTime = winner && draft.questCompletedAt?.[winner.id];
     const beforeHandIn = Number.isSafeInteger(winningTime) && event.time < winningTime && event.timeSource === 'message';
@@ -174,7 +181,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     const old = receipts[id];
     let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve);
     const otherCompletion = event.status === 'completed' && choiceSiblings(data.quests,id)
-      .find(q => selectedById.get(q.id)?.event.status === 'completed');
+      .find(q => !opposing?.has(q.id) && selectedById.get(q.id)?.event.status === 'completed');
     if (otherCompletion) {
       [action,reason,resolvable] = ['conflict','The logs report two exclusive hand-ins. Check the completed trader in your journal.',false];
     } else if (winner && event.status !== 'failed' && !(beforeHandIn && event.status === 'active')) {
@@ -211,6 +218,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
         // A watch scan may see the failure before the matching hand-in. Convert only a log-owned,
         // reliably dated failure into a derived one; keep earlier or manually corrected records.
         for (const sibling of choiceSiblings(data.quests,id)) {
+          if (opposing?.has(sibling.id)) continue;
           const prior = receipts[sibling.id];
           if (!prior?.owned || prior.status !== 'failed' || !(prior.failureAt >= selected.completionTime)
             || !draft.failedQuests?.includes(sibling.id)) continue;

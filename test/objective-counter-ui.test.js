@@ -48,8 +48,13 @@ test('editable counts have named controls, support a direct value and toggle obj
   assert.equal(less().disabled,true);
   more().click();
   assert.equal(number().value,'1');
+  assert.equal(ctx.state.objectiveCounts.supplies.boxes,1);
   assert.equal(check().checked,false);
-  assert.ok(window.document.activeElement === more(), 'Focus moved to ' + window.document.activeElement?.outerHTML?.slice(0,90));
+  assert.ok(window.document.activeElement === more(), 'Focus returns to the increment after saving');
+  number().value = '2';
+  number().dispatchEvent(new window.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
+  assert.equal(ctx.state.objectiveCounts.supplies.boxes,2);
+  assert.ok(window.document.activeElement === more(), 'Tab commits the typed value and advances to the next control');
   number().value = '3';
   number().dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   assert.equal(check().checked,true);
@@ -86,4 +91,26 @@ test('active event tasks retain an expanded count and archived event records sho
   ctx.data.events[0].endsAt = '2000-12-01'; render();
   assert.equal(container.querySelector('[data-count-step]'),null);
   assert.match(get('.oc-readout').textContent,/1 \/ 3/);
+});
+
+test('queued debrief checkbox and decrement edits cannot reopen a quest completed while they waited', t => {
+  const { ctx, quest, get, render } = setup(t, 'debrief');
+  ctx.state.completedObjectives = { [quest.id]: ['boxes'] };
+  render();
+  const waiting = [];
+  ctx.updateQuestProgress = apply => { waiting.push(apply); };
+
+  assert.equal(get('[data-rb-obj="boxes"]').checked, true);
+  get('[data-rb-obj="boxes"]').click();
+  get('[data-count-step="-1"]').click();
+  assert.equal(waiting.length, 2);
+
+  const completed = { ...ctx.state, activeQuests: [], completedQuests: [quest.id],
+    completedObjectives: { [quest.id]: ['boxes', 'office'] } };
+  for (const apply of waiting) assert.equal(apply(completed), undefined, 'Debrief edits require an active quest at commit time');
+  ctx.state = completed;
+  ctx.availability.set(quest.id, { status: 'completed', reasons: [] });
+  render();
+  assert.equal(get('[data-rb-obj="boxes"]').disabled, true);
+  assert.match(get('.oc-readout').textContent, /3 \/ 3/);
 });

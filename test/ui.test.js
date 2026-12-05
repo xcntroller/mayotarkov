@@ -177,6 +177,7 @@ test('first visit requires faction and edition to save, and the saved choices sh
   assert.match(search(usec.name),/^1 task across/);
   selectField(reloaded,'[data-to-filter="scope"]','remaining');
   assert.match(search(usec.name),/No matching tasks/);
+  selectField(reloaded,'[data-to-filter="scope"]','all');
   search('');
   const quality = regular.quests.find(q => q.name === 'Quality Standard');
   reloaded.window.location.hash = '#quests/side?quest=' + quality.id;
@@ -1962,7 +1963,67 @@ test('a stale Storyline counter cannot record supplies on an abandoned case-reco
   add.click();
   assert.equal(page.profile().objectiveCounts?.[ticket]?.[folders],undefined);
   assert.equal(page.profile().storyChoices['falling-skies-case'],'keep-case');
+  assert.equal(page.get('[data-objective="' + folders + '"]').disabled,true,'A rejected write refreshes the stale dossier immediately');
+  assert.equal(page.window.document.querySelector('[data-count-objective="' + folders + '"]'),null);
   const restored = await load(route,undefined,page.window.localStorage);
   assert.equal(restored.get('[data-objective="' + folders + '"]').disabled,true);
   assert.equal(restored.window.document.querySelector('[data-count-objective="' + folders + '"]'),null);
+});
+
+test('a stale Administrator dossier respects a faction correction before recording a kill', async t => {
+  const { regular } = await gameDataByMode();
+  const offer = regular.quests.find(q => q.name === 'The Huntsman Path - Administrator' && q.faction === 'USEC');
+  const kills = offer.objectives.find(o => o.type === 'shoot');
+  const seed = { faction:'USEC',edition:'standard' };
+  const page = await browser(t)('quests/side?quest=' + offer.id,seed);
+  const add = page.get('[data-count-objective="' + kills.id + '"] [data-count-step="1"]');
+  assert.equal(add.disabled,false);
+  page.window.localStorage.setItem(profileKey,JSON.stringify({...seed,faction:'BEAR'}));
+  add.click();
+  assert.equal(page.profile().faction,'BEAR');
+  assert.equal(page.profile().objectiveCounts?.[offer.id]?.[kills.id],undefined);
+  assert.match(page.get('.q-dossier-head .q-status').textContent,/Unavailable/);
+  assert.equal(page.window.document.querySelector('[data-count-objective="' + kills.id + '"]'),null);
+  assert.equal(page.get('[data-objective="' + kills.id + '"]').disabled,true);
+});
+
+test('an unavailable Counteraction record can be cleared without changing another quest or claiming its objectives',async t => {
+  const {regular} = await gameDataByMode();
+  const q = regular.quests.find(q => q.name === 'Counteraction');
+  assert.equal(q.faction,'USEC');
+  const [first,second] = q.objectives;
+  const receipt = {time:100,status:'completed',owned:true};
+  const saved = {faction:'BEAR',edition:'standard',completedQuests:[q.id,'other'],questCompletedAt:{[q.id]:100,other:155},
+    completedObjectives:{[q.id]:[first.id],other:['check']},objectiveCounts:{[q.id]:{[second.id]:2},other:{more:5}},
+    trackedQuests:[q.id], questLogReceipts:{[q.id]:receipt,other:receipt}};
+  const route = 'quests/side?quest=' + q.id;
+  const load = browser(t);
+  const page = await load(route,saved);
+  assert.match(page.get('.q-dossier-head').textContent,/Unavailable/);
+  assert.equal(page.window.document.querySelector('.q-dossier [data-active],.q-dossier [data-complete]'),null);
+  const action = page.get('[data-clear-unavailable]');
+  assert.equal(action.closest('details').open,false);
+  // A stale tab may learn of a faction correction only inside the journal update.
+  page.window.localStorage.setItem(profileKey, JSON.stringify({...saved,faction:'USEC'}));
+  action.closest('details').querySelector('summary').click();
+  action.click();
+  assert.ok(page.profile().completedQuests.includes(q.id));
+  assert.equal(page.profile().questLogReceipts[q.id].owned,true);
+  assert.match(page.get('.q-dossier-head').textContent,/Completed/);
+
+  const corrected = await load(route,saved);
+  const clear = corrected.get('[data-clear-unavailable]');
+  clear.closest('details').querySelector('summary').click();
+  // Preserve another tab's edit to a different quest while clearing this one.
+  corrected.window.localStorage.setItem(profileKey, JSON.stringify({...saved,objectiveCounts:{...saved.objectiveCounts,other:{more:6}}}));
+  clear.click();
+  const record = corrected.profile();
+  assert.deepEqual(record.completedQuests,['other']);
+  assert.deepEqual(record.completedObjectives,{other:['check']});
+  assert.deepEqual(record.objectiveCounts,{other:{more:6}});
+  assert.deepEqual(record.questCompletedAt,{other:155});
+  assert.deepEqual(record.questLogReceipts,{[q.id]:{...receipt,owned:false},other:receipt});
+  assert.deepEqual(record.trackedQuests,[q.id]);
+  assert.match(corrected.get('.q-dossier-head').textContent,/Unavailable/);
+  assert.equal(corrected.window.document.querySelector('[data-clear-unavailable],.q-dossier [data-active],.q-dossier [data-complete]'),null);
 });

@@ -38,7 +38,7 @@ function reasonFor(row) {
     nearTerm:scope==='now', reusable:row.need.consumed === false, ...(row.need.batchId ? {batch:row.need.batchId.startsWith('story-shared/') ? row.need.batchId : quest.id+'/'+row.need.batchId} : {})};
 }
 
-function indexClaims(data,state,now,items,availability) {
+function indexClaims(data,state,now,items,availability,recorded) {
   const claims = new Map();
   const add = (id,reason) => {
     if (!claims.has(id)) claims.set(id,[]);
@@ -52,7 +52,6 @@ function indexClaims(data,state,now,items,availability) {
   // lock is a reason to consider a key, not another consumable hand-in.
   const mode = data.source?.mode || 'regular';
   const quests = (data.quests || []).filter(quest => currentQuest(quest,data,now));
-  const recorded = recordedQuestStates(state,data.quests);
   const scopes = questScopes(quests,state,recorded,mode,data.storySeasonVerified,availability);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
@@ -127,12 +126,12 @@ export function allocateHoldings(reserve, entered) {
   return {keep,surplus,verifyFiR:verify,missing:fir+uncertain+any};
 }
 
-function bestPayout(item, traders, market, completed) {
+function bestPayout(item, traders, market, recorded) {
   if (market.modeMismatch || market.closed || (market.kord && market.finaleActive !== market.finaleFeed)) return null;
   let best = null;
   for (const offer of item.sellOffers || []) {
     if (!offer.traderId || !positive(offer.price) || !positive(offer.nativePrice) || !['RUB','USD','EUR'].includes(offer.currency)) continue;
-    if (!market.finaleFeed && (!traders?.get(offer.traderId)?.accessible || offer.taskUnlock && (retiredUnlockNotice(offer.taskUnlock,market.source.mode) || !completed.has(offer.taskUnlock)))) continue;
+    if (!market.finaleFeed && (!traders?.get(offer.traderId)?.accessible || offer.taskUnlock && (retiredUnlockNotice(offer.taskUnlock,market.source.mode) || recorded.get(offer.taskUnlock) !== 'complete'))) continue;
     if (!best || offer.price > best.net || offer.price === best.net && offer.currency === 'RUB') {
       best={vendor:offer.vendor,net:offer.price,currency:offer.currency,nativePrice:offer.nativePrice,quotedAt:market.source.updatedAt || null};
     }
@@ -140,7 +139,7 @@ function bestPayout(item, traders, market, completed) {
   return best;
 }
 
-function saleFor(ctx, market, item, traders,completed) {
+function saleFor(ctx, market, item, traders,recorded) {
   const gross = positive(item.price) && item.lastOfferCount !== 0 ? item.price : null;
   const scan = Date.parse(item.updatedAt);
   const quality = quoteStatus(market,scan,item.lastOfferCount);
@@ -159,7 +158,7 @@ function saleFor(ctx, market, item, traders,completed) {
   if (!reason && !gross) reason='No observed offers';
   if (!reason && fee===null) reason='Listing fee unavailable';
   const requiresFiR = market.rules.foundInRaidRequired ?? null;
-  return {trader:bestPayout(item,traders,market,completed),
+  return {trader:bestPayout(item,traders,market,recorded),
     flea:{gross,fee,net,access:!reason,reason:reason || (requiresFiR ? 'FiR copies only' : ''),requiresFiR,scannedAt:item.updatedAt || null,quality},
     caution:item.conditionSensitive ? 'Condition, remaining uses or installed parts can change the payout.' : ''};
 }
@@ -169,9 +168,9 @@ function publicReason({batch,reusable,...reason}) { return reason; }
 export function createKeepSellPlanner(ctx, now = Date.now()) {
   const {data,state} = ctx;
   const items = new Map((data.items || []).map(item=>[item.id,item]));
-  const completed = new Set(state.completedQuests);
+  const recorded = recordedQuestStates(state,data.quests);
   const availability = ctx.availability || (data.quests?.length ? questAvailability(data,state,now) : new Map());
-  const indexed = indexClaims(data,state,now,items,availability), market = marketState(ctx,now), traders=ctx.traderProgress;
+  const indexed = indexClaims(data,state,now,items,availability,recorded), market = marketState(ctx,now), traders=ctx.traderProgress;
   function advice(itemId,holdings,includeFuture=false,compact=false) {
     const item=items.get(itemId);
     if (!item) return null;
@@ -186,7 +185,7 @@ export function createKeepSellPlanner(ctx, now = Date.now()) {
     const reasonCounts={now:current.length,future:future.length,conditional:conditional.length,
       conditionalNow:conditionalNow.length,conditionalFuture:conditionalFuture.length};
     return {reserve,future:reserveFor(future),all,reasons:list.map(publicReason),reasonCounts,
-      stock:allocateHoldings(includeFuture ? all : reserve,holdings),sale:saleFor(ctx,market,item,traders,completed)};
+      stock:allocateHoldings(includeFuture ? all : reserve,holdings),sale:saleFor(ctx,market,item,traders,recorded)};
   }
   return {advice,summary:itemId=>advice(itemId,null,false,true)};
 }

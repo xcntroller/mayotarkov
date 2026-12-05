@@ -20,6 +20,17 @@ export function objectiveCounter(ctx, quest, objective, editable = false) {
   </span>`;
 }
 
+function continueTab(input, direction) {
+  const doc = input.ownerDocument;
+  const controls = [...doc.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex]')];
+  for (let i = controls.indexOf(input) + direction; i >= 0 && i < controls.length; i += direction) {
+    const next = controls[i];
+    if (next.disabled || next.tabIndex < 0 && next.tagName !== 'SUMMARY' || next.closest('[hidden], [inert]')) continue;
+    next.focus();
+    if (doc.activeElement === next) return;
+  }
+}
+
 export function bindObjectiveCounters(ctx, root, container, record, canEdit = () => true) {
   if (ctx.readOnly) return;
   const doc = root.ownerDocument;
@@ -27,11 +38,12 @@ export function bindObjectiveCounters(ctx, root, container, record, canEdit = ()
     const control = event.target.closest('[data-count-step], [data-count-input]');
     if (!control || control.disabled) return;
     const field = control.hasAttribute('data-count-input');
+    const tab = event.type === 'keydown' && event.key === 'Tab';
     if (event.type === 'keydown') {
       if (!field) return;
       if (event.key === 'Escape') { control.value = control.defaultValue; return; }
-      if (event.key !== 'Enter') return;
-      event.preventDefault();
+      if (!tab && event.key !== 'Enter') return;
+      if (!tab) event.preventDefault();
     } else if (field !== (event.type === 'change')) return;
     const row = control.closest('[data-count-quest]');
     const quest = ctx.data.quests.find(q => q.id === row?.dataset.countQuest);
@@ -42,11 +54,13 @@ export function bindObjectiveCounters(ctx, root, container, record, canEdit = ()
     const amount = field ? control.valueAsNumber : Number(control.dataset.countStep);
     if (field) {
       if (!Number.isSafeInteger(amount) || amount < 0 || amount > progress.target) {
-        if (event.type === 'keydown') control.reportValidity();
+        if (event.type === 'keydown' && !tab) control.reportValidity();
         else control.value = control.defaultValue;
         return;
       }
       if (amount === Number(control.defaultValue)) return;
+      // Saving replaces the dossier. Complete a pending Tab on the replacement controls.
+      if (tab) event.preventDefault();
       control.defaultValue = String(amount);
     } else if (![-1, 1].includes(amount)) return;
 
@@ -69,6 +83,7 @@ export function bindObjectiveCounters(ctx, root, container, record, canEdit = ()
       const disclosure = next.closest('details');
       if (disclosure) disclosure.open = true;
       if (restoreFocus) {
+        if (tab) { continueTab(next.querySelector('[data-count-input]'), event.shiftKey ? -1 : 1); return; }
         const button = !field && next.querySelector(`[data-count-step="${amount}"]`);
         const target = button && !button.disabled ? button : next.querySelector('[data-count-input]');
         target?.focus({ preventScroll: true });

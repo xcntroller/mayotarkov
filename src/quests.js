@@ -6,7 +6,7 @@ import { questAvailability } from './availability.js';
 import { editionObjectiveWaiver, signedStanding } from './editions.js';
 import { bindStoryChoices, storySteps, withStoryFocus } from './story-dossier.js';
 import { storyCompletionBlock, storyObjectiveRoute, unlinkStoryReceipt } from './story-choices.js';
-import { traderUnlockRewards } from './quest-milestones.js';
+import { recordedQuestStates, traderUnlockRewards } from './quest-milestones.js';
 import { questLink } from './quest-workspace.js';
 import { goalNote, goalOptions, goalTags, matchesGoal, matchesStatus, statusMark, statusOptions, statusRank } from './quest-labels.js';
 
@@ -199,9 +199,9 @@ function questLinkById(ctx, id) {
 
 function qualifyingTasks(ctx, reason) {
   if (!reason.qualifyingQuestIds?.length && !reason.qualifyingGroups?.length) return '';
-  const finished = new Set(ctx.state.completedQuests);
+  const recorded = recordedQuestStates(ctx.state,ctx.data.quests);
   const groups = reason.qualifyingGroups?.length ? reason.qualifyingGroups : reason.qualifyingQuestIds.map(id => ({
-    rule: 'all', questIds: [id], complete: finished.has(id)
+    rule: 'all', questIds: [id], complete: recorded.get(id) === 'complete'
   }));
   const rows = groups.map(group => {
     const links = group.questIds.map(id => questLinkById(ctx,id));
@@ -241,6 +241,10 @@ function requirements(ctx, reasons) {
     const chapter = reason.questId ? ctx.data.quests.find(q => q.id === reason.questId) : null;
     const evidenceLink = chapter ? `<button class="q-related" type="button" data-req="${ctx.esc(chapter.id)}">View ${ctx.esc(chapter.name)}</button>` : '';
     const source = sourceLink(ctx, reason.source, 'Source');
+    if (reason.anyOfTasks?.length && reason.anyOfTasks.every(option => option.statuses?.length === 1 && option.statuses[0] === 'complete')) {
+      const options = reason.anyOfTasks.map(option => questLinkById(ctx,option.id));
+      return `<li>${marker}<div>Complete ${options.join(' or ')} ${source}${evidence}</div></li>`;
+    }
     if (reason.profileField) {
       return `<li>${marker}<div>${label} <button type="button" class="q-related" data-character-field="${ctx.esc(reason.profileField)}">${ctx.readOnly ? 'View' : 'Edit'} character</button> ${source}${evidence}</div></li>`;
     }
@@ -339,6 +343,35 @@ function eventArchiveLinks(ctx, sideTask) {
   }).join('');
 }
 
+const savedStatuses = ['activeQuests','completedQuests','failedQuests'];
+const savedSteps = ['completedObjectives','objectiveCounts','questCompletedAt'];
+
+function hasQuestRecord(state, id) {
+  return savedStatuses.some(key => state[key]?.includes(id)) || Boolean(state.completedObjectives?.[id]?.length)
+    || Boolean(Object.keys(state.objectiveCounts?.[id] || {}).length) || Boolean(state.questCompletedAt?.[id]);
+}
+
+function clearUnavailableRecord(ctx, quest) {
+  if (ctx.readOnly || kindOf(quest) !== 'side') return;
+  const clear = latest => {
+    if (!hasQuestRecord(latest, quest.id) || questAvailability(ctx.data, latest).get(quest.id)?.status !== 'unavailable') return;
+    const patch = {};
+    for (const key of savedStatuses) {
+      if (latest[key]?.includes(quest.id)) patch[key] = latest[key].filter(id => id !== quest.id);
+    }
+    for (const key of savedSteps) {
+      if (latest[key] && Object.hasOwn(latest[key], quest.id)) {
+        const { [quest.id]: removed, ...others } = latest[key];
+        patch[key] = others;
+      }
+    }
+    return patch;
+  };
+  if (ctx.updateQuestProgress) return ctx.updateQuestProgress(clear);
+  const patch = clear(ctx.state);
+  if (patch) ctx.update(patch);
+}
+
 function dossier(ctx, q, result) {
   if (!q) return '';
   const { esc, state } = ctx;
@@ -366,11 +399,14 @@ function dossier(ctx, q, result) {
   const statusNotice = choiceFailure && status === 'failed'
     ? `<p class="q-note">Handing in ${questLinkById(ctx, choiceFailure.id)} failed this quest. Reopen that hand-in to change the outcome.</p>`
     : conflictingHandIns
-      ? `<p class="q-note">Reopen the incorrect hand-in to resolve the conflicting outcomes: ${result.choiceConflict.map(q => questLinkById(ctx,q.id)).join(' / ')}.</p>`
+      ? `<p class="q-note">Conflicting hand-ins · ${result.choiceConflict.map(q => questLinkById(ctx,q.id)).join(' / ')}. Reopen the incorrect hand-in.</p>`
       : '<p class="q-note">This character cannot take this quest. See the start requirements.</p>';
+  const clearSaved = status === 'unavailable' && kindOf(q) === 'side' && !ctx.readOnly && hasQuestRecord(state,q.id)
+    ? `<details class="q-qualifying"><summary>Clear saved progress…</summary><p>Clear this quest’s recorded status, completion time, objective checks and quantities for this character.</p>
+      <button type="button" class="btn" data-clear-unavailable="${esc(q.id)}">Clear this quest’s progress</button></details>` : '';
   const statusSections = `<section><div class="q-section-head"><h3>Start requirements</h3></div>${requirements(ctx, reasons)}${startNotes(ctx,q)}</section>
     <section><div class="q-section-head"><h3>${fixedStatus ? 'Quest status' : story ? 'Recorded chapter status' : 'Recorded quest status'}</h3></div>
-    ${fixedStatus ? statusNotice : statusControls}</section>`;
+    ${fixedStatus ? statusNotice + clearSaved : statusControls}</section>`;
   return `<article id="quest-detail-${esc(q.id)}" class="q-dossier">
     <button class="q-back" type="button" data-q-back>${ctx.icon('chevron-left', 15)}Quest index</button>
     <header class="q-dossier-head">${story ? '' : portrait(ctx, q, true)}<div>${story ? '' : `<div class="q-contact">${esc(q.trader || 'Trader')}</div>`}<h2 tabindex="-1">${esc(q.name)}</h2><div class="q-row-flags">${statusMark(ctx, status)}${goalTags(q)}</div></div></header>
@@ -434,12 +470,19 @@ export function questStatusPatch(state, q, newStatus, completedAt, quests) {
   return patch;
 }
 
-function recordQuestChange(ctx, quest, edit) {
-  const result = ctx.availability?.get(quest.id);
-  if (ctx.readOnly || result?.status === 'unavailable' || result?.choiceFailure || result?.choiceConflict && result.status !== 'completed') return;
-  // Recheck the event window and use the latest character for each action. In
-  // particular, two tabs adding one kill represent two separate increments.
-  const apply = state => currentQuest(quest,ctx.data || {}) ? edit(state) : null;
+function recordQuestChange(ctx, quest, edit, requireActive = false) {
+  if (ctx.readOnly) return;
+  // Read eligibility at write time: another tab may have changed the faction,
+  // edition, prerequisite branch, or winning hand-in since this page rendered.
+  const apply = state => {
+    if (!currentQuest(quest,ctx.data || {})) return;
+    const availability = state === ctx.state && ctx.availability ? ctx.availability
+      : ctx.data?.quests && questAvailability(ctx.data,state);
+    const result = availability?.get(quest.id);
+    if (requireActive && result?.status !== 'active') return;
+    if (result?.status === 'unavailable' || result?.choiceFailure || result?.choiceConflict && result.status !== 'completed') return;
+    return edit(state);
+  };
   if (ctx.updateQuestProgress) return ctx.updateQuestProgress(apply);
   const patch = apply(ctx.state);
   if (patch && Object.keys(patch).length) return ctx.update(patch);
@@ -449,16 +492,16 @@ export function recordStatus(ctx, q, newStatus) {
   return recordQuestChange(ctx,q,state => questStatusPatch(state,q,newStatus,undefined,ctx.data?.quests));
 }
 
-export function recordObjective(ctx, quest, objectiveId, checked) {
+export function recordObjective(ctx, quest, objectiveId, checked, {requireActive = false} = {}) {
   const objective = quest.objectives?.find(o => o.id === objectiveId);
   if (!objective) return;
   return recordQuestChange(ctx,quest,state => {
     if (choiceOutcome(state,ctx.data?.quests,quest.id)?.winner || editionObjectiveWaiver(state,quest.id,objectiveId)) return;
     return objectivePatch(state,quest,objective,checked);
-  });
+  },requireActive);
 }
 
-export function recordObjectiveProgress(ctx,quest,objectiveId,amount,{relative = false} = {}) {
+export function recordObjectiveProgress(ctx,quest,objectiveId,amount,{relative = false, requireActive = false} = {}) {
   const objective = quest.objectives?.find(step => step.id === objectiveId);
   if (!objective || !Number.isSafeInteger(amount)) return;
   return recordQuestChange(ctx,quest,state => {
@@ -472,7 +515,7 @@ export function recordObjectiveProgress(ctx,quest,objectiveId,amount,{relative =
     if (value === progress.target) return objectivePatch(state,quest,objective,true);
     const patch = progress.current === progress.target ? objectivePatch(state,quest,objective,false) : {};
     return {...patch,...patchCounts(state,quest.id,[[objectiveId,value]])};
-  });
+  },requireActive);
 }
 
 function objectivePatch(state, quest, objective, checked) {
@@ -610,6 +653,7 @@ export function bindQuests(ctx, container) {
     else if (!ctx.readOnly) {
       const q = selected();
       if (!q) return;
+      if (d.clearUnavailable === q.id) return clearUnavailableRecord(ctx, q);
       if ('clearTime' in d) {
         const timings = { ...ctx.state.questCompletedAt };
         delete timings[d.clearTime];

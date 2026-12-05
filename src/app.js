@@ -391,7 +391,15 @@ function saveChange(previous,patch,traderMeasurements) {
   if (typeof patch === 'function') {
     previous = latest;
     patch = patch(latest);
-    if (!patch || !Object.keys(patch).length) return;
+    if (!patch || !Object.keys(patch).length) {
+      // A stale click can now be ineligible or already satisfied. Show the
+      // authoritative character immediately, without writing the rejected edit.
+      state = latest;
+      companionBridge.queue();
+      renderPage();
+      if (dialog.open && overlay === 'item') fillItem();
+      return;
+    }
   }
   state = applyProfileChange(latest,previous,protectManualQuestLogEdits(previous,patch));
   if (traderMeasurements) state = calibrateTraderMeasurements(data,state,traderMeasurements);

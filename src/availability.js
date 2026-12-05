@@ -379,12 +379,12 @@ function evaluate(quest, context) {
   return result;
 }
 
-function classifyUnreachable(results, {byId, recorded, profile, data}) {
-  // A manual failure can be restartable. Only a completed hand-in or a release
-  // with a known winning sibling proves that a different outcome is impossible.
+function classifyUnreachable(results, {byId, recorded}) {
+  // A failed quest may be restartable. A completed hand-in or a known
+  // winning sibling proves its recorded outcome cannot change in game.
   function terminalOutcome(id) {
     const parent = results.get(id);
-    if (!parent || choiceOutcome(profile, data.quests, id)?.conflict) return '';
+    if (!parent || parent.choiceConflict || byId.get(id).repeatable === true) return '';
     const name = byId.get(id).name;
     if (parent.status === 'completed') return name + ' was completed on this character.';
     if (parent.status === 'failed' && parent.choiceFailure) {

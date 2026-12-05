@@ -199,6 +199,15 @@ export function planUnlock(ctx, raw, now = Date.now()) {
     return false;
   }
   function poolOptions(reason, q) {
+    if (reason.anyOfTasks?.length) {
+      for (const option of reason.anyOfTasks) {
+        const member = catalog.quests.get(option.id), status = questResult(option.id)?.status;
+        if (!member || ['failed','unavailable'].includes(status)) continue;
+        step(member.name,'Complete either prerequisite for ' + q.name,{questId:option.id});
+        if (['active','available'].includes(status)) focus(option.id);
+      }
+      return;
+    }
     const ids = reason.qualifyingGroups ? reason.qualifyingGroups.filter(g => !g.complete).flatMap(g => g.questIds) : reason.qualifyingQuestIds;
     for (const id of new Set(ids || [])) {
       const member = catalog.quests.get(id);

@@ -106,7 +106,9 @@ test('the first Ticket intercom visit follows the card on the chosen route', () 
   const stage = (choice, ...receipts) => flags(q, { ...recorded(q, contact, ...receipts), storyChoices:{'ticket-offer':choice} }).get(visit);
   assert.equal(stage('refuse').status, 'available');
   assert.equal(stage('accept').status, 'blocked');
-  for (const id of ['67bc943b38c9039da6e5a284','67bc9a1bee1bde80279ca7d4','67bca11cf4b9a801e92f1958']) {
-    assert.equal(stage('accept',id).status, 'available');
-  }
+  const activated = '67bc943b38c9039da6e5a284', master = '67bc9a1bee1bde80279ca7d4', device = '67bca11cf4b9a801e92f1958';
+  assert.equal(stage('accept',activated).status, 'available');
+  assert.equal(stage('accept',master).status, 'blocked');
+  assert.equal(stage('accept',device).status, 'blocked');
+  assert.equal(stage('accept',master,device).status, 'available');
 });

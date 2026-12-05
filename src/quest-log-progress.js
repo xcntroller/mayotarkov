@@ -1,7 +1,7 @@
 import { choiceOutcome, choiceSiblings, opposingFactionQuestIds } from './quest-outcomes.js';
 import { eventStatus } from './event-catalog.js';
 import { MODES } from './modes.js';
-import { storyCompletionBlock, storyProfileMode } from './story-choices.js';
+import { chaptersForChoice, storyCompletionBlock, storyProfileMode } from './story-choices.js';
 import { questStatusPatch } from './quests.js';
 
 const fields = { completed:'completedQuests', failed:'failedQuests', active:'activeQuests' };
@@ -25,11 +25,17 @@ export function recordManualQuestTimes(previous,next,patch,now = Date.now()) {
     const ids = new Set(Object.values(fields).flatMap(field=>[...(previous[field] || []),...(next[field] || [])]));
     for (const id of ids) if (statusOf(previous,id) !== statusOf(next,id)) edited.add(id);
   }
-  for (const field of ['objectiveCounts','completedObjectives','storyChoices']) {
+  for (const field of ['objectiveCounts','completedObjectives']) {
     if (!Object.hasOwn(patch,field)) continue;
     const ids = new Set([...Object.keys(previous[field] || {}),...Object.keys(next[field] || {})]);
     for (const id of ids) {
       if (JSON.stringify(previous[field]?.[id]) !== JSON.stringify(next[field]?.[id])) edited.add(id);
+    }
+  }
+  if (patch.storyChoices) {
+    const groups = new Set([...Object.keys(previous.storyChoices || {}),...Object.keys(next.storyChoices || {})]);
+    for (const id of groups) if (previous.storyChoices?.[id] !== next.storyChoices?.[id]) {
+      for (const chapter of chaptersForChoice(id)) edited.add(chapter);
     }
   }
   if (edited.size) next.manualQuestTimes = {...previous.manualQuestTimes,...Object.fromEntries([...edited].map(id=>[id,now]))};
@@ -225,7 +231,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
         (state.activeQuests?.includes(q.id) || state.completedObjectives?.[q.id]?.length || Object.keys(state.objectiveCounts?.[q.id] || {}).length));
       if (newer.length) {
         manualAt = Math.max(manualAt,...newer.map(q=>state.manualQuestTimes[q.id]));
-        reason = 'This hand-in would fail a quest you updated more recently: ' + newer.map(q=>q.name).join(', ') + '.';
+        reason = 'This hand-in would fail ' + newer.map(q=>q.name).join(', ') + ', which you updated more recently.';
         action = resolve?.has(id) ? 'apply' : 'conflict';
         resolvable = true;
       }

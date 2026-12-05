@@ -31,6 +31,11 @@ for (const group of groups) {
   }
 }
 
+export function chaptersForChoice(groupId) {
+  const group = byId.get(groupId);
+  return group ? [...new Set([group.chapterId,...group.options.flatMap(option=>(option.dependentObjectives || []).map(section=>section.chapterId))])] : [];
+}
+
 export function normalizeStoryChoices(saved) {
   const valid = {};
   for (const group of groups) {

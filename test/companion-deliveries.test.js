@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDeliveryJournal,describeDelivery } from '../src/companion-deliveries.js';
+import {storyChoicePatch} from '../src/story-choices.js';
 import {recordManualQuestTimes} from '../src/quest-log-progress.js';
 
 const stream = 'f7d1b4be-d353-4363-b345-c46106eb76d2';
@@ -60,9 +61,9 @@ test('expired season, mismatched EFT, storage failure, and scope swap inside the
   c.onWrite(()=>{c.state.companionStreamId='';});assert.equal((await c.receiver.receive(payload,c.scope)).acked,false);assert.equal(c.writes(),0);
 });
 
-test('a delayed completion preserves a manually corrected partial count, checklist or story choice',async()=>{
+test('a delayed completion preserves a manually corrected partial count or checklist',async()=>{
   const row=event(quest,'completed');
-  for (const [field,before,after] of [['objectiveCounts',{counter:2},{counter:1}],['completedObjectives',['side'],[]],['storyChoices',{route:'a'},{route:'b'}]]) {
+  for (const [field,before,after] of [['objectiveCounts',{counter:2},{counter:1}],['completedObjectives',['side'],[]]]) {
     const c=setup({activeQuests:[quest],[field]:{[quest]:after}});
     recordManualQuestTimes({...c.state,[field]:{[quest]:before}},c.state,{[field]:c.state[field]},time+1000);
     await c.receiver.receive(inbox(row),c.scope);
@@ -76,9 +77,18 @@ test('an older choice hand-in cannot silently fail its more recently edited sibl
   for (const q of c.ctx.data.quests) q.gates={excludes:[{id:q.id===quest ? other : quest,statuses:['complete']}]};
   await c.receiver.receive(inbox(event(quest,'completed')),c.scope);
   const review=describeDelivery(c.ctx,c.state,c.state.companionReview[0]);
-  assert.match(review.conflicts[0].reason,/fail a quest you updated/);assert.deepEqual(c.state.completedQuests,[]);
+  assert.match(review.conflicts[0].reason,/which you updated more recently/);assert.deepEqual(c.state.completedQuests,[]);
   c.state.manualQuestTimes[other]++;
   await c.receiver.resolve(c.ctx,review,false);assert.deepEqual(c.state.completedQuests,[]);
   await c.receiver.resolve(c.ctx,describeDelivery(c.ctx,c.state,c.state.companionReview[0]),false);
   assert.deepEqual(c.state.completedQuests,[quest]);
+});
+
+test('changing an actual story choice records the time on its owning chapter',()=>{
+  const chapter='6903d779fdfc4078740a4bd0', group='arrs-retrieval';
+  const before={completedObjectives:{},objectiveCounts:{},storyChoices:{}};
+  const patch=storyChoicePatch(before,chapter,group,'take-first');
+  assert.equal(patch.storyChoices[group],'take-first');
+  const after={...before,...patch};recordManualQuestTimes(before,after,patch,time);
+  assert.equal(after.manualQuestTimes[chapter],time);assert.equal(after.manualQuestTimes[group],undefined);
 });

@@ -54,3 +54,13 @@ To update, back up first and check out the new release tag. Load the matching re
 ## Existing HTTPS reverse proxy
 
 The default nginx HTTPS frontend uses a local CA. For an existing trusted HTTPS proxy, run the `journal` service, set `MAYOTARKOV_ORIGIN` to the exact HTTPS origin inside the service, and forward requests with the original `Host` header. Keep the backend port on the private container network or bind it to loopback. The server checks the request host and browser origin. A plain HTTP LAN address will not work. For local development, build with `npm ci && npm run build`, then run `python -m server.app --origin http://localhost:8765` with Python 3.11 or later.
+
+## Share quest progress with friends
+
+Open **Squad** while signed in as the host owner and create a named invitation. Send its code privately along with the same journal HTTPS address you use. Friends should open that address from their own browser and use their own locally stored character, signed out of the owner account. They can optionally import a character backup on their device before joining. The invitation grants permission to publish a compact progress snapshot only. It cannot sign in to the journal, read the owner’s profile or access the companion.
+
+On the friend’s **Squad** page, enter the invitation and a display alias, review the shared fields, and opt in. While that active character is open, changes publish automatically. Each invitation stays associated with the first published mode and season. Switching characters pauses publication until the shared character is open again. Use separate invitations when sharing another character. Friends can pause or leave; leaving revokes the code and deletes its stored progress. The owner can also revoke an invitation at any time. Rotating the owner key revokes all invitations.
+
+The host stores the latest progress for each invite. Friends' full journals remain on their own devices, so they should use **Journal backups** to protect that progress. Names, quest counts, eligible quest/objective IDs and compatible raid windows are included in a shared snapshot. Use **Squad** or the **Squad sweep** panel in Optimal Next Sweep to select up to four friends. Update times expose the age of their last publication. The ranking counts common tasks supported by each player's published compatible individual plan in an overlapping time window. Gear, keys, quantities and the current raid conditions still need checking in game.
+
+Friends on separate hosts and static installs can exchange the compact text via **Copy or import progress** instead.

@@ -1,3 +1,4 @@
+import { normalizeBarters } from './barter-data.js';
 import { providerMode, seasonSchedule, snapshotFile } from './modes.js';
 import { recipeRequirements } from './craft-access.js';
 import { cashRewardIndex, itemMarket, marketRules } from './market-data.js';
@@ -84,6 +85,8 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     if (!currentFeeds.every(feed => Date.parse(feed.modified) >= Math.floor(after.start / 1000) * 1000)) {
       throw new Error('Waiting for this season’s dated quest and item catalogues.');
     }
+    const barterFeed = values.find(feed => feed.name === 'barters');
+    if (Date.parse(barterFeed?.modified) < Math.floor(after.start / 1000) * 1000 || !Number.isFinite(Date.parse(barterFeed?.modified))) feeds.barters = null;
     feeds.season = after;
   }
   const sourceTime = values.find(feed => feed.name === 'items').modified;
@@ -93,7 +96,7 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
   };
   const itemTime = Object.values(feeds.items.items).reduce((latest, item) => item.updated > latest ? item.updated : latest, '');
   return { feeds, mode, updatedAt: new Date(sourceTime || itemTime).toISOString(), questUpdatedAt: modified('tasks'), traderUpdatedAt: modified('traders'),
-    hideoutUpdatedAt: modified('hideout'), hideoutLocalizedAt: modified('hideout_en') };
+    hideoutUpdatedAt: modified('hideout'), hideoutLocalizedAt: modified('hideout_en'), bartersUpdatedAt: modified('barters') };
 }
 
 function normalizeItems(feeds, traderNames, bundled, mode) {
@@ -241,7 +244,7 @@ export function traderLevelFloors(traders) {
   return floors;
 }
 
-export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null, traderUpdatedAt = null, hideoutUpdatedAt = null, hideoutLocalizedAt = null },
+export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdatedAt = null, traderUpdatedAt = null, hideoutUpdatedAt = null, hideoutLocalizedAt = null, bartersUpdatedAt = null },
   reference, bundledImages = [], status = 'live') {
   const bundled = new Set(bundledImages);
   const season = seasonSchedule(feeds.season);
@@ -251,6 +254,8 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdate
   const items = normalizeItems(feeds, traderNames, bundled, mode);
   return {
     fleaMarket: marketRules(feeds.items.fleaMarket), priceHistory: {},
+    barters: normalizeBarters(feeds,traderNames),
+    barterSource: { mode, updatedAt:bartersUpdatedAt, taskUpdatedAt:questUpdatedAt, ...(season ? {seasonId:season.id} : {}) },
     ...traderProgressionData(feeds.traders, traderNames, mode, feeds.season?.id, traderUpdatedAt),
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
     crafts: normalizeCrafts(feeds, items), traderLevelFloors: traderLevelFloors(feeds.traders),
@@ -319,6 +324,15 @@ async function loadProviderData(mode) {
 }
 
 async function withCatalogs(data) {
+  // Older caches predate normalized barters. A bundled catalogue supplies its
+  // own date and season, without replacing the player's cached market prices.
+  if (!Object.hasOwn(data,'barters')) {
+    const snapshot = await bundledData(data.source.mode).catch(() => null);
+    if (snapshot?.barterSource?.mode === data.source.mode && Array.isArray(snapshot.barters) &&
+        (data.source.mode !== 'seasonal' || snapshot.barterSource.seasonId === data.source.season?.id)) {
+      data = {...data,barters:snapshot.barters,barterSource:snapshot.barterSource};
+    }
+  }
   // An older cache (or a regressed upstream release) can still serve the old
   // numbered tasks under IDs now used for different objectives. Keep the rest
   // of that feed, and recover just those definitions from the same-mode bundle.

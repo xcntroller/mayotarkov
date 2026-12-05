@@ -80,6 +80,12 @@ class LogSyncWindow(unittest.TestCase):
         self.assertEqual(len(sync.pending),1)
         first = sync.table.get_children()[0]
         self.assertEqual(sync.table.item(first,"values")[:2],("Signal","Accepted → Completed"))
+        sync.window.geometry("630x480")
+        sync.table.selection_set(first)
+        root.update()
+        self.assertTrue(sync.send_button.winfo_viewable())
+        self.assertFalse(sync.send_button.instate(["disabled"]))
+        self.assertEqual(sync.send_button.cget("text"),"Send 1 to journal")
         sync.hide()
         # One notification from the chosen character and one after an actual switch.
         with self.notifications.open("a",encoding="utf-8") as file:

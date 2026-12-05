@@ -526,7 +526,6 @@ class LogSync:
                      if self.target else "Select notifications to send. In the web journal, open Game log sync and connect the same changes file.")
         ttk.Label(box,text=help_text,wraplength=640,style="Muted.TLabel").pack(anchor="w",pady=(2,6))
         area = ttk.Frame(box)
-        area.pack(fill="both",expand=True)
         self.table = ttk.Treeview(area,columns=("name","state","time"),show="headings",selectmode="extended",height=6)
         for key,label,width in (("name","Quest",295),("state","Journal → log",165),("time","Local time",145)):
             self.table.heading(key,text=label,anchor="w")
@@ -539,10 +538,12 @@ class LogSync:
         self.table.bind("<Control-a>",lambda _:self.select_all())
         self.displayed = {}
         self.info_label = ttk.Label(box,textvariable=self.info,wraplength=710,style="Muted.TLabel")
-        self.info_label.pack(anchor="w",pady=6)
         self.info_label.bind("<Configure>",lambda e:self.info_label.configure(wraplength=max(320,box.winfo_width()-24)))
         actions = ttk.Frame(box)
-        actions.pack(fill="x")
+        # Reserve space for the review controls and status before the list grows.
+        actions.pack(side="bottom",fill="x")
+        self.info_label.pack(side="bottom",anchor="w",pady=6)
+        area.pack(fill="both",expand=True)
         ttk.Button(actions,text="Select all",command=self.select_all).pack(side="left")
         self.send_button = ttk.Button(actions,style="Primary.TButton",command=self.send)
         self.send_button.pack(side="right")

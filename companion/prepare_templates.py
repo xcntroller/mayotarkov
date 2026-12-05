@@ -16,6 +16,20 @@ FEEDS = {
     "seasonal": "https://json.tarkov.dev/pvp-season/items",
 }
 STARTER = Path(__file__).with_name("starter-items.txt")
+LABEL_TYPES = {"ammo", "ammoBox", "keys", "gun", "preset"}
+
+
+def type_label_policy(types):
+    """True for classes that need a visible label, None for unpublished types."""
+    if not isinstance(types, list) or not types or not all(isinstance(t, str) for t in types):
+        return None
+    return bool(LABEL_TYPES.intersection(types))
+
+
+def requires_label(*policies):
+    # A missing type list in an old character export is not evidence that an icon is distinctive.
+    known = [value for value in policies if isinstance(value, bool)]
+    return any(known) if known else True
 
 
 def retrieve(url):
@@ -30,8 +44,9 @@ def prepare(output, pack=None):
         raise ValueError("Unknown character mode in the Buddy export.")
     feed = FEEDS[mode]
     raw = json.loads(retrieve(feed))["data"]["items"]
+    exported = {row["id"]: row for row in document["items"]} if document is not None else {}
     if document is not None:
-        ids = {row["id"] for row in document["items"]}
+        ids = set(exported)
     else:
         slugs = set(STARTER.read_text().split())
         ids = {row["id"] for row in raw.values() if row["normalizedName"] in slugs}
@@ -56,9 +71,10 @@ def prepare(output, pack=None):
                 tmp.replace(path)
         except (OSError, ValueError):
             return None
-        risky = bool(set(row.get("types", [])) & {"ammo", "ammoBox", "keys", "gun", "preset"})
+        label_required = requires_label(type_label_policy(row.get("types")),
+                                        type_label_policy(exported.get(item_id, {}).get("types")))
         return {"id": item_id, "slug": row["normalizedName"], "width": row["width"], "height": row["height"],
-                "stackMaxSize": row.get("stackMaxSize"), **({"labelRequired": True} if risky else {}), "file": name,
+                "stackMaxSize": row.get("stackMaxSize"), "labelRequired": label_required, "file": name,
                 "sha256": hashlib.sha256(image_bytes).hexdigest()}
 
     with ThreadPoolExecutor(max_workers=6) as pool:

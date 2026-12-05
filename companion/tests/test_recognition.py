@@ -9,11 +9,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 COMPANION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(COMPANION))
-from recognition import RecognitionEngine, _grid, _tesseract  # noqa: E402
+from recognition import RecognitionEngine, SIGNATURES, _grid, _tesseract  # noqa: E402
 from prepare_templates import prepare  # noqa: E402
 
 ROOT = COMPANION.parent
@@ -78,6 +79,73 @@ class RecognitionTests(unittest.TestCase):
                 self.assertEqual(record["id"],item_id)
                 self.assertEqual(record["sha256"],MANIFEST[item_id]["sha256"])
                 self.assertEqual(record["stackMaxSize"],1)
+                self.assertFalse(record["labelRequired"])
+
+    def test_downloading_art_preserves_strict_identity_when_one_source_lacks_types(self):
+        item_id = ITEMS["secure-flash-drive"]["id"]
+        record = MANIFEST[item_id]
+        url = "https://assets.tarkov.dev/" + record["file"]
+        for feed_types, exported_types, expected in [(None, ["keys"], True), (["keys"], ["barter"], True),
+                                                     (None, None, True), (None, ["barter"], False)]:
+            with self.subTest(feed_types=feed_types, exported_types=exported_types), tempfile.TemporaryDirectory() as tmp:
+                row = {"id":item_id, "width":1, "height":1, "normalizedName":record["slug"], "gridImageLink":url,
+                       "types":feed_types}
+                responses = {"https://json.tarkov.dev/regular/items":json.dumps({"data":{"items":{item_id:row}}}).encode(),
+                             url:(COMPANION / "item-templates" / record["file"]).read_bytes()}
+                directory = Path(tmp)
+                pack = directory / "pack.json"
+                pack.write_text(json.dumps({"items":[{"id":item_id, "types":exported_types}]}))
+                with patch("prepare_templates.retrieve", side_effect=responses.__getitem__):
+                    prepare(directory, pack)
+                entry, = json.loads((directory / "manifest.json").read_text())["items"]
+                self.assertIs(entry["labelRequired"], expected)
+
+    def test_index_protects_variants_in_every_mode_even_in_legacy_exports(self):
+        with np.load(SIGNATURES, allow_pickle=False) as index:
+            flags = dict(zip(index["ids"].astype(str), index["risky"]))
+        for snapshot in (ROOT / "public/data").glob("snapshot*.json.gz"):
+            rows = json.loads(gzip.decompress(snapshot.read_bytes()))["items"]
+            protected = {row["id"] for row in rows
+                         if set(row.get("types") or []) & {"ammo", "ammoBox", "keys", "gun", "preset"}}
+            self.assertFalse([item for item in protected.intersection(flags) if not flags[item]], snapshot.name)
+        self.assertFalse(flags[ITEMS["bolts"]["id"]])
+
+    def test_empty_slot_next_to_flash_drive_does_not_quote_a_pistol_from_a_legacy_export(self):
+        legacy = [{key:value for key,value in row.items() if key != "types"} for row in CATALOG]
+        engine = RecognitionEngine(legacy)
+        engine.tesseract = None
+        pitch, offset = 84, 10
+        image = Image.new("RGB", (8*pitch + 23, 5*pitch + 19), "#1c1c1c")
+        draw = ImageDraw.Draw(image)
+        for x in range(offset, image.width, pitch):
+            draw.line((x, offset, x, image.height), fill="#4c4c4c")
+        for y in range(offset, image.height, pitch):
+            draw.line((offset, y, image.width, y), fill="#4c4c4c")
+        artwork = icon("secure-flash-drive").resize((pitch, pitch))
+        for col,row in [(3,1), (6,2)]:
+            image.paste(artwork, (offset + col*pitch, offset + row*pitch))
+        false_candidate = ITEMS["lebedev-pl-15-9x19-pistol"]["id"]
+        self.assertNotIn(false_candidate, {r["itemId"] for r in engine.scan(image)})
+        self.assertEqual(engine.last_scan["pitch"], pitch)
+        self.assertEqual(engine.inspect(image, (offset + 2*pitch + 30, offset + pitch + 30)), [])
+
+    def test_refreshed_art_from_an_old_manifest_keeps_the_index_identity_policy(self):
+        pistol = ITEMS["lebedev-pl-15-9x19-pistol"]
+        new_item = "abcdef1234567890abcdef12"
+        source = MANIFEST[ITEMS["secure-flash-drive"]["id"]]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            entries = []
+            for item_id in (pistol["id"], new_item):
+                entry = {**source, "id":item_id, "file":item_id+"-grid-image.webp"}
+                entry.pop("labelRequired", None)
+                entries.append(entry)
+                (directory / entry["file"]).write_bytes((COMPANION / "item-templates" / source["file"]).read_bytes())
+            (directory / "manifest.json").write_text(json.dumps({"items":entries}))
+            engine = RecognitionEngine([{"id":pistol["id"], "name":pistol["name"]},
+                                        {"id":new_item, "name":"New variant"}], directory)
+            self.assertEqual(engine.template_count, 2)
+            self.assertEqual(engine.needs_label, {pistol["id"], new_item})
 
     def test_selected_pixels_multi_cell_rotation_and_repeat_counts(self):
         image, region = fixture()

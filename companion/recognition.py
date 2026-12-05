@@ -14,6 +14,7 @@ import subprocess
 import cv2
 import numpy as np
 from grid_regions import grid_regions
+from prepare_templates import requires_label, type_label_policy
 from PIL import Image, ImageDraw, ImageFont
 
 BUNDLED = Path(__file__).with_name("item-templates")
@@ -350,11 +351,12 @@ class RecognitionEngine:
                     if entry.get("file") == item_id + "-grid-image.webp":
                         files[item_id] = (folder / entry["file"], entry)
         groups = defaultdict(list)
+        indexed_policies = {}
 
         def add(item_id, width, height, maximum, needs_label, vectors, colors, glyph):
             self.stacks[item_id] = self.catalog[item_id].get("stackMaxSize",maximum)
             self.short_names[item_id] = _words(self.catalog[item_id].get("shortName","")).replace(" ","")
-            if needs_label or set(self.catalog[item_id].get("types",[])) & {"ammo","ammoBox","keys","gun","preset"}:
+            if requires_label(needs_label, indexed_policies.get(item_id), type_label_policy(self.catalog[item_id].get("types"))):
                 self.needs_label.add(item_id)
             if glyph is not None:
                 self.glyphs[item_id] = glyph
@@ -376,11 +378,14 @@ class RecognitionEngine:
                 for i,item_id in enumerate(ids):
                     if item_id not in self.catalog:
                         continue
+                    # Preserve identity policy even if a newer downloaded picture replaces these vectors.
+                    indexed_policies[item_id] = bool(risky[i])
                     downloaded = files.get(item_id)
                     if downloaded and downloaded[0].parent != BUNDLED and downloaded[1].get("sha256") != hashes[i].decode():
                         continue  # Refreshed artwork replaces the signature built for older pixels.
                     files.pop(item_id,None)
-                    add(item_id,*map(int,sizes[i]),int(capacity[i]) or None,risky[i],vectors[i],colors[i],
+                    manifest_policy = downloaded[1].get("labelRequired") if downloaded else None
+                    add(item_id,*map(int,sizes[i]),int(capacity[i]) or None,manifest_policy,vectors[i],colors[i],
                         (glyphs[i],float(aspects[i])) if aspects[i] else None)
         except (OSError,ValueError,KeyError):
             pass  # The starter and any downloaded artwork work without the bundled index.

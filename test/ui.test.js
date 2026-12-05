@@ -1347,6 +1347,7 @@ test('a failed background refresh labels the open Stonks view as offline',async 
     return fetchFixture(url);
   })('stonks');
   assert.match(page.get('.st-source').textContent,/Bundled snapshot/);
+  page.get('[data-st-locked]').click();
   const quote = page.get('[data-st-expand]');
   quote.click();
   const detailId = quote.getAttribute('aria-controls');

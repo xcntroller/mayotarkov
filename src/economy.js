@@ -1,3 +1,4 @@
+import { craftAccess } from './craft-access.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { bindKeepSell, renderKeepSell } from './keep-sell-view.js';
 
@@ -5,7 +6,7 @@ const PAGE_SIZE = 24;
 const filters = {
   market: { query: '', category: '', sort: 'name', watched: false, page: 0 },
   items: { query: '', category: '', sort: 'name', watched: false, page: 0 },
-  crafts: { query: '', station: '', maxLevel: '', maxCost: '', minRoi: '', sort: 'profitPerHour', profitable: true, limitsOpen:false, page: 0 },
+  crafts: { query: '', station: '', access: 'character', maxLevel: '', maxCost: '', minRoi: '', sort: 'profitPerHour', profitable: true, limitsOpen:false, page: 0 },
   cultist: { query: '', target: 400000 },
 };
 
@@ -185,9 +186,10 @@ const craftSorts = [
   ['cost', 'Lowest craft cost'], ['revenue', 'Highest sale proceeds'], ['duration', 'Shortest duration'],
 ];
 
-function craftRows(crafts, f) {
+function craftRows(crafts, access, f) {
   const query = f.query.trim().toLowerCase();
   const rows = crafts.filter(c => {
+    if (f.access === 'character' && access.get(c.id).length) return false;
     if (f.station && c.station !== f.station) return false;
     if (f.maxLevel && (!Number.isFinite(c.level) || c.level > Number(f.maxLevel))) return false;
     if (f.profitable && !(c.profit > 0)) return false;
@@ -201,7 +203,7 @@ function craftRows(crafts, f) {
   return rows.sort((a, b) => compared(sortValue(a), sortValue(b), direction) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
-function craftDetail(ctx, c) {
+function craftDetail(ctx, c, gates) {
   const ingredients = c.inputs.map(i => `<div class="ec-ingredient"><span><button type="button" data-ec-item="${ctx.esc(i.itemId)}">${ctx.esc(i.name)}</button>
     <small>×${ctx.esc(i.count)} · ${i.tool ? 'Reusable tool' : `${money(ctx, i.price)} each`}</small></span>
     <strong class="mono">${i.tool ? 'Excluded' : money(ctx, positive(i.price) ? i.price * i.count : null)}</strong></div>`).join('');
@@ -210,15 +212,19 @@ function craftDetail(ctx, c) {
       ${missing(c.cost) ? '<p class="ec-note">A required input is unpriced or quest-only. Total cost and profit are unavailable.</p>' : ''}</section>
     <section><h3>Craft estimate</h3><div class="ec-ingredient"><span>Ingredient cost</span><strong class="mono">${money(ctx, c.cost)}</strong></div>
       <div class="ec-ingredient"><span>Sale proceeds${c.saleVendor ? ` · ${ctx.esc(c.saleVendor)}` : ''}</span><strong class="mono">${money(ctx, c.revenue)}</strong></div>
-      <p class="ec-note">${ctx.esc(c.station)} · Level ${ctx.esc(c.level ?? '—')}${c.taskUnlock ? `<br>${questUnlock(ctx, c.taskUnlock)}` : ''}</p>
+      <p class="ec-note">${ctx.esc(c.station)} · Level ${ctx.esc(c.level ?? '—')}</p><p class="ec-note">${gates.length ? gates.map(ctx.esc).join('<br>') : 'Your character has unlocked this recipe.'}</p>
       <p class="ec-note">Ingredient cost uses the lowest quoted purchase offer. Sale proceeds use the better trader payout or flea sale after the base fee. Trader unlocks may apply. Fuel, reusable tools and skill or Intelligence Center bonuses are excluded.</p>
       <button class="ec-source" type="button" data-ec-item="${ctx.esc(c.itemId)}">View output item</button></section></div>`;
 }
 
 const craftPercent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 function craftResults(ctx) {
-  const rows = craftRows(ctx.data.crafts, filters.crafts);
-  if (!rows.length) return empty('No matching crafts', 'Try a different search, adjust your limits or include unprofitable crafts.');
+  const access = craftAccess(ctx);
+  const rows = craftRows(ctx.data.crafts, access, filters.crafts);
+  if (!rows.length) return filters.crafts.access === 'character'
+    ? empty('No matching crafts in your hideout', 'Record your station levels and quest progress, adjust your filters, or browse all recipes.') +
+      '<button class="btn" type="button" data-ec-all-crafts>Browse all recipes</button>'
+    : empty('No matching crafts', 'Try a different search, adjust your limits or include unprofitable crafts.');
   const paged = pageSlice(ctx, rows);
   return `<div class="ec-table-wrap"><table class="ec-table ec-craft-table" aria-label="Craft profitability">
     <thead><tr>${['Craft', 'Craft cost', 'Sale proceeds', 'Est. profit', 'Profit %', 'Profit / hour'].map(s => `<th scope="col">${s}</th>`).join('')}</tr></thead>
@@ -227,24 +233,28 @@ function craftResults(ctx) {
       const id = `craft-detail-${ctx.esc(c.id)}`;
       return `<tr class="ec-craft-row"><th scope="row"><button type="button" class="ec-craft-trigger" aria-expanded="false" aria-controls="${id}" data-craft-detail>
         ${image(ctx, c)}<span class="ec-craft-title"><strong>${ctx.esc(c.name)}${c.count > 1 ? ` ×${ctx.esc(c.count)}` : ''}</strong>
-        <small>${ctx.esc(c.station)} · Lv. ${ctx.esc(c.level ?? '—')} · ${duration(c.duration)}</small></span><span class="ec-craft-caret" aria-hidden="true"></span></button></th>
+        <small>${ctx.esc(c.station)} · Lv. ${ctx.esc(c.level ?? '—')} · ${duration(c.duration)}</small>${access.get(c.id).length ? '<small>Access required</small>' : ''}</span><span class="ec-craft-caret" aria-hidden="true"></span></button></th>
         <td class="mono" data-label="Craft cost">${money(ctx, c.cost)}</td><td class="mono" data-label="Sale proceeds">${money(ctx, c.revenue)}</td>
         <td class="mono ${signClass(c.profit)}" data-label="Est. profit">${signedMoney(ctx, c.profit)}</td>
         <td class="mono ${signClass(roi)}" data-label="Profit %">${c.cost === 0 ? 'N/A' : missing(roi) ? '—' : `${craftPercent.format(roi)}%`}</td>
         <td class="mono ${signClass(c.profitPerHour)}" data-label="Profit / hour">${signedMoney(ctx, c.profitPerHour)}</td></tr>
-        <tr id="${id}" class="ec-craft-detail-row" hidden><td colspan="6">${craftDetail(ctx, c)}</td></tr>`;
+        <tr id="${id}" class="ec-craft-detail-row" hidden><td colspan="6">${craftDetail(ctx, c, access.get(c.id))}</td></tr>`;
     }).join('')}</tbody></table></div>${pagination(ctx, rows.length, 'crafts')}`;
 }
 
 function craftLimitCount(f) { return [f.maxLevel,f.maxCost,f.minRoi].filter(Boolean).length; }
 
+let craftCharacter;
 function crafts(ctx) {
   const f = filters.crafts;
+  const key = ctx.characterKey || ctx.data.source?.mode;
+  if (key !== craftCharacter) { craftCharacter = key; f.access = 'character'; f.page = 0; }
   const stations = [...new Set(ctx.data.crafts.map(c => c.station).filter(Boolean))].sort();
   const levels = [...new Set(ctx.data.crafts.map(c => c.level).filter(positive))].sort((a,b) => a - b);
   const limits = craftLimitCount(f);
   return `${pageHeader('Hideout crafts')}<div class="ec-index">
     <div class="ec-toolbar ec-craft-toolbar">${search(ctx, 'Search crafts or ingredients…')}
+      ${select(ctx, 'access', 'Craft access', [['character','My hideout'],['all','All recipes']], f.access)}
       ${select(ctx, 'station', 'Station', [['', 'All stations'], ...stations.map(s => [s,s])], f.station)}
       ${select(ctx, 'sort', 'Sort crafts', craftSorts, f.sort)}
       <button type="button" class="ec-chip ${f.profitable ? 'is-on' : ''}" aria-pressed="${f.profitable}" data-ec-toggle="profitable">Profitable only</button>
@@ -416,7 +426,10 @@ export function bindEconomy(ctx, container) {
     const button = event.target.closest('button');
     if (!button || button.disabled || !container.contains(button)) return;
     const d = button.dataset;
-    if ('econWatch' in d) {
+    if ('ecAllCrafts' in d) {
+      f.access = 'all'; f.page = 0; ctx.rerender();
+      container.querySelector('[data-ec-filter="access"]')?.focus({preventScroll:true});
+    } else if ('econWatch' in d) {
       const watchlist = ctx.state.watchlist || [];
       ctx.update({watchlist: watchlist.includes(d.econWatch) ? watchlist.filter(id => id !== d.econWatch) : [...watchlist, d.econWatch]});
     } else if (d.ecItem) ctx.openItem(d.ecItem);

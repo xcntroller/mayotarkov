@@ -164,7 +164,7 @@ test('seasonal modifier can be confirmed, blocked and cleared; archives keep the
 test('candidate history enriches an open desk without blocking initial results or mutating the source dataset',async t=>{
   t.mock.method(Date,'now',()=>now);
   const win=new Window(),root=win.document.body, id='123456789012345678901234';
-  const ctx=character({item:{id}});ctx.data.priceHistory={};
+  const ctx=character({item:{id}});ctx.characterKey=t.name;ctx.data.priceHistory={};
   let settle;
   t.mock.method(globalThis,'fetch',async()=>{await new Promise(resolve=>{settle=resolve;});return new Response(JSON.stringify({
     data:[1,2,3,4].map(ago=>({timestamp:now-ago*day,priceMin:100000,price:105000}))
@@ -214,7 +214,9 @@ test('Kord M67 preserves the temporary shop rules while its pre-finale quest gat
     if(time>=start && time<end) assert.equal(row.quality,'Before finale');
   }
   viewedAt=start;
-  root.innerHTML=renderStonks(ctx);
+  root.innerHTML=renderStonks(ctx); bindStonks(ctx,root);
+  assert.equal(root.querySelector('.st-signal'),null);
+  root.querySelector('[data-st-locked]').click();
   assert.match(root.textContent,/Personal cap 3 per restock/);assert.match(root.textContent,/Peacekeeper LL3/);
   assert.doesNotMatch(root.textContent,/No purchase cap during the finale/);
   // A historical Spa Tour completion cannot establish the current permanent unlock.

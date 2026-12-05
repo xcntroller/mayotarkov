@@ -8,9 +8,9 @@ import { esc, formatMoney, icon } from '../src/ui.js';
 const input = { itemId: 'bolt', name: 'Bolts', count: 2, price: 500, tool: false };
 const tool = { itemId: 'wrench', name: 'Wrench', count: 1, price: 5000, tool: true };
 const sample = { id: 'a', name: 'Med pack', itemId: 'kit', station: 'Medstation', level: 2, duration: 7200,
-  count: 2, cost: 1000, revenue: 1600, profit: 600, profitPerHour: 300, saleVendor: 'Therapist', inputs: [input, tool], taskUnlock: 'q' };
-const sampleData = { quests: [{ id: 'q', name: 'First Aid' }], crafts: [sample,
-  { ...sample, id: 'b', name: 'Wire', station: 'Workbench', level: 1, cost: 200, revenue: 400, profit: 200, profitPerHour: 400, duration: 1800, inputs: [] },
+  count: 2, cost: 1000, revenue: 1600, profit: 600, profitPerHour: 300, saleVendor: 'Therapist', inputs: [input, tool], taskUnlock: 'q', stationId:'med', gameEditions:[], unlockPaths:[{taskUnlock:'q',unlockStages:['start']}] };
+const sampleData = { hideoutStations:[{id:'med',name:'Medstation',levels:[{level:1},{level:2}]},{id:'bench',name:'Workbench',levels:[{level:1}]}], quests: [{ id: 'q', name: 'First Aid' }], crafts: [sample,
+  { ...sample, id: 'b', name: 'Wire', station: 'Workbench', stationId:'bench', level: 1, cost: 200, revenue: 400, profit: 200, profitPerHour: 400, duration: 1800, inputs: [] },
   { ...sample, id: 'c', name: 'Zero cost', cost: 0, revenue: 50, profit: 50, profitPerHour: null, duration: 0, inputs: [] },
   { ...sample, id: 'd', name: 'Unquoted', cost: null, revenue: 100, profit: null, profitPerHour: null },
   { ...sample, id: 'e', name: 'Loss', cost: 500, revenue: 400, profit: -100, profitPerHour: -50 },
@@ -44,6 +44,7 @@ const cell = (row, label) => row.querySelector(`[data-label="${label}"]`).textCo
 
 test('craft ledger displays batch cost, net sale proceeds, profit, ROI and rate with expandable unlocks and ingredients', async t => {
   const page = await view(t);
+  page.filter('access','all');
   page.search('wrench');
   assert.deepEqual(page.names(), ['Med pack ×2']);
   const row = page.rows()[0];
@@ -56,7 +57,7 @@ test('craft ledger displays batch cost, net sale proceeds, profit, ROI and rate 
   trigger.click();
   assert.equal(detail.hidden, false);
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-  for (const phrase of ['Requires First Aid', 'Reusable tool', 'Excluded', 'Therapist', 'base fee', '₽500 each']) assert.ok(detail.textContent.includes(phrase), phrase);
+  for (const phrase of ['Accept First Aid', 'Reusable tool', 'Excluded', 'Therapist', 'base fee', '₽500 each']) assert.ok(detail.textContent.includes(phrase), phrase);
   detail.querySelector('[data-ec-item="bolt"]').click();
   detail.querySelector('[data-ec-item="kit"]').click();
   assert.deepEqual(page.opened, ['bolt', 'kit']);
@@ -66,6 +67,7 @@ test('craft ledger displays batch cost, net sale proceeds, profit, ROI and rate 
 
 test('craft rankings and station, level, cost and ROI filters handle missing quotes, losses and a zero cost', async t => {
   const page = await view(t);
+  page.filter('access','all');
   assert.equal(page.names()[0], 'Wire ×2');
   page.filter('sort', 'profit'); assert.equal(page.names()[0], 'Med pack ×2');
   page.filter('sort', 'revenue'); assert.equal(page.names()[0], 'Med pack ×2');
@@ -99,6 +101,7 @@ test('craft estimates follow the selected PvP, PvE and seasonal datasets', async
     const bytes = await readFile(new URL(`../public/data/snapshot${suffix}.json.gz`, import.meta.url));
     page.ctx.data = JSON.parse(gunzipSync(bytes));
     page.ctx.rerender();
+    page.filter('access','all');
     const expected = page.ctx.data.crafts.filter(c => c.profit > 0).sort((a,b) => b.profitPerHour - a.profitPerHour || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))[0];
     assert.ok(page.names()[0].startsWith(expected.name));
     assert.equal(cell(page.rows()[0], 'Sale proceeds'), formatMoney(expected.revenue));
@@ -124,4 +127,20 @@ test('craft limits show the number applied and retain the open panel and focused
   assert.equal(page.get('[data-craft-limit-count]').textContent,'(1)');
   page.filter('maxLevel','');
   assert.equal(page.get('[data-craft-limit-count]').textContent,'');
+});
+
+test('My hideout opens with built and quest-unlocked recipes and provides explicit full browsing',async t => {
+  const page = await view(t);
+  assert.equal(page.get('[data-ec-filter="access"]').value,'character');
+  assert.deepEqual(page.names(),[]);
+  page.get('[data-ec-all-crafts]').click();
+  assert.ok(page.names().includes('Med pack ×2'));
+  assert.match(page.get('#craft-detail-a').textContent,/Build Medstation to level 2 \(currently 0\)/);
+  page.ctx.state = {hideoutLevels:{med:1,bench:1},activeQuests:['q']};
+  page.filter('access','character');
+  assert.deepEqual(page.names(),['Wire ×2']);
+  page.ctx.state.hideoutLevels.med = 2;page.ctx.rerender();
+  assert.ok(page.names().includes('Med pack ×2'));
+  page.ctx.state.activeQuests=[];page.ctx.rerender();
+  assert.deepEqual(page.names(),[]);
 });

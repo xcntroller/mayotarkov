@@ -1,3 +1,4 @@
+import { craftAccess } from './craft-access.js';
 import { renderDebrief } from './raid-debrief.js';
 import { countsForProgress } from './quest-labels.js';
 import { MODES } from './modes.js';
@@ -54,7 +55,8 @@ function craftRow(craft) {
 
 export function renderOverview(ctx) {
   const {data} = ctx;
-  const profitable = data.crafts.filter(c => c.profitPerHour > 0).sort((a,b) => b.profitPerHour - a.profitPerHour);
+  const access = craftAccess(ctx);
+  const profitable = data.crafts.filter(c => c.profitPerHour > 0 && !access.get(c.id).length).sort((a,b) => b.profitPerHour - a.profitPerHour);
   const date = new Intl.DateTimeFormat('en-GB',{weekday:'long', day:'numeric', month:'long', year:'numeric'}).format(new Date());
   return `<header class="journal-cover" aria-labelledby="journal-title">
     <div class="journal-copy"><p class="journal-date">${esc(date)}</p>
@@ -65,6 +67,6 @@ export function renderOverview(ctx) {
   ${characterRecord(ctx)}
   ${renderDebrief(ctx)}
   <section class="craft-ledger">${sectionHead('Profitable crafts',profitable.length,'crafts','Craft calculator')}
-    ${profitable.length ? `<div class="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Station</th><th class="craft-duration" scope="col">Duration</th><th scope="col">Profit / hr</th></tr></thead><tbody>${profitable.slice(0,3).map(craftRow).join('')}</tbody></table></div>` : empty('No profitable recipes at current prices.','crafts','Browse crafts')}
+    ${profitable.length ? `<div class="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Station</th><th class="craft-duration" scope="col">Duration</th><th scope="col">Profit / hr</th></tr></thead><tbody>${profitable.slice(0,3).map(craftRow).join('')}</tbody></table></div>` : empty('No profitable recipes unlocked in your recorded hideout.','crafts','Browse crafts')}
   </section>`;
 }

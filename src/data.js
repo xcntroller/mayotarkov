@@ -1,4 +1,5 @@
 import { providerMode, seasonSchedule, snapshotFile } from './modes.js';
+import { recipeRequirements } from './craft-access.js';
 import { cashRewardIndex, itemMarket, marketRules } from './market-data.js';
 import { questStanding, traderProgressionData } from './trader-data.js';
 export { enrichDiscountHistory, loadPriceHistory } from './market-history.js';
@@ -11,7 +12,7 @@ import storyReference from './story-chapters.json' with { type: 'json' };
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
 const QUEST_SCHEMA = 4;
-export const MARKET_SCHEMA = 5;
+export const MARKET_SCHEMA = 6;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 
@@ -179,6 +180,7 @@ function normalizeSkills(feeds, reference, bundled) {
 
 export function normalizeCrafts(feeds, items) {
   const byId = new Map(items.map(item => [item.id, item]));
+  const requirements = recipeRequirements(feeds.crafts,feeds.tasks?.tasks);
   return feeds.crafts.flatMap(recipe => {
     const output = byId.get(recipe.productItem.item);
     const station = feeds.hideout[recipe.station];
@@ -207,7 +209,7 @@ export function normalizeCrafts(feeds, items) {
       duration: recipe.duration, count, cost, revenue, profit,
       profitPerHour: profit != null && positive(recipe.duration) ? Math.round(profit * 3600 / recipe.duration) : null,
       saleVendor: fleaSale > traderSale ? 'Flea market' : trader?.vendor || null, inputs,
-      taskUnlock: recipe.taskUnlock || null,
+      taskUnlock: recipe.taskUnlock || null, ...requirements.get(recipe.id),
     }];
   });
 }

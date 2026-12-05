@@ -90,7 +90,16 @@ function purchaseRule(offer, itemId, siblings, tasks, index) {
   if (!paths.size) return candidates.length || !Object.hasOwn(offer,'taskUnlock') ? {unlockUnverified:true} : {};
   const ranked = [...paths].sort(([a],[b]) => Number(Boolean(retiredUnlockNotice(a,index?.mode)))
     - Number(Boolean(retiredUnlockNotice(b,index?.mode))));
-  const alternatives = ranked.map(([taskUnlock,unlockStages]) => ({taskUnlock,unlockStages}));
+  const alternatives = ranked.map(([taskUnlock,unlockStages]) => {
+    // PvE's Prapor LL3 cash listing explicitly names Part 3. Tracker assigns
+    // Part 2 the magazine reward while the task feed assigns it PS ammunition.
+    // Recheck this narrow discrepancy if the offer's explicit quest changes.
+    const disputed = index?.mode === 'pve' && itemId === '5656d7c34bdc2d9d198b4587'
+      && offer.trader === '54cb50c76803fa8b248b4571' && offer.minTraderLevel === 3
+      && primary === '59c50c8886f7745fed3193bf' && taskUnlock === '59c50a9e86f7745fef66f4ff';
+    return disputed ? {taskUnlock,unlockStages:[],verificationSource:'https://tarkovtracker.org/api/tarkov/tasks-rewards?gameMode=pve'}
+      : {taskUnlock,unlockStages};
+  });
   return {...alternatives[0], ...(alternatives.length > 1 && {unlockAlternatives:alternatives.slice(1)})};
 }
 

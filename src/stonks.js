@@ -12,12 +12,12 @@ const whole = new Intl.NumberFormat('en-US');
 const date = value => Number.isFinite(value) ? dateFormat.format(value) + ' UTC' : 'Date unavailable';
 const calculations = new WeakMap();
 const histories = new WeakMap();
-const filtersByMode = new Map();
+const filtersByCharacter = new Map();
 
 function filtersFor(ctx) {
-  const key = ctx.mode + '/' + (ctx.data.source?.season?.id || '');
-  if (!filtersByMode.has(key)) filtersByMode.set(key,{strategy:'all',access:'character',sort:'rank',search:'',budget:'',page:0});
-  return filtersByMode.get(key);
+  const key = ctx.characterKey || ctx.mode + '/' + (ctx.data.source?.season?.id || '');
+  if (!filtersByCharacter.has(key)) filtersByCharacter.set(key,{strategy:'all',access:'character',sort:'rank',search:'',budget:'',page:0});
+  return filtersByCharacter.get(key);
 }
 
 function nativeQuote(offer) {
@@ -61,7 +61,8 @@ function quoteEvidence(row, ctx, market) {
       if (!q) return 'Quest unlock unverified';
       const params = {item:item.id,trader:offer.traderId,level:offer.level,quest:q.id};
       const verb = offerQuestRule(path).action || 'Verify';
-      return `<a id="st-unlock-${esc(item.id)}-${esc(q.id)}" href="${esc(questLink('unlock',params))}">${esc(verb + ' ' + q.name)}</a>`;
+      const note = path.verificationSource ? ' (<a href="'+esc(path.verificationSource)+'" target="_blank" rel="noopener noreferrer">sources disagree</a>)' : '';
+      return `<a id="st-unlock-${esc(item.id)}-${esc(q.id)}" href="${esc(questLink('unlock',params))}">${esc(verb + ' ' + q.name)}</a>` + note;
     });
     unlock = `<p class="st-links">${levels}${current}</p>${links.length ? '<p class="st-links">' + links.join(' or ') + '</p>' : ''}`;
   }
@@ -106,15 +107,15 @@ function results(ctx, analysis, filters) {
   filters.page = page;
   const selection = rows.slice(page * pageSize,(page+1) * pageSize);
   const summary = rows.length ? `${whole.format(page * pageSize+1)}–${whole.format(page * pageSize+selection.length)} of ${whole.format(rows.length)}` : '0 comparisons';
-  let empty = 'Try another strategy, search term, or access filter.';
+  const locked = !rows.length && filters.access === 'character' && selectStonks(analysis.rows,{...filters,access:'locked'}).length;
+  let empty = locked ? 'Your character has no unlocked matches.' : 'Try another strategy, search term, or access filter.';
   if (analysis.market.modeMismatch || typeof analysis.market.rules.enabled !== 'boolean') empty = 'Market rules and prices for this mode are unavailable.';
   else if (!analysis.market.rules.enabled) empty = 'The provider reports that the flea market is closed for this mode.';
   else if (!analysis.rows.length) empty = 'No comparable positive margins in this feed. A comparison needs a usable flea quote and a supported buy and sell price.';
   else if (filters.strategy === 'discount' && !analysis.totals.discount) empty = 'No sampled item clears both the historical discount and listing fee at its last observed ask.';
   return `<div class="st-result-heading"><h2 id="st-results-title" tabindex="-1">${filters.strategy === 'all' ? 'All opportunities' : strategies[filters.strategy].name}</h2><span aria-live="polite">${summary}</span></div>
-    ${filters.access === 'character' && selection.length && selection.every(row => row.gates.length) ? '<p class="st-notice">Your character has no unlocked matches. These trades show the access you still need.</p>' : ''}
     ${selection.length ? `<div class="st-list">${selection.map(row => signalRow(row,ctx,analysis.market)).join('')}</div>` :
-    `<div class="st-empty">${icon('search',25)}<div><strong>No matching opportunities</strong><p>${empty}</p></div></div>`}
+    `<div class="st-empty">${icon('search',25)}<div><strong>No matching opportunities</strong><p>${empty}</p>${locked ? '<button class="btn" type="button" data-st-locked>Show locked offers and requirements</button>' : ''}</div></div>`}
     ${pages > 1 ? `<nav class="st-pages" aria-label="Stonks results pages"><button class="btn" type="button" id="st-prev-page" data-st-page="-1" ${page === 0 ? 'disabled' : ''}>${icon('chevron-left',15)} Previous</button>
     <span>Page ${page+1} of ${pages}</span><button class="btn" id="st-next-page" data-st-page="1" type="button" ${page + 1 >= pages ? 'disabled' : ''}>Next ${icon('chevron-right',15)}</button></nav>` : ''}`;
 }
@@ -140,21 +141,31 @@ function analyze(ctx) {
   return stonksAnalysis(enriched);
 }
 
+function strategyCounts(rows, filters) {
+  const counts = {all:0,trader:0,discount:0,vendor:0};
+  for (const row of selectStonks(rows,{...filters,strategy:'all'})) {
+    counts.all++;
+    counts[row.strategy]++;
+  }
+  return counts;
+}
+
 export function renderStonks(ctx) {
   const analysis = analyze(ctx);
   calculations.set(ctx,analysis);
   const {market} = analysis, filters = filtersFor(ctx);
   const label = MODES[ctx.mode] || 'Mode unavailable';
+  const counts = strategyCounts(analysis.rows,filters);
   const buttons = Object.entries(strategies).map(([id,strategy]) => `<button data-st-strategy="${id}" type="button" aria-pressed="${filters.strategy === id}">
-    ${icon(strategy.icon,18)}<span>${strategy.name}<small>${strategy.route}</small></span><b>${whole.format(analysis.totals[id])}</b></button>`).join('');
+    ${icon(strategy.icon,18)}<span>${strategy.name}<small>${strategy.route}</small></span><b>${whole.format(counts[id])}</b></button>`).join('');
   const modeName = market.source.season?.name ? label + ' · ' + market.source.season.name : label;
   const closed = market.closed ? '<p class="st-notice">Season archive. These dated comparisons are available for reference.</p>' : '';
   return `<section class="st-workspace" aria-labelledby="st-name"><header class="st-header"><div><h1 id="st-name">Stonks</h1>
     </div>
     <div class="st-source">${icon('radio',16)}<div><strong>${esc(modeName)}</strong><span>tarkov.dev · ${sourceName(market.source.status)}</span><small>${date(market.feedTime)}</small><button type="button" class="st-refresh" data-st-refresh>${icon('refresh-cw',12)} Refresh prices</button></div></div></header>
-    ${closed}${!market.closed && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. These trades are plans for your character. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
+    ${closed}${!market.closed && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. Record your current level to check access. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
     ${marketControls(ctx,market)}
-    <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(analysis.rows.length)}</b></button>${buttons}</div>
+    <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(counts.all)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>
     <label>Access<select data-st-select="access">${choices({character:'My character',unlocked:'Unlocked only',actionable:'Recent + unlocked',locked:'Locked or unverified',all:'All'},filters.access)}</select></label>
     <label>Sort<select data-st-select="sort">${choices({rank:'Recommended',margin:'Highest net per unit',roi:'Highest ROI',cost:'Lowest buy price'},filters.sort)}</select></label><details class="st-budget" ${filters.budget ? 'open' : ''}><summary>Budget${filters.budget ? ' · '+money(Number(filters.budget)) : ''}</summary><label>Max buy + fee (₽)<input type="number" step="1" min="0" placeholder="Unlimited" data-st-budget value="${esc(filters.budget)}"></label></details></div>
@@ -199,6 +210,10 @@ export function bindStonks(ctx, container) {
   const modifier = root.querySelector('[data-st-modifier]');
   if (modifier) modifier.value = ctx.state.seasonalNoFlea === true ? 'on' : ctx.state.seasonalNoFlea === false ? 'off' : 'unknown';
   const paint = (preserveFocus = false) => preserveStonksResults(root,() => {
+    const counts = strategyCounts(analysis.rows,filters);
+    for (const button of root.querySelectorAll('[data-st-strategy]')) {
+      button.querySelector('b').textContent = whole.format(counts[button.dataset.stStrategy]);
+    }
     root.querySelector('[data-st-results]').innerHTML = results(ctx,analysis,filters);
   },preserveFocus);
   root.addEventListener('input',event => {
@@ -230,6 +245,13 @@ export function bindStonks(ctx, container) {
       Promise.resolve(ctx.refreshMarket?.()).finally(() => {
         if (button.isConnected) { button.disabled = false; button.textContent = 'Refresh prices'; }
       });
+      return;
+    }
+    if (button.hasAttribute('data-st-locked')) {
+      filters.access = 'locked'; filters.page = 0;
+      const select = root.querySelector('[data-st-select="access"]');
+      select.value = filters.access;
+      paint(); select.focus();
       return;
     }
     if (button.hasAttribute('data-st-profile')) { ctx.openProfile?.('level'); return; }
@@ -264,10 +286,6 @@ export function bindStonks(ctx, container) {
     if (abort.signal.aborted || !root.isConnected || !Object.keys(extra).length) return;
     histories.set(ctx.data,extra);
     analysis = analyze(ctx);
-    for (const button of root.querySelectorAll('[data-st-strategy]')) {
-      const count = button.dataset.stStrategy === 'all' ? analysis.rows.length : analysis.totals[button.dataset.stStrategy];
-      button.querySelector('b').textContent = whole.format(count);
-    }
     paint(true);
   }).finally(() => observer.disconnect());
 }

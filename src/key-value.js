@@ -1,4 +1,5 @@
 import { datedKeyQuote, fullKeyOpening, roomComparisons } from './locked-room-loot.js';
+import { atlasMatches, mapKeyInventory } from './map-key-inventory.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { currentQuest } from './event-catalog.js';
 import { editionObjectiveWaiver } from './editions.js';
@@ -30,7 +31,7 @@ function timing(quest, objective, result, scope, checked, locked) {
 }
 
 function mapMatches(name, selected, level) {
-  if (selected && name !== selected) return false;
+  if (selected && name !== (typeof selected === 'string' ? selected : selected.name)) return false;
   return !(name === 'Ground Zero' && level >= 21 || name === 'Ground Zero 21+' && level < 21);
 }
 
@@ -38,13 +39,15 @@ function mapMatches(name, selected, level) {
 // this door, or buying this key may still leave a second locked door in the way.
 export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order = 'loot') {
   const {data,state} = ctx, owned = new Set(state.ownedKeys || []);
+  const market = marketState(ctx,now);
+  if (market.modeMismatch) return [];
   const statuses = recordedQuestStates(state,data.quests);
   const quests = (data.quests || []).filter(q => currentQuest(q,data,now));
   const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular',data.storySeasonVerified,ctx.availability);
   const mapNames = new Set(maps.map(m => m.name));
   const assigned = new Map();
   for (const map of maps) {
-    if (!mapMatches(map.name,selected,state.level)) continue;
+    if (!atlasMatches(map,selected) || !mapMatches(map.name,selected,state.level)) continue;
     for (const p of [...map.locations || [], ...map.unpositioned || []]) {
       const key = p.questId + '/' + p.objectiveId;
       if (!assigned.has(key)) assigned.set(key, new Set());
@@ -117,19 +120,21 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
       }
     }
   }
-  const market = marketState(ctx,now), quotes = new Map();
+  const quotes = new Map();
   function quoteFor(id) {
     if (!quotes.has(id)) quotes.set(id,keyQuote(ctx,items.get(id),now));
     return quotes.get(id);
   }
-  const rooms = roomComparisons(ctx,maps.filter(m => mapMatches(m.name,selected,state.level)),items,owned,quoteFor,market);
-  for (const id of rooms.keys()) if (!keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
+  const inventory=mapKeyInventory(maps,items,selected);
+  const rooms = roomComparisons(ctx,maps.filter(m => atlasMatches(m,selected)),items,owned,quoteFor,market,inventory);
+  for (const id of new Set([...rooms.keys(),...inventory.keys()])) if (!keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
   return [...keys.values()].map(row => {
     const uses = [...row.uses.values()], quote = quoteFor(row.item.id);
     const count = category => uses.filter(u => u.category === category).length;
     const room = rooms.get(row.item.id);
     const purchase = room ? {cost:room.upfront,gates:room.gates} : questPurchase(row,uses,quoteFor,now);
-    return {...row,uses,now:count('now'),later:count('later'),room,quote,buyIn:purchase.cost,gates:purchase.gates,archived:market.closed,
+    const {locations=[],reference=null}=inventory.get(row.item.id) || {};
+    return {...row,uses,locations,reference,now:count('now'),later:count('later'),room,quote,buyIn:purchase.cost,gates:purchase.gates,archived:market.closed,
       openingCost:fullKeyOpening(quote,row.item)};
   }).sort((a,b) => compareKeys(a,b,order));
 }
@@ -142,7 +147,7 @@ function questPurchase(row,uses,quoteFor,now) {
     return {cost:datedKeyQuote(quote,now) ? quote.price : null,gates:quote?.gates || []};
   }
   const own = row.owned ? {cost:0,gates:[]} : purchase(row.item.id);
-  if (own.cost === null || !uses.every(use => use.category === 'partial')) return own;
+  if (!uses.length || own.cost === null || !uses.every(use => use.category === 'partial')) return own;
   // When every known objective has another lock, retain distinct alternatives
   // within each required group. An unresolved quantity cannot price a route.
   const routes = [];
@@ -156,13 +161,19 @@ function questPurchase(row,uses,quoteFor,now) {
 }
 
 function purchaseGroup(row) {
-  if (row.room?.covered || row.room?.cheaper || (!row.room && row.uses.every(u => u.category === 'covered'))) return 3;
+  if (!row.locations.length && !row.uses.length && !row.room) return 4;
+  if (row.room?.covered || row.room?.cheaper || (!row.room && row.uses.length && row.uses.every(u => u.category === 'covered'))) return 3;
   if (row.buyIn === null) return 2;
   if (row.gates.length || row.archived) return 1;
   return 0;
 }
 
 function compareKeys(a,b,order) {
+  if (order === 'name') return a.item.name.localeCompare(b.item.name) || a.item.id.localeCompare(b.item.id);
+  if (order === 'gross') {
+    const gross=(b.room?.test?.mean ?? -1)-(a.room?.test?.mean ?? -1);
+    if (gross) return gross;
+  }
   const ownership = Number(a.owned) - Number(b.owned);
   if (ownership) return ownership;
   const questOrder = b.now-a.now || b.later-a.later || Number(Boolean(b.uses.length))-Number(Boolean(a.uses.length));
@@ -187,7 +198,8 @@ export function filterKeyPurchases(rows, budget, query = '') {
     if (limit !== null && (row.buyIn === null || row.buyIn > limit)) return false;
     if (!words.length) return true;
     const room = row.room;
-    const text = [row.item.name,row.item.shortName,room?.room.name,room?.room.map,room?.room.loot,
+    const text = [row.item.name,row.item.shortName,row.reference?.note,row.reference?.kind,row.reference?.map,
+      ...row.locations.flatMap(l=>[l.name,l.contents,...l.extracts,...l.locks.flatMap(d=>[d.type,...d.floors])]),room?.room.name,room?.room.map,room?.room.loot,
       ...(room?.examples || []).map(f => f.item.name),
       ...row.uses.map(use => use.quest.name + ' ' + [...use.maps].join(' '))].join(' ').toLowerCase();
     return words.every(word => text.includes(word));

@@ -15,7 +15,7 @@ const boundViews = new WeakMap();
 let currentEntry;
 let viewMode;
 const questScopes = new Map([['available','Available'], ['active','Active'], ['playable','Active + available'], ['tracked','Tracked'], ['all','All quests']]);
-const view = {mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, faction:'all', extractId:'', extractsOpen:null, zoom: 1, dx: 0, dy: 0};
+const view = {mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, faction:'pmc', extractId:'', extractsOpen:null, zoom: 1, dx: 0, dy: 0};
 const panels = {filters:false, directory:false, guide:false};
 const keyView = {keyBudget:null,keySearch:'',keysOpen:false, allKeyMaps:false, keyOrder:'loot', keyRow:'', keyLimit:6};
 
@@ -238,7 +238,7 @@ function chooseMap(ctx) {
     const map = requested || questMap || previous || starterMap;
     setMap(map);
     const faction = params?.get('faction');
-    view.faction = ['pmc','scav'].includes(faction) ? faction : 'all';
+    view.faction = ['all','scav'].includes(faction) ? faction : 'pmc';
     panels.filters = false;
     panels.directory = params?.get('layer') === 'extracts';
     if (panels.directory) view.extractsOpen = true;
@@ -250,7 +250,7 @@ function chooseMap(ctx) {
 }
 function syncUrl(ctx, map, push = false) {
   ctx.setMapParams?.({map: map.slug, quest: view.quest, scope: view.scope, floor: view.floor === (map.baseFloor || 'base') && !view.quest ? '' : view.floor,
-    faction:view.faction !== 'all' ? view.faction : ''},{push});
+    faction:view.faction},{push});
 }
 
 function mapRecords(ctx) {
@@ -766,7 +766,7 @@ export function bindMaps(ctx, container) {
   });
   surface.addEventListener('change', event => {
     if (event.target.matches('[data-qm-key-order]')) {
-      Object.assign(keyView,{keyOrder:['price','quests'].includes(event.target.value) ? event.target.value : 'loot',keyRow:'',keyLimit:6});
+      Object.assign(keyView,{keyOrder:['price','quests','name','gross'].includes(event.target.value) ? event.target.value : 'loot',keyRow:'',keyLimit:6});
       draw('[data-qm-key-order]');
       return;
     }

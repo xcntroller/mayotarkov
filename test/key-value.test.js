@@ -38,7 +38,7 @@ test('marginal key value requires every lock, honors alternatives and distinguis
   ];
   const ctx=setup(quests,{later:'blocked',ready:'available',unknown:'needs-confirmation'},{completedQuests:['finished'],failedQuests:['failed']});
   let result=rows(ctx);
-  assert.deepEqual([...result.keys()].sort(),['a','b','c']);
+  assert.deepEqual([...result.values()].filter(r=>r.uses.length).map(r=>r.item.id).sort(),['a','b','c']);
   assert.deepEqual([result.get('a').now,result.get('a').later],[2,1]);
   assert.match(result.get('a').uses.find(u=>u.objective.id==='double').reason,/Key c/);
   assert.equal(result.get('b').uses.find(u=>u.objective.id==='optional').category,'optional');
@@ -74,7 +74,7 @@ test('each objective counts once across variants or repeated pins; purchase/hand
   assert.equal(result.get('e').uses[0].category,'uncertain');
   assert.deepEqual([...result.get('e').uses[0].maps],['Customs']);
   assert.equal(result.get('f').uses[0].category,'unverified');
-  for(const id of ['b','c','g']) assert.ok(!result.has(id));
+  for(const id of ['b','c','g']) assert.equal(result.get(id)?.uses.length || 0,0);
   assert.ok(!rows(ctx,'Customs',atlas).has('d'));
 });
 
@@ -84,7 +84,7 @@ test('story steps, ended events, mode and mode-specific quote quality do not cre
     task('season',[objective('season-only',[['c']])],{gates:{modes:['pvp-season']}})];
   const ctx=setup(qs);
   ctx.data.events=[{id:'closed',startsAt:'2026-01-01',endsAt:'2026-02-01'}];
-  assert.deepEqual([...rows(ctx).keys()],['a']);
+  assert.deepEqual([...rows(ctx).values()].filter(r=>r.uses.length).map(r=>r.item.id),['a']);
   assert.equal(rows(ctx).get('a').later,1);
   ctx.state.completedObjectives={chapter:['earlier']};
   assert.equal(rows(ctx).get('a').now,1);
@@ -109,8 +109,8 @@ for (const mode of ['regular','pve','seasonal']) {
     const scope=(name)=>rows(ctx,name,atlas);
     const customs=scope('Customs');
     assert.equal(customs.get('593aa4be86f77457f56379f8')?.now,2);
-    for(const obsolete of ['5913611c86f77479e0084092','5780cfa52459777dfb276eb1']) assert.ok(!customs.has(obsolete));
-    assert.ok(!scope('Factory').has('5a0dc95c86f77452440fc675'));
+    for(const obsolete of ['5913611c86f77479e0084092','5780cfa52459777dfb276eb1']) assert.equal(customs.get(obsolete)?.uses.length || 0,0);
+    assert.equal(scope('Factory').get('5a0dc95c86f77452440fc675')?.uses.length || 0,0);
     const streets=scope('Streets of Tarkov');
     assert.equal(streets.get('63a399193901f439517cafb6').now,0);
     for(const id of ['64ccc1fe088064307e14a6f7','64ccc206793ca11c8f450a38']) {

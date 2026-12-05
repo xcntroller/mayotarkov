@@ -1,3 +1,4 @@
+import { additionalRoomTests } from './additional-room-tests.js';
 import { KORD_FINALE_START, KORD_SEASON_ID } from './modes.js';
 import { traderGates, validOffer } from './stonks-strategies.js';
 
@@ -22,6 +23,20 @@ const sample = (mode,date,mean,slug) => ({
 });
 
 export const lockedRooms = [
+  {map:'Customs', name:'Two-story dorms · 206', keys:['5938603e86f77435642354f4'],
+    loot:'Drinking water, Aquamari bottles, water filters and purified water can appear between the boxes.', source:wiki('Dorm room 206 key')},
+  {map:'Icebreaker', name:'Boreas crew cabins', keys:['69bb3ec9f609db77390b0e1a'],
+    loot:'The cabins have different loot. Rooms 12 and 15 have electronics, 16 has medical supplies, 18 has valuables, and 19 has information items.', source:wiki('Boreas crew quarters keycard')},
+  {map:'Icebreaker', name:'Changing room', keys:['69bb3e54d6c67f6265004ab9'],
+    loot:'A duffel bag, valuables, provisions, medical supplies and stimulants.', source:wiki('Boreas engine room keycard')},
+  {map:'Icebreaker', name:'Compartment C-1 · server room', keys:['69bb3f278af9f360ee010a7a'],
+    loot:'PC blocks and loose electronics in the server room.', source:wiki('Compartment C-1 keycard')},
+  {map:'Icebreaker', name:'Compartment C-3', keys:['69bb3f7df94327bc0f0230c9'],
+    loot:'A medical bag, loose medical supplies and stimulants. The guide places LEDX in the overlooking cabin.', example:ledx, source:wiki('Compartment C-3 keycard')},
+  {map:'Streets of Tarkov', name:'Rusted bloody key room', keys:['64d4b23dc1b37504b41ac2b6'],
+    loot:'Loose keys, valuables, medical and information items, and ammunition.', source:'https://kappapath.com/keys/rusted-bloody-key'},
+  {map:'Lighthouse', name:'Island stash bedroom', keys:['6a8d581fe74010bf70069d83'],
+    loot:'Loose containers, valuables, weapon parts, ammunition and stimulants.', note:'The island’s bridge has separate access conditions.', source:'https://kappapath.com/keys/lighthouse-island-stash-key'},
   {map:'Customs', name:'Three-story dorms · 314', keys:['5780cf7f2459777de4559322'],
     loot:'Loose containers, valuables and possible Labs keycards.', example:keyTool, source:wiki('Key tool'),
     finds:[{id:'5c1d0f4986f7744bb01837fa',seasonId:KORD_SEASON_ID,source:'https://raidsignal.com/keys/dorm-room-314-marked-key-s1-pvp'},
@@ -107,14 +122,43 @@ const total = costs => costs.every(Number.isFinite) ? costs.reduce((a,b) => a+b,
 
 // Join on the named location and surveyed locks in the selected mode. A room
 // guide for the regular Lab says nothing about an event variant of that map.
-export function roomComparisons(ctx, maps, items, owned, quoteFor, market) {
+const nestedKeys = {
+  '5c1f79a086f7746ed066fb8f':['5c1d0efb86f7744baf2e7b7b'], // Lab arsenal storage, inside R23
+  '5a0f068686f7745b0d4ea242':['5a0eb6ac86f7743124037a28'], // Cottage safe, inside the locked cottage
+  '63a71e86b7f4570d3a293169':['63a71e922b25f7513905ca20'], // Office in Concordia 64
+  '64ccc1ec1779ad6ba200a137':['63a71e781031ac76fe773c7d'], // Cinema in Concordia 8
+  '63a399193901f439517cafb6':['63a397d3af870e651d58e65b'], // Director's office in the closed dealership section
+};
+const slugFor = name => name.toLowerCase().replaceAll(' ','-');
+function roomRecords(maps,items,inventory) {
+  const records = [];
+  const covered = new Set();
+  for (const room of lockedRooms) {
+    const map=maps.find(m=>m.name===room.map && (!m.slug || m.slug===slugFor(room.map)));
+    if (!map || !room.keys.every(id=>items.has(id) && map.locks?.some(l=>l.keyId===id))) continue;
+    records.push({map,room,authored:true});
+    for (const id of room.keys) covered.add((map.id || map.name)+'/'+id);
+  }
+  for (const [id,info] of inventory) for (const location of info.locations) {
+    if (covered.has((location.id || location.name)+'/'+id)) continue;
+    const map=maps.find(m=>m.id ? m.id===location.id : m.name===location.name);
+    if (!map || map.slug!==slugFor(map.name)) continue;
+    const samples=additionalRoomTests(map.name,id);
+    if (!location.contents && !samples.length) continue;
+    const item=items.get(id);
+    const room={map:map.name,name:item.name,keys:[id],loot:location.contents ? 'Possible contents include '+location.contents+'.' : 'The recorded openings give a total loot value. A breakdown of the room contents is unavailable.',
+      source:location.source,entry:map.slug==='the-lab' ? entryCard : null,requires:nestedKeys[id] || []};
+    records.push({map,room,authored:false});
+  }
+  return records;
+}
+
+export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inventory = new Map()) {
   const values = new Map();
   if (market.modeMismatch) return values;
-  const byMap = new Map(maps.map(map => [map.name, map]));
-  for (const room of lockedRooms) {
-    const map = byMap.get(room.map), doors = new Set((map?.locks || []).map(lock => lock.keyId));
-    if (!room.keys.every(id => doors.has(id) && items.has(id))) continue;
-    const test = room.samples?.filter(s => s.mode === ctx.mode && (!s.seasonId || s.seasonId === market.source.season?.id)
+  for (const {map,room,authored} of roomRecords(maps,items,inventory)) {
+    const samples=[...room.samples || [],...room.keys.flatMap(id=>additionalRoomTests(map.name,id))];
+    const test = samples.filter(s => s.mode === ctx.mode && (!s.seasonId || s.seasonId === market.source.season?.id)
       && Date.parse(s.date) <= market.now).sort((a,b) => b.date.localeCompare(a.date))[0] || null;
     const named = room.example ? [{id:room.example,source:room.exampleSource || room.source}] : [];
     const examples = named.concat(room.finds || [])
@@ -123,9 +167,11 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market) {
     for (const id of room.keys) {
       const other = room.keys.filter(key => key !== id);
       const covered = room.access === 'either' && other.some(key => owned.has(key));
-      const missing = room.access === 'all' ? other.filter(key => !owned.has(key)) : [];
+      const required = [...(room.access === 'all' ? other : []),...room.requires || []];
+      const missing = required.filter(key => !owned.has(key));
       const charges = room.access === 'all' ? [...room.keys] : [id];
       const verifiedEntry = !room.entry || map.accessKeys?.includes(room.entry);
+      charges.push(...room.requires || []);
       if (room.entry) charges.push(room.entry);
       const components = charges.map(key => {
         const item = items.get(key), quote = item && quoteFor(key);
@@ -145,9 +191,10 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market) {
       // Recorded gross room values are the sole basis for a per-raid estimate.
       // Assign the whole entry charge to one room visit. Named rare finds have
       // no measured frequency and never enter this calculation.
-      const afterCost = cost !== null && dated && test && !covered && !cheaper ? test.mean - cost : null;
+      const afterCost = cost !== null && dated && test && !test.costCaveat && !covered && !cheaper ? test.mean - cost : null;
       const beforeFinale = Boolean(test && market.finaleFeed && Date.parse(test.date) < KORD_FINALE_START);
-      values.set(id,{room,test,examples,cost,upfront,components,covered,cheaper,missing,other,afterCost,gates,beforeFinale});
+      if (values.has(id) && !test) continue;
+      values.set(id,{room,test,authored,examples,cost,upfront,components,covered,cheaper,missing,other,afterCost,gates,beforeFinale});
     }
   }
   return values;

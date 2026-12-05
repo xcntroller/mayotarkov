@@ -10,6 +10,7 @@ export function makeCompanionPack(ctx, now = Date.now()) {
     generatedAt:new Date(now).toISOString(),dataAsOf:ctx.data.source.updatedAt,sourceStatus:ctx.data.source.status,readOnly:ctx.readOnly,
     items:ctx.data.items.map(item => ({
       id:item.id,name:item.name,shortName:item.shortName,width:item.width,height:item.height,stackMaxSize:item.stackMaxSize ?? null,
+      types:Array.isArray(item.types) ? item.types.filter(type => typeof type === 'string') : [],
       image:item.image?.startsWith('/data/images/') ? 'https://assets.tarkov.dev/' + item.image.split('/').pop() : item.image,
       advice:planner.summary(item.id),
     }))};

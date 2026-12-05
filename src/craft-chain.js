@@ -1,3 +1,4 @@
+import { chainRestriction } from './craft-chain-requirements.js';
 import { craftAccess } from './craft-access.js';
 import { directQuotes, purchaseEnvironment } from './purchase-comparison.js';
 
@@ -25,15 +26,12 @@ function quantities(inputs, multiplier, tool) {
   return totals;
 }
 
-function eligible(recipe, access, items) {
-  if (access.get(recipe.id)?.length !== 0 || recipe.chainRestricted === true ||
+function eligible(recipe, access, data) {
+  if (access.get(recipe.id)?.length !== 0 || chainRestriction(data,recipe) !== false ||
       !positiveInt(recipe.count) || !Number.isFinite(recipe.duration) || recipe.duration <= 0 ||
       !Array.isArray(recipe.inputs)) return false;
-  // Older catalogues omitted the quest-only/special-item marker. An
-  // unpriced legacy recipe may hide a required quest component, and a
-  // condition-sensitive legacy input can carry an omitted configuration rule.
-  if (recipe.chainRestricted !== false && (!Number.isFinite(recipe.cost) ||
-      recipe.inputs.some(row => !row.tool && items.get(row.itemId)?.conditionSensitive !== false))) return false;
+  // The explicit marker is mandatory. Even a priced ordinary-looking
+  // legacy input may hide a functional or quest-inventory requirement.
   return quantities(recipe.inputs,1,false) !== null && quantities(recipe.inputs,1,true) !== null;
 }
 
@@ -131,9 +129,10 @@ export function planCraftChain(ctx, recipe, now = Date.now()) {
   const gates = access.get(recipe.id) || [];
   if (gates.length) return {reason:gates.join(' · ')};
   if (env.market.closed || env.market.modeMismatch) return {reason:'Current purchase data is unavailable for this character.'};
-  if (!eligible(recipe,access,items)) return {reason:'This recipe has unknown, quest-only, resource or condition-specific requirements.'};
+  if (chainRestriction(ctx.data,recipe) === null) return {reason:'Recipe requirements are unknown in this saved catalogue. Refresh mode data to verify the chain.'};
+  if (!eligible(recipe,access,ctx.data)) return {reason:'This recipe has unknown, quest-only, resource or condition-specific requirements.'};
   for (const entry of ctx.data.crafts || []) {
-    if (!eligible(entry,access,items)) continue;
+    if (!eligible(entry,access,ctx.data)) continue;
     if (!recipes.has(entry.itemId)) recipes.set(entry.itemId,[]);
     recipes.get(entry.itemId).push(entry);
   }

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { Window } from 'happy-dom';
+import { chainRestriction } from '../src/craft-chain-requirements.js';
 import { planCraftChain } from '../src/craft-chain.js';
 import { esc, formatMoney, icon } from '../src/ui.js';
 
@@ -72,6 +75,26 @@ test('missing direct prices may be recovered with verified recipes; cycles and u
   end.chainRestricted=false;
   end.inputs[0].count=0.66;
   assert.match(planCraftChain(data,end,now).reason,/resource/);
+});
+
+test('the dated native rule supplement verifies exact bundled shapes, including omitted special requirements',()=>{
+  for (const suffix of ['', '-pve','-seasonal']) {
+    const data=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/snapshot'+suffix+'.json.gz',import.meta.url))));
+    const flags=data.crafts.map(c=>chainRestriction(data,c));
+    assert.equal(flags.length,213);
+    assert.equal(flags.filter(flag=>flag === true).length,15);
+    assert.equal(flags.filter(flag=>flag === false).length,198);
+    const functional=data.crafts.find(c=>c.id==='6a564745aac5d6632d0757bc');
+    assert.ok(functional.inputs.some(i=>i.name==='Toolset'));
+    assert.equal(chainRestriction(data,functional),true);
+    const ordinary=data.crafts.find(c=>chainRestriction(data,c)===false);
+    assert.equal(chainRestriction(data,{...ordinary,count:ordinary.count+1}),null);
+    assert.equal(chainRestriction(data,{...ordinary,inputs:[{...ordinary.inputs[0],tool:undefined}]}),null);
+    assert.equal(chainRestriction({...data,source:{...data.source,fetchedAt:'2026-12-05T10:00:00Z'}},ordinary),null);
+    assert.equal(chainRestriction({...data,source:{...data.source,season:{id:'different'}}},ordinary),null);
+    assert.equal(chainRestriction({...data,source:{...data.source,status:'cached'}},ordinary),false);
+    assert.equal(chainRestriction(data,{...ordinary,chainRestricted:true}),true);
+  }
 });
 
 test('seasonal costs honor blocked flea, trader eligibility and accessible ingredient prices',()=>{

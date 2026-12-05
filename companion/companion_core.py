@@ -9,7 +9,7 @@ from quest_sales import normalize_legacy_sales
 
 
 DEFAULTS = {"stash_hotkey": "Ctrl+Shift+F8", "price_hotkey": "Ctrl+Shift+F9",
-            "cell_size": 64, "reuse_region": False, "select_price": False, "include_future": True, "pack_path": "", "region": None,
+            "cell_size": 64, "reuse_region": False, "select_price": False, "include_future": True, "sort_loot": True, "pack_path": "", "region": None,
             "desktop": None}
 MODIFIERS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
 
@@ -259,10 +259,107 @@ def scan_feedback(diagnostic, fallback, template_count, item_count):
     return details, "Try a closer selection or look up the item by name."
 
 
-def price_candidate_line(item, candidate, pack, now=None):
+def loot_value(item, group, pack, now=None):
+    """Actual captured units per occupied slot; only count quotes usable by their origins."""
+    now = now or datetime.now(timezone.utc)
+    if market_gate(pack, now) or group["unknownCounts"]:
+        return None
+    width, height = item.get("width"), item.get("height")
+    if any(type(n) is not int or n <= 0 for n in (width, height)):
+        return None
+    slots = width * height * len(group["indices"])
+    units = sum(group["holdings"].values())
+    maximum = item.get("stackMaxSize")
+    if not slots or not units or (type(maximum) is int and maximum > 0 and
+            group.get("maxQuantity", units) > maximum):
+        return None
+    sale = (item.get("advice") or {}).get("sale") or {}
+    # A full-condition catalogue quote cannot establish a damaged item's proceeds.
+    if sale.get("caution") != "":
+        return None
+    trader, flea = sale.get("trader") or {}, sale.get("flea") or {}
+    def usable(quote, date_key):
+        value, observed = quote.get("net"), utc_time(quote.get(date_key))
+        return (value if type(value) in (int, float) and 0 < value <= 2**53-1
+                and observed is not None and observed <= now else None)
+    trader_net = usable(trader, "quotedAt")
+    flea_net = usable(flea, "scannedAt") if flea.get("access") is True else None
+    total, sources, dates = 0, set(), []
+    for pool, count in group["holdings"].items():
+        if not count:
+            continue
+        eligible = flea_net is not None and (flea.get("requiresFiR") is False or
+                flea.get("requiresFiR") is True and pool == "foundInRaid")
+        if eligible and (trader_net is None or flea_net > trader_net):
+            total += count * flea_net
+            sources.add("flea net")
+            dates.append(utc_time(flea["scannedAt"]))
+        elif trader_net is not None:
+            total += count * trader_net
+            sources.add("trader quote")
+            dates.append(utc_time(trader["quotedAt"]))
+        else:
+            # No exact all-copies estimate (e.g. unconfirmed FiR with flea as the sole quote).
+            return None
+    if not math.isfinite(total):
+        return None
+    # Derive an age from the oldest contributing quote, never the retrieval time.
+    oldest = min(dates)
+    age = (now - oldest).total_seconds()
+    age_label = f"{int(age // 86400)}d" if age >= 86400 else f"{int(age // 3600)}h" if age >= 3600 else f"{int(age // 60)}m"
+    return {"perSlot": total / slots, "units": units, "slots": slots,
+            "source": " + ".join(sorted(sources)), "age": age_label}
+
+
+def loot_priority(item, group, decision, pack, now=None):
+    value = loot_value(item, group, pack, now)
+    if not decision.get("available"):
+        rank, label = 2, "Needs unverified"
+    else:
+        categories = decision.get("categories") or {}
+        current = sum(row["keep"]["total"] for key, row in categories.items() if key != "hideoutNext")
+        later = categories.get("hideoutNext", {}).get("keep", {}).get("total", 0)
+        verify = any(row.get("verifyFiR") for row in categories.values())
+        if current and not verify:
+            rank, label = 0, "Task / hideout reserve"
+        elif later and not verify:
+            rank, label = 1, "Later hideout reserve"
+        elif group["unknownCounts"] or verify or decision.get("held"):
+            rank, label = 2, "Check quantity / origin" if group["unknownCounts"] or verify else "Conditional uses"
+        else:
+            rank, label = (3, "Sale value") if value else (4, "Value unverified")
+    return {"rank": rank, "label": label, "value": value}
+
+
+def loot_order(priority):
+    value = priority["value"]
+    return priority["rank"], -(value["perSlot"] if value else 0)
+
+
+def loot_value_label(value):
+    if not value:
+        return "Value per slot unavailable"
+    return (f"{money(value['perSlot'])}/slot · {value['units']} × / {value['slots']} slot(s)"
+            f" · {value['source']} · {value['age']} old")
+
+
+def price_candidate_line(item, candidate, pack, now=None, include_future=True):
     trader, _, quote = sales(item,pack,now)
     detail = (f"{item['name']} · {confidence(candidate)}\nTrader {trader}  |  Flea net {flea_label(quote)}"
               f"\n{quote.get('quality') or 'Quote date unverified'}")
+    row = {"itemId": item.get("id"), "quantity": candidate.get("quantity"), "foundInRaid": candidate.get("foundInRaid")}
+    group = stash_groups([row])[row["itemId"]]
+    decision = stash_decision(item, group, include_future, archived=bool(market_gate(pack,now)))
+    priority = loot_priority(item, group, decision, pack,now)
+    value = priority["value"]
+    if group["unknownCounts"]:
+        one_unit = stash_groups([{**row, "quantity": 1}])[row["itemId"]]
+        per_unit = loot_value(item, one_unit, pack, now)
+        value_text = (f"{money(per_unit['perSlot'])}/slot for one unit · actual quantity unread"
+                      f" · {per_unit['source']} · {per_unit['age']} old" if per_unit else loot_value_label(None))
+    else:
+        value_text = loot_value_label(value)
+    detail += "\nLoot priority: " + priority["label"] + " · " + value_text
     caution = ((item.get("advice") or {}).get("sale") or {}).get("caution")
     return detail + ("\n" + caution if caution else "")
 
@@ -333,7 +430,7 @@ def stash_groups(rows):
     """Retain the individual stacks behind each visible item and pool measured quantities."""
     groups = {}
     for index, row in enumerate(rows):
-        group = groups.setdefault(row["itemId"], {"indices": [], "holdings": dict.fromkeys(POOLS, 0), "unknownCounts": 0})
+        group = groups.setdefault(row["itemId"], {"indices": [], "holdings": dict.fromkeys(POOLS, 0), "unknownCounts": 0, "maxQuantity": 0})
         group["indices"].append(index)
         count = row.get("quantity")
         if type(count) is not int or count < 1:
@@ -342,6 +439,7 @@ def stash_groups(rows):
         origin = row.get("foundInRaid")
         pool = "foundInRaid" if origin is True else "ordinary" if origin is False else "unknown"
         group["holdings"][pool] += count
+        group["maxQuantity"] = max(group["maxQuantity"], count)
     return groups
 
 

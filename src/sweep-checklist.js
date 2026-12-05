@@ -8,9 +8,10 @@ function preparationLine(row) {
   const name = row.querySelector('.sw-prep-row').cloneNode(true);
   for (const choices of all(name,'.sw-choices')) {
     const kits = all(choices,'li');
-    const options = (kits.length ? kits : all(choices,'[data-sweep-item]')).map(text);
-    const description = options.length <= 4 ? options.join(' or ')
-      : text(choices.querySelector('summary')) + ' (e.g. ' + options.slice(0,2).join(' or ') + ')';
+    const options = (kits.length ? kits : all(choices,'[data-sweep-option]')).map(text);
+    const distinct = [...new Set(options)];
+    const description = options.length <= 4 ? distinct.join(' or ')
+      : text(choices.querySelector('summary')) + ' (e.g. ' + distinct.slice(0,2).join(' or ') + ')';
     choices.replaceWith(description);
   }
   const note = row.querySelector('[data-sweep-checklist-note]')?.cloneNode(true);

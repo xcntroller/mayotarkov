@@ -486,7 +486,7 @@ function names(items, group) {
   if (!group.ids.length) return esc(group.name);
   const links = group.ids.map(id => itemLink(items,id,group.name));
   if (links.length < 4) return links.join(' <span class="sw-or">or</span> ');
-  return `<details class="sw-choices"><summary>${esc(group.label || 'Any of ' + number.format(links.length) + ' eligible items')}</summary><div>${links.join(' · ')}</div></details>`;
+  return `<details class="sw-choices"><summary>${esc(group.label || 'Any of ' + number.format(links.length) + ' eligible items')}</summary><div>${links.map(label => '<span data-sweep-option>'+label+'</span>').join(' · ')}</div></details>`;
 }
 
 function prepRow(content, notes, packLabel = '', attribution = []) {

@@ -172,7 +172,10 @@ test('the keyring filter preserves documented outdoor loot alternatives and does
 
 test('copy uses the displayed map, outstanding quantities, compatible gear and door alternatives; clipboard denial leaves selectable text', async t => {
   const placing = objective('plant',{time:{from:22,to:6},wearingGroups:[['rig','hat'],['vest']],notWearingIds:['badge']},
-    {type:'plantItem',description:'Place the beacons',count:3,itemNeeds:[{role:'plant',itemIds:['beacon'],count:3,foundInRaid:true}]});
+    {type:'plantItem',description:'Place the beacons',count:3,itemNeeds:[
+      {role:'plant',itemIds:['beacon'],count:3,foundInRaid:true},
+      {role:'bring',itemIds:['east','no-data-a','no-data-b','no-data-c'],questItemName:'Unlisted pass',count:1},
+    ]});
   const q = quest('Survey',[placing,objective('inspect',{keyGroups:[['east','west']]}, {description:'Inspect the bunkhouse'})]);
   const other = quest('Cargo',[objective('parcel',{}, {maps:['Customs'],description:'Retrieve the parcel'})]);
   const ctx=profile([q,other],{Survey:'available'},{name:'Private name',objectiveCounts:{Survey:{plant:1}}});
@@ -192,6 +195,7 @@ test('copy uses the displayed map, outstanding quantities, compatible gear and d
   assert.match(copied,/22:00–06:00/);
   assert.match(copied,/2 × Beacon — Found in raid required/);
   assert.match(copied,/East key or West key/);
+  assert.match(copied,/1 × East key or Unlisted pass/);
   assert.match(copied,/Hat \+ Rig or Vest|Vest or Hat \+ Rig/);
   assert.match(copied,/Equipment exclusions[\s\S]*Badge/);
   assert.match(copied,/Accept from Prapor before the raid/);

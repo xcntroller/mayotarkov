@@ -1,5 +1,6 @@
 import { normalizeProgressRecap, recordProgressRecap } from './progression-recap.js';
 import { refreshSweepClocks } from './sweep-clock.js';
+import { refreshTraderRestockClocks } from './trader-restock-view.js';
 import { normalizeWatchTargets } from './flea-targets.js';
 import { characterKey as storedCharacterKey, isBackupKey, profilePrefix, readBackup } from './profile-backup.js';
 import { createHostedProfile } from './hosted-profile.js';
@@ -629,6 +630,7 @@ function drawClock() {
   const times = clockTimes(now).map(c => `<span>${icon(c.icon,15)}${c.time}</span>`).join('');
   for (const node of document.querySelectorAll('.clock-times')) node.innerHTML = times;
   refreshSweepClocks(document,now);
+  refreshTraderRestockClocks(document,now);
 }
 function renderPage() {
   if (!content) return;

@@ -3,7 +3,7 @@ import { normalizeBarters } from './barter-data.js';
 import { providerMode, seasonSchedule, snapshotFile } from './modes.js';
 import { recipeRequirements } from './craft-access.js';
 import { cashRewardIndex, itemMarket, marketRules } from './market-data.js';
-import { questStanding, traderProgressionData } from './trader-data.js';
+import { normalizeTraderRestocks, questStanding, traderProgressionData } from './trader-data.js';
 export { enrichDiscountHistory, loadPriceHistory } from './market-history.js';
 import { withTaskCatalog } from './task-catalog.js';
 import { outdatedQuestVersion, retirementApplies } from './quest-retirements.js';
@@ -225,6 +225,10 @@ export function normalizeCrafts(feeds, items) {
       duration: recipe.duration, count, cost, revenue, profit,
       profitPerHour: profit != null && positive(recipe.duration) ? Math.round(profit * 3600 / recipe.duration) : null,
       saleVendor: fleaSale > traderSale ? 'Flea market' : trader?.vendor || null, inputs,
+      // A chain cannot satisfy quest-inventory or undocumented special item requirements.
+      chainRestricted: !Array.isArray(recipe.requiredQuestItems) || recipe.requiredQuestItems.length > 0 ||
+        recipe.requiredItems.some(row => Object.keys(row.attributes || {}).some(key => key !== 'tool')) ||
+        Object.keys(recipe.productItem.attributes || {}).length > 0,
       taskUnlock: recipe.taskUnlock || null, ...requirements.get(recipe.id),
     }];
   });
@@ -259,6 +263,7 @@ export function normalizeFeeds({ feeds, mode = 'regular', updatedAt, questUpdate
     barters: normalizeBarters(feeds,traderNames),
     barterSource: { mode, updatedAt:bartersUpdatedAt, taskUpdatedAt:questUpdatedAt, ...(season ? {seasonId:season.id} : {}) },
     ...traderProgressionData(feeds.traders, traderNames, mode, feeds.season?.id, traderUpdatedAt),
+    traderRestocks: normalizeTraderRestocks(feeds.traders,mode,season?.id,traderUpdatedAt),
     items, quests: normalizeQuests(feeds, traderNames, bundled), skills: normalizeSkills(feeds, reference, bundled),
     crafts: normalizeCrafts(feeds, items), traderLevelFloors: traderLevelFloors(feeds.traders),
     hideoutStations: normalizeHideout(feeds.hideout, feeds.hideout_en),

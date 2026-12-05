@@ -42,3 +42,16 @@ export function traderProgressionData(traders, traderNames, mode, seasonId, upda
   return { traderLoyalty, traderLoyaltySource: { mode, url: 'https://json.tarkov.dev/' + providerMode(mode) + '/traders', updatedAt,
     ...(mode === 'seasonal' && seasonId ? { seasonId } : {}) } };
 }
+
+// Reset clocks are separate from loyalty requirements: the latter may use a
+// historical supplement, especially during the Kord finale.
+export function normalizeTraderRestocks(traders, mode, seasonId, updatedAt) {
+  const observedAt = Date.parse(updatedAt);
+  if (!Number.isFinite(observedAt) || (mode === 'seasonal' && !seasonId)) return null;
+  const times = Object.fromEntries(Object.values(traders || {}).flatMap(trader => {
+    const reset = Date.parse(trader?.resetTime);
+    return typeof trader?.id === 'string' && trader.id.length && Number.isFinite(reset) && reset > 0
+      ? [[trader.id,reset]] : [];
+  }));
+  return {mode,seasonId:mode === 'seasonal' ? seasonId : null,observedAt,times};
+}

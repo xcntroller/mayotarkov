@@ -293,13 +293,12 @@ function go(route) {
   else location.hash = route;
 }
 function readProfile(fallback) {
-  const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     ownedKeys:[],receivedQuestKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
-    seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
+    seasonalNoFlea:null, trackedQuests:[],
     [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, clearedQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
-    watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
+    watchlist:[]
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');

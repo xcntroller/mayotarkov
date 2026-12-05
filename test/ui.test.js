@@ -450,7 +450,9 @@ test('Jaeger stays browsable while Introduction controls his inferred loyalty le
 });
 
 test('complete a tracked quest, open it in Completed, and return it to Tracked', async t => {
-  const page = await browser(t)('quests/side');
+  const {regular} = await gameDataByMode();
+  const tracked = regular.quests.find(q => q.slug === 'shooting-cans');
+  const page = await browser(t)('quests/side',{trackedQuests:[tracked.id]});
   const { get, profile } = page;
   setQuestFilter(page, 'scope', 'tracked');
   const quest = get('[data-quest-select]').dataset.questSelect;
@@ -925,12 +927,12 @@ test('flea quotes switch in place and each mode keeps its own watchlist', async 
     if (mode === 'regular') {
       assert.equal(star().getAttribute('aria-pressed'), 'false');
     } else {
-      assert.equal(star().getAttribute('aria-pressed'), 'true');
-      star().click();
       assert.equal(star().getAttribute('aria-pressed'), 'false');
+      star().click();
+      assert.equal(star().getAttribute('aria-pressed'), 'true');
       const suffix = mode === 'seasonal' ? `${mode}.${data.seasonal.source.season.id}` : mode;
       const saved = JSON.parse(page.window.localStorage.getItem(profileKey + '.' + suffix));
-      assert.ok(!saved.watchlist.includes(gpu.id));
+      assert.ok(saved.watchlist.includes(gpu.id));
     }
   }
 });

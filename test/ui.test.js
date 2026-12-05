@@ -2073,11 +2073,18 @@ test('an unavailable Counteraction record can be cleared without changing anothe
 test('Side tasks combines active and available, keeps filters while browsing a dossier and offers the same quick choice in Storyline', async t => {
   const {regular}=await gameDataByMode();
   const shortage=regular.quests.find(q => q.slug === 'shortage' && q.kind === 'side');
-  const page=await browser(t)('quests/side',{faction:'USEC',edition:'standard',level:12,activeQuests:[shortage.id],trackedQuests:[shortage.id]});
+  const debut=regular.quests.find(q => q.slug === 'debut' && q.kind === 'side');
+  const tour=regular.quests.find(q => q.slug === 'tour' && q.kind === 'story');
+  // The Factory return and Mechanic hand-in during Tour open Prapor and his LL1 offer Debut.
+  const praporSteps=['69bd8255791d79ab057be056','6895daa6f935f3dbe1de0a9d'];
+  const page=await browser(t)('quests/side',{faction:'USEC',edition:'standard',level:12,
+    completedObjectives:{[tour.id]:praporSteps},activeQuests:[tour.id,shortage.id],trackedQuests:[shortage.id]});
   const {get,window}=page, document=window.document;
   assert.ok(document.querySelector('[data-qf-toolbar]'),document.querySelector('main')?.textContent);
   get('[data-qf-preset="ready"]').click();
   const statuses=()=>[...document.querySelectorAll('.q-row .q-status')].map(el => el.textContent.trim());
+  assert.equal(get(`[data-quest-select="${shortage.id}"] .q-status`).textContent.trim(),'Active');
+  assert.equal(get(`[data-quest-select="${debut.id}"] .q-status`).textContent.trim(),'Available');
   assert.deepEqual(new Set(statuses()),new Set(['Active','Available']));
   setQuestChoices(document,'scope','active','available','tracked');
   assert.deepEqual(statuses(),['Active']);

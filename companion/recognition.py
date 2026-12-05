@@ -22,6 +22,11 @@ SIGNATURES = Path(__file__).with_name("item-signatures.npz")
 FEATURE_SIDE = 16
 MIN_SCORE = 0.79
 MIN_MARGIN = 0.055
+# These two source records have the same inventory artwork, footprint and printed short name.
+# Other white drives carry different lettering and must still compete.
+SECURE_FLASH_DRIVE = "590c621186f774138d11ea29"
+FLASH_DRIVES = {SECURE_FLASH_DRIVE, "660bbc47c38b837877075e47"}
+FLASH_DRIVE_ICON = "6531682a9788eea6c876d09d11e6e11b9bac45b6cd57e844bc6944854e515f29"
 
 
 def _image_region(image, region):
@@ -352,12 +357,16 @@ class RecognitionEngine:
                         files[item_id] = (folder / entry["file"], entry)
         groups = defaultdict(list)
         indexed_policies = {}
+        self.shared_drive_icons = set()
 
-        def add(item_id, width, height, maximum, needs_label, vectors, colors, glyph):
+        def add(item_id, width, height, maximum, needs_label, image_hash, vectors, colors, glyph):
             self.stacks[item_id] = self.catalog[item_id].get("stackMaxSize",maximum)
             self.short_names[item_id] = _words(self.catalog[item_id].get("shortName","")).replace(" ","")
             if requires_label(needs_label, indexed_policies.get(item_id), type_label_policy(self.catalog[item_id].get("types"))):
                 self.needs_label.add(item_id)
+            if (item_id in FLASH_DRIVES and image_hash == FLASH_DRIVE_ICON
+                    and (width,height) == (1,1) and self.short_names[item_id] == "flashdrive"):
+                self.shared_drive_icons.add(item_id)
             if glyph is not None:
                 self.glyphs[item_id] = glyph
             groups[(width,height)].append((item_id,vectors[0],colors[0]))
@@ -385,7 +394,7 @@ class RecognitionEngine:
                         continue  # Refreshed artwork replaces the signature built for older pixels.
                     files.pop(item_id,None)
                     manifest_policy = downloaded[1].get("labelRequired") if downloaded else None
-                    add(item_id,*map(int,sizes[i]),int(capacity[i]) or None,manifest_policy,vectors[i],colors[i],
+                    add(item_id,*map(int,sizes[i]),int(capacity[i]) or None,manifest_policy,hashes[i].decode(),vectors[i],colors[i],
                         (glyphs[i],float(aspects[i])) if aspects[i] else None)
         except (OSError,ValueError,KeyError):
             pass  # The starter and any downloaded artwork work without the bundled index.
@@ -397,7 +406,7 @@ class RecognitionEngine:
                 with Image.open(path) as template:
                     record = template_record(np.asarray(template.convert("RGB")),width,height)
                 if record:
-                    add(item_id,width,height,entry.get("stackMaxSize"),entry.get("labelRequired"),*record)
+                    add(item_id,width,height,entry.get("stackMaxSize"),entry.get("labelRequired"),entry.get("sha256"),*record)
             except (OSError, ValueError, KeyError):
                 continue
         for shape, examples in groups.items():
@@ -412,6 +421,23 @@ class RecognitionEngine:
             packed = np.rint(127*unmasked/np.maximum(1e-8,np.abs(unmasked).max(axis=1,keepdims=True))).astype(np.int8)
             self.caption_checks[shape] = lookup,packed
         self.template_count = len({item_id for ids, _, _ in self.templates.values() for item_id in ids})
+
+    def _distinct_drive_caption(self, glyph, others):
+        # Full-resolution source art can have the same silhouette as a quest USB.
+        # Require the shared drive's actual letters and reject any unreadable competing label.
+        reference = self.glyphs.get(SECURE_FLASH_DRIVE)
+        if glyph is None or reference is None or abs(np.log(glyph[1]/reference[1])) > .12:
+            return False
+        score = float(glyph[0] @ reference[0])
+        if score < .96:
+            return False
+        for item_id in others:
+            other = self.glyphs.get(item_id)
+            if other is None or self.short_names[item_id] == "flashdrive":
+                return False
+            if abs(np.log(glyph[1]/other[1])) <= .17 and float(glyph[0] @ other[0]) >= score-.10:
+                return False
+        return True
 
     def _quantity(self, crop, item_id):
         maximum = self.stacks.get(item_id)
@@ -545,7 +571,17 @@ class RecognitionEngine:
                     continue
                 # Different orientations of the same item are not competing identifications.
                 runners = np.flatnonzero(row >= score - MIN_MARGIN)
-                if any(ids[i] != item_id for i in runners):
+                competing_ids = {ids[i] for i in runners}
+                if item_id in self.shared_drive_icons:
+                    # The verified common icon is displayed as Secure Flash drive. A similar
+                    # drive with different lettering or a changed local image does not inherit that alias.
+                    others = competing_ids - self.shared_drive_icons
+                    if (SECURE_FLASH_DRIVE not in self.shared_drive_icons
+                            or (not verified.intersection(self.shared_drive_icons) and label != "flashdrive")
+                            or (others and not self._distinct_drive_caption(glyph, others))):
+                        continue
+                    item_id = SECURE_FLASH_DRIVE
+                elif len(competing_ids) > 1:
                     continue
                 proposals.append((score, item_id, box))
         accepted = []
@@ -561,12 +597,14 @@ class RecognitionEngine:
 
     def _titles(self, lines, box, method, threshold=.88):
         matches = {}
+        titles = set()
         for words in lines:
             text = _words(" ".join(words))
             text = re.sub(r"^(q|o|0) ", "", text)
             text = re.sub(r" (x|xx)$", "", text)
             if len(text) < 5:
                 continue
+            titles.add(text)
             for alias, item_ids in self.aliases.items():
                 if abs(len(text)-len(alias)) > max(3,len(text)*.20):
                     continue
@@ -577,6 +615,10 @@ class RecognitionEngine:
         if not matches:
             return []
         best = max(matches.values())
+        best_ids = {item_id for item_id,score in matches.items() if score >= best-.055}
+        if best_ids.intersection(FLASH_DRIVES) and not any(
+                _words(self.catalog[i]["name"]) in titles for i in best_ids.intersection(FLASH_DRIVES)):
+            return []  # A shared abbreviated title alone doesn't establish that the common icon is visible.
         self.last_scan.update(method=method,pitch=None,gridDetected=False)
         return [{"itemId": item_id,"name":self.catalog[item_id]["name"],"bbox":box,"score":round(score,3),
                  "quantity":None,"foundInRaid":None,"method":method}

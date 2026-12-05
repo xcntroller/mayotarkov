@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 COMPANION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(COMPANION))
-from recognition import RecognitionEngine, SIGNATURES, _grid, _tesseract  # noqa: E402
+from recognition import RecognitionEngine, SIGNATURES, _grid, _game_font, _tesseract  # noqa: E402
 from prepare_templates import prepare  # noqa: E402
 
 ROOT = COMPANION.parent
@@ -110,7 +110,7 @@ class RecognitionTests(unittest.TestCase):
             self.assertFalse([item for item in protected.intersection(flags) if not flags[item]], snapshot.name)
         self.assertFalse(flags[ITEMS["bolts"]["id"]])
 
-    def test_empty_slot_next_to_flash_drive_does_not_quote_a_pistol_from_a_legacy_export(self):
+    def test_adjacent_dark_slots_and_two_secure_flash_drives_in_a_legacy_export(self):
         legacy = [{key:value for key,value in row.items() if key != "types"} for row in CATALOG]
         engine = RecognitionEngine(legacy)
         engine.tesseract = None
@@ -122,12 +122,51 @@ class RecognitionTests(unittest.TestCase):
         for y in range(offset, image.height, pitch):
             draw.line((offset, y, image.width, y), fill="#4c4c4c")
         artwork = icon("secure-flash-drive").resize((pitch, pitch))
-        for col,row in [(3,1), (6,2)]:
+        draw_item = ImageDraw.Draw(artwork)
+        draw_item.rectangle((1,1,pitch-1,18), fill="#242424")
+        draw_item.text((pitch-2,3), "Flash drive", font=_game_font(15), anchor="rt",
+                       fill="#c4c7ca", stroke_width=1, stroke_fill="#1a1b1b")
+        slots = [(3,1), (6,2)]
+        for col,row in slots:
             image.paste(artwork, (offset + col*pitch, offset + row*pitch))
-        false_candidate = ITEMS["lebedev-pl-15-9x19-pistol"]["id"]
-        self.assertNotIn(false_candidate, {r["itemId"] for r in engine.scan(image)})
+        expected = ITEMS["secure-flash-drive"]["id"]
+        rows = engine.scan(image)
+        self.assertEqual([(r["itemId"],r["quantity"],r["method"]) for r in rows], [(expected,1,"grid")]*2)
         self.assertEqual(engine.last_scan["pitch"], pitch)
+        for row,(col,r) in zip(rows, slots):
+            point = (offset + col*pitch + 30, offset + r*pitch + 30)
+            self.assertEqual(engine.inspect(image, point)[0]["bbox"], row["bbox"])
+            self.assertEqual(engine.inspect(image, point)[0]["itemId"], expected)
         self.assertEqual(engine.inspect(image, (offset + 2*pitch + 30, offset + pitch + 30)), [])
+        # A quest USB may use this white drive silhouette but display different letters.
+        draw_item.rectangle((1,1,pitch-1,18), fill="#242424")
+        draw_item.text((pitch-2,3), "Mr.Kerman", font=_game_font(15), anchor="rt",
+                       fill="#c4c7ca", stroke_width=1, stroke_fill="#1a1b1b")
+        image.paste(artwork, (offset + 3*pitch, offset + pitch))
+        result = engine.inspect(image, (offset + 3*pitch + 30, offset + pitch + 30))
+        self.assertNotIn(expected, [r["itemId"] for r in result])
+
+    def test_drive_alias_needs_the_verified_art_and_a_secure_entry_but_titles_stay_specific(self):
+        secure, encrypted = ITEMS["secure-flash-drive"], ITEMS["encrypted-flash-drive"]
+        im = icon("secure-flash-drive")
+        engine = RecognitionEngine([encrypted])
+        engine.tesseract = None
+        self.assertEqual(engine.scan(im), [])
+        self.assertEqual(engine._titles([["Flash", "drive"]], [0,0,64,18],"title"), [])
+        for entry in (encrypted, secure):
+            result, = self.engine._titles([entry["name"].split()], [0,0,64,18], "title")
+            self.assertEqual((result["itemId"],result["method"]), (entry["id"],"title"))
+        with patch.object(self.engine,"tesseract",None):
+            self.assertEqual(self.engine.scan(im)[0]["itemId"], secure["id"])
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            other = MANIFEST[ITEMS["bolts"]["id"]]
+            updated = {**other, "id":secure["id"], "file":secure["id"]+"-grid-image.webp"}
+            (directory/updated["file"]).write_bytes((COMPANION/"item-templates"/other["file"]).read_bytes())
+            (directory/"manifest.json").write_text(json.dumps({"items":[updated]}))
+            refreshed = RecognitionEngine([secure, encrypted], directory)
+            refreshed.tesseract = None
+            self.assertEqual(refreshed.scan(im), [])
 
     def test_refreshed_art_from_an_old_manifest_keeps_the_index_identity_policy(self):
         pistol = ITEMS["lebedev-pl-15-9x19-pistol"]

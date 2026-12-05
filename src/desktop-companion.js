@@ -1,3 +1,4 @@
+import { renderCompanionApi,bindCompanionApi } from './companion-api-view.js';
 import { companionSnapshot, makeCompanionPack } from './companion-snapshot.js';
 import { esc, icon } from './ui.js';
 import { MODES } from './modes.js';
@@ -81,6 +82,7 @@ export function renderCompanion(ctx) {
   return `<section class="rb-companion"><a class="rb-back" href="#dashboard">← Raid journal</a><h1>Desktop companion</h1>
     <section><h2>Install on Windows</h2><p>Extract the ZIP and open <strong>Start Mayotarkov.cmd</strong>. The launcher sets up the scanner on first use.</p>
     <a class="btn primary" href="/downloads/mayotarkov-companion.zip" download>${icon('package',16)} Download companion</a> <small>Windows 10 / 11 · x64</small></section>
+    ${ctx.companionApi ? renderCompanionApi(ctx) + '<details class="rb-manual"><summary>Manual file tools</summary>' : ''}
     <section><h2>Character file</h2><p><strong>${esc(ctx.state.name)}</strong> · ${esc(ctx.data.source.season?.name || MODES[ctx.mode])}</p>
     <p>Open this file in the companion for prices and item allocations from your journal.</p>
     <div class="rb-actions"><button type="button" class="btn" data-rb-export>Download character file</button>
@@ -88,8 +90,8 @@ export function renderCompanion(ctx) {
     <button type="button" class="btn" data-rb-unlink hidden>Unlink file</button></div><p data-rb-link-status role="status"></p>
     <small>${typeof window.showSaveFilePicker === 'function' ? 'A linked file updates while this character is open.' : 'Download a fresh file after updating your progress.'}</small>
     <details class="rb-export-help"><summary>Using an older export?</summary><p>Early exports stored a few example uses for each item. Download this character’s file and open it in the companion to see how many copies each quest or hideout upgrade needs, including FiR requirements.</p></details></section>
-    <section><h2>Quest log sync</h2><p>Choose your game’s Logs folder in the desktop app. Review its list of changes, then open the approved inbox here to update this character.</p>
-    <button class="btn" type="button" data-overlay="log-sync">Open game log sync</button></section>
+    <section><h2>Quest log files</h2><p>Use a Logs folder or a previously exported quest inbox to import updates directly.</p>
+    <button class="btn" type="button" data-overlay="log-sync">Open game log sync</button></section>${ctx.companionApi ? '</details>' : ''}
     <section><h2>Scan shortcuts</h2><dl class="rb-shortcuts">
     <div><dt><kbd>Ctrl+Shift+F8</kbd> Stash</dt><dd>Select one inventory grid with several complete slot borders. Review the counts and FiR marks, then open a Keep total to see where those copies go.</dd></div>
     <div><dt><kbd>Ctrl+Shift+F9</kbd> Price</dt><dd>Hover over an item in raid to compare its flea and trader prices.</dd></div></dl>
@@ -109,6 +111,8 @@ export function paintLinkStatus(container, state) {
 }
 
 export function bindCompanion(ctx, container) {
+  bindCompanionApi(ctx,container);
+  ctx.bindCompanionReview?.(container);
   const bridge = ctx.companionBridge;
   paintLinkStatus(container,bridge.status());
   container.querySelector('[data-rb-link]')?.addEventListener('click',() => bridge.choose(window.showSaveFilePicker.bind(window)));

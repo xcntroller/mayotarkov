@@ -21,3 +21,14 @@
 .rb-shortcuts dt { font-weight:700; }
 .rb-shortcuts dd { margin:0; line-height:1.45; }
 @media (max-width:560px) { .rb-shortcuts > div { grid-template-columns:1fr; gap:.3rem; } }
+.ca-connection header{display:flex;align-items:baseline;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
+.ca-connection [data-ca-status]{font:.83rem var(--mono);color:var(--muted)}
+.ca-connection [data-ca-status][data-phase=connected]{color:#a7d4b7}
+.ca-connection [data-ca-status][data-phase=attention],.ca-connection [data-ca-status][data-phase=offline]{color:#dfba87}
+.ca-connection .ca-character{margin:.3rem 0 .75rem;color:var(--accent)}
+.ca-connection form label{display:block;font-weight:700}
+.ca-connection form p{margin:.3rem 0 .65rem}
+.ca-connection [data-ca-code]{font:1rem var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:.2rem;padding:.53rem .65rem;max-width:100%}
+.ca-confirm{border-left:2px solid var(--accent);padding-left:.65rem}
+.ca-connection [data-ca-detail]:empty,.ca-connection [data-ca-last]:empty{display:none}
+.rb-manual>summary{cursor:pointer;color:var(--text);padding:.7rem 0;font:700 1.15rem var(--heading)}

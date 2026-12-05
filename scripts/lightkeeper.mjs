@@ -68,6 +68,9 @@ function accessChain(rows, strings) {
   return chain;
 }
 
+const seasonURL = 'https://json.tarkov.dev/pvp-season/season';
+const seasonId = (await fetchJSON(seasonURL)).data.id;
+assert.ok(seasonId, 'Missing seasonal identity');
 const [stringsDoc,...catalogues] = await Promise.all([
   fetchJSON(api + 'strings?lang=en&gameMode=regular'),
   ...Object.values(modes).map(mode => fetchJSON(api + 'tasks-core?gameMode=' + mode)),
@@ -78,7 +81,8 @@ const normalized = catalogues.map(doc => {
 });
 for (const rows of normalized) assert.deepEqual(rows,normalized[0],'This mode now needs its own Lightkeeper route');
 const result = {source:api+'tasks-core?gameMode=regular',release:stringsDoc.dataOverlay.version,patch,
-  modes:Object.keys(modes),quests:normalized[0]};
+  seasonIds:[seasonId],modes:Object.keys(modes),quests:normalized[0]};
+assert.equal((await fetchJSON(seasonURL)).data.id,seasonId,'Season changed during verification');
 const dest = new URL('../src/lightkeeper.json',import.meta.url), temp = new URL(dest.href+'.tmp');
 await writeFile(temp,JSON.stringify(result,null,2)+'\n');
 await rename(temp,dest);

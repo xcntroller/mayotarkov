@@ -214,7 +214,7 @@ function evaluate(quest, context) {
       const details = { excludedQuest:excluded, allowedStatuses:statuses, ...(related ? { questId: requirement.id } : {}), ...(requirement.source ? { source: requirement.source } : {}) };
       const current = recorded.get(requirement.id);
       const satisfies = excluded ? matchesQuestExclusion(statuses,current) : matchesQuestRequirement(statuses,current,allowsFailedAcceptance(quest,related));
-      if (!related && retiredQuestIds(mode).has(requirement.id)) {
+      if (!related && retiredQuestIds(mode,context.seasonId).has(requirement.id)) {
         if (!excluded) add('Current prerequisite unverified. The source lists a retired quest.', 'unknown', {unknownKind:'source',source:requirement.source || quest.url});
         else if (satisfies) add('Your recorded outcome on a retired alternative conflicts with this task.', 'unmet', details);
         continue;

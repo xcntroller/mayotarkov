@@ -2,6 +2,7 @@
   "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=regular",
   "release": "1.213",
   "patch": "https://steamdb.info/patchnotes/25187105/",
+  "seasonIds": ["69e232a764dfe95549003f0f"],
   "modes": [
     "regular",
     "pve",

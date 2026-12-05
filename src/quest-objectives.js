@@ -59,6 +59,7 @@ export function questFacts(raw, feeds) {
     kappaRequired: flag('kappaRequired'),
     lightkeeperRequired: flag('lightkeeperRequired'),
     hasRaidFailureConditions: failures ? failures.length > 0 : null, raidFailureRules: failures,
+    startingKeys: unique((raw.startRewards?.items || []).filter(r => r.count > 0 && feeds.items?.items?.[refId(r.item)]?.types?.includes('keys')).map(r => refId(r.item))),
     neededKeys: (raw.neededKeys || []).map(group => ({ map: mapName(feeds, group.map), itemIds: ids(group.keys) })),
   };
 }
@@ -68,6 +69,21 @@ const itemRoles = {
   useItem: 'use', sellItem: 'sell', buildWeapon: 'build',
   findQuestItem: 'quest-find', giveQuestItem: 'quest-handover', plantQuestItem: 'quest-plant',
 };
+
+// These are equipment actions in the provider schema. Buying a marker, using
+// a trader flare, or assembling a weapon from purchased parts is allowed.
+// A future explicit item-origin condition always takes precedence.
+const raidSupplies = new Set([
+  '5991b51486f77447b112d44f', '5ac78a9b86f7741cca0bbd8d', // MS2000, Signal Jammer
+  '62178c4d4ecf221597654e3d', '62389be94d5d474bf712e709', // red flares
+  '624c0b3340357b5f566e8766', '62389ba9a63f32501b1b4451', // yellow flares
+]);
+export function objectiveItemOrigin(role, itemIds, given) {
+  if (typeof given === 'boolean') return given;
+  if (given != null) return null;
+  if (role === 'build' || (role === 'marker' || role === 'use') && itemIds.length && itemIds.every(id=>raidSupplies.has(id))) return false;
+  return null;
+}
 
 function itemNeeds(raw, feeds) {
   const role = itemRoles[raw.type];
@@ -80,7 +96,7 @@ function itemNeeds(raw, feeds) {
   const itemIds = ids(refs);
   if (!itemIds.length) return [];
   // One count is shared by the entire allowed-item group.
-  const need = { role, itemIds, count: raw.count, foundInRaid: typeof raw.foundInRaid === 'boolean' ? raw.foundInRaid : null };
+  const need = { role, itemIds, count: raw.count, foundInRaid: objectiveItemOrigin(role,itemIds,raw.foundInRaid) };
   for (const field of ['minDurability', 'maxDurability', 'dogTagLevel']) {
     if (Number.isFinite(raw[field])) need[field] = raw[field];
   }

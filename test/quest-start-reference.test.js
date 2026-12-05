@@ -31,10 +31,12 @@ test('each mode retains its original floors, branches and eligibility even when 
   const pve = withQuestStartReference(snapshots.pve);
   const seasonal = withQuestStartReference(snapshots.seasonal);
   assert.equal(bySlug(regular, 'a-helping-hand').level, 20);
-  assert.equal(bySlug(seasonal, 'a-helping-hand').level, null);
+  assert.equal(bySlug(seasonal, 'a-helping-hand').level, 20);
+  assert.match(bySlug(seasonal, 'a-helping-hand').startReference.offerCheck.label,/trader requirement/);
   const collector = bySlug(seasonal, 'collector');
   assert.equal(collector.level, 40);
-  assert.ok(collector.startReference.conflicts.some(c => c.nativeLevel === 40 && c.alternateLevel === 42));
+  assert.deepEqual(collector.startReference.conflicts,[]);
+  assert.ok(collector.startReference.notes.some(n => n.text.includes('Ragman LL4')));
   const hot = bySlug(regular, 'hot-wheels');
   assert.deepEqual(hot.requirements.map(({id,statuses}) => ({id,statuses})), bySlug(snapshots.regular, 'hot-wheels').requirements);
   assert.ok(!hot.startReference.conflicts.length);

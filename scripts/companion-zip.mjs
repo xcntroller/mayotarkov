@@ -3,8 +3,8 @@ import { zipSync } from 'fflate';
 
 export async function buildCompanionZip(root, dist) {
   const app = new URL('companion/',root);
-  const files = ['Start Mayotarkov.cmd','buddy.py','desktop_style.py','capture_windows.py','companion_core.py','stash_choices.py',
-    'local_api.py','journal_link.py','quest_sales.py','eft_log_watch.py','quest_inbox.py','log_sync_window.py','recognition.py','grid_regions.py','raid_badge.py',
+  const files = ['Start Mayotarkov.cmd','check_runtime.py','buddy.py','desktop_style.py','capture_windows.py','companion_core.py','stash_choices.py',
+    'local_api.py','hosted_link.py','journal_link.py','quest_sales.py','eft_log_watch.py','quest_inbox.py','log_sync_window.py','recognition.py','grid_regions.py','raid_badge.py',
     'prepare_templates.py','build_signatures.py','requirements.txt','starter-items.txt','item-signatures.npz','README.md'];
   const templates = JSON.parse(await readFile(new URL('item-templates/manifest.json',app),'utf8'));
   files.push('item-templates/manifest.json',...templates.items.map(row => 'item-templates/' + row.file));

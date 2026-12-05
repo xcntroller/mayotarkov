@@ -37,7 +37,7 @@
       "questInventoryCatalogue": "https://json.tarkov.dev/regular/tasks",
       "guides": "https://tarkovforge.com/story-guide/",
       "boardingUpdate": "https://steamcommunity.com/games/3932890/announcements/detail/712285688032135503",
-      "reviewed": "2026-12-04"
+      "reviewed": "2026-12-05"
     },
     "referenceGuides": [
       "https://escapefromtarkov.fandom.com/wiki/The_Ticket",
@@ -1353,7 +1353,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/678f6eae2ed26c2110cb9909/67bde1dc5678472f2a0e6167",
               "questItemName": "G-Wagon flash drive"
             }
@@ -1398,7 +1398,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/678f6eae2ed26c2110cb9909/67bde1dc5678472f2a0e6167",
               "questItemName": "G-Wagon flash drive"
             }
@@ -1505,7 +1505,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/678fa00a09dd512f7d493bd0/67bde22566ca1d79a202462f",
               "questItemName": "Crashed plane's flight recorder"
             }
@@ -1544,7 +1544,7 @@
               ],
               "count": 1,
               "role": "quest-plant",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "falling-skies/678fa00a09dd512f7d493bd0/67bde22566ca1d79a202462f",
               "questItemName": "Crashed plane's flight recorder"
             }
@@ -1705,7 +1705,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/68fd39472a6fa09d4555bdc8/689b4d39987b304021088e8d",
               "questItemName": "Plane crew transcript"
             }
@@ -1741,7 +1741,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/679cde2cf433587bbd608420/67bde548cf0cc29475092192",
               "questItemName": "Elektronik's flash drive"
             }
@@ -1762,7 +1762,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/679cde2cf433587bbd608420/67bde548cf0cc29475092192",
               "questItemName": "Elektronik's flash drive"
             }
@@ -1781,7 +1781,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/68fd39472a6fa09d4555bdc8/689b4d39987b304021088e8d",
               "questItemName": "Plane crew transcript"
             }
@@ -1822,7 +1822,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/679cdee4ce3a208fee0ad65a/67bde59edb4b617a6c0d69f8",
               "questItemName": "Armored case"
             }
@@ -1846,7 +1846,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "falling-skies/679cdee4ce3a208fee0ad65a/67bde59edb4b617a6c0d69f8",
               "questItemName": "Armored case",
               "condition": "If you choose to give the armored case to Prapor"
@@ -2091,7 +2091,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2c2abcd16d97906a2d2/68dbc04cd700686fbf0d77bd",
               "questItemName": "Bogatyrs patch"
             }
@@ -2116,7 +2116,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2d7ab591bad52125950/68da4fa81ddecb1cc0077aee",
               "questItemName": "Moreman's dogtag"
             }
@@ -2170,7 +2170,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2ddd5ccb3a7be444363/68da51d8f0e86677fe06c9b7",
               "questItemName": "Taran's postcard"
             }
@@ -2208,7 +2208,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2e086e6f96ff175b95d/68da4fe6f0e86677fe06bfe4",
               "questItemName": "Strelets' amulet"
             }
@@ -2262,7 +2262,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2e142b4aa16844f4544/68fd5aa1c85d51c0130623c9",
               "questItemName": "Voevoda's audio recorder"
             }
@@ -2566,7 +2566,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cd72da971ca7fba504335a/68d271fc17de6a40270d5657",
               "questItemName": "Moreman's phone"
             }
@@ -2854,7 +2854,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2c2abcd16d97906a2d2/68dbc04cd700686fbf0d77bd",
               "questItemName": "Bogatyrs patch"
             }
@@ -2873,7 +2873,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2d7ab591bad52125950/68da4fa81ddecb1cc0077aee",
               "questItemName": "Moreman's dogtag"
             }
@@ -2892,7 +2892,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2e086e6f96ff175b95d/68da4fe6f0e86677fe06bfe4",
               "questItemName": "Strelets' amulet"
             }
@@ -2911,7 +2911,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2ddd5ccb3a7be444363/68da51d8f0e86677fe06c9b7",
               "questItemName": "Taran's postcard"
             }
@@ -2930,7 +2930,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "batya/68cad2e142b4aa16844f4544/68fd5aa1c85d51c0130623c9",
               "questItemName": "Voevoda's audio recorder"
             }
@@ -3671,7 +3671,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-unheard/68ec65ef83e462b8d58bd965/68e7d35483bb1cc4ac02d8c7",
               "questItemName": "Hard drive from Rzhevsky's car"
             }
@@ -3726,7 +3726,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-unheard/68ec664b7c14902b2619508d/66acd6702b17692df20144c0",
               "consumed": false
             },
@@ -3736,7 +3736,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-unheard/68ec664b7c14902b2619508d/689b5187665c386d9c007a43"
             }
           ],
@@ -3996,7 +3996,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-unheard/68ec69814fb1c1a2389383ce/67ee77389fcc485cf10615f3",
               "questItemName": "Sliderkey flash drive marked with A.P."
             }
@@ -4063,7 +4063,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-unheard/68ec6a093473fe8fe28b8543/68e7d1be6656898e78015bd9",
               "questItemName": "Decrypted Sliderkey flash drive marked with A.P."
             }
@@ -4151,7 +4151,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-unheard/67e562960f167ed6145e0c93/67ee7680562d5057e60ccc3a",
               "consumed": false
             }
@@ -4181,7 +4181,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-unheard/67e56349cefdf8b088f2edc9/68c14b734a7e0bada00f8fd4",
               "consumed": false
             }
@@ -4278,7 +4278,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "blue-fire/67dbffc1b68b82b75762d7f9/Keys to the device fragment",
               "groupLabel": "Keys to the device fragment",
               "consumed": false
@@ -4289,7 +4289,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "blue-fire/67dbffc1b68b82b75762d7f9/68e638cf85c63c556c0272db",
               "questItemName": "Unknown device fragment"
             }
@@ -4313,7 +4313,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "blue-fire/67dbffc1b68b82b75762d7f9/68e638cf85c63c556c0272db",
               "questItemName": "Unknown device fragment"
             }
@@ -4347,7 +4347,7 @@
               ],
               "count": 1,
               "role": "plant",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "story-shared/lab-server-hacking-device",
               "condition": "If you have not already planted it during Boreas"
             }
@@ -4542,7 +4542,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "blue-fire/68e8da01fdb6719b81d22ab9/68e63b56ad8cba49190ea529",
               "consumed": false
             },
@@ -4552,7 +4552,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "blue-fire/68e8da01fdb6719b81d22ab9/689b52d6886e9848a4085917"
             }
           ],
@@ -4684,7 +4684,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "they-are-already-here/68bc4228fb3735a6fc5897dc/68e96180901b9b10270f1eed"
             }
           ],
@@ -4799,7 +4799,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "they-are-already-here/68e2f43f658e1944967717d6/6811e9119b009e592c07a59e"
             }
           ],
@@ -4925,7 +4925,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "they-are-already-here/68bc5954ea85c1ca2df2c19c/590c2e1186f77425357b6124",
               "consumed": true
             }
@@ -5125,7 +5125,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "they-are-already-here/690413d50750895a590a3bc0/68c721ef980898142c0b3c5a",
               "questItemName": "Station 14-4 KORD Arshavin K. pass (Damaged)"
             }
@@ -5237,7 +5237,7 @@
               ],
               "count": 1,
               "role": "plant",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "they-are-already-here/690b27c818894cbda1b19399/590c621186f774138d11ea29"
             }
           ],
@@ -5270,7 +5270,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "they-are-already-here/690b27c818894cbda1b19399/590c621186f774138d11ea29"
             }
           ]
@@ -5290,7 +5290,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "they-are-already-here/6914d59b1bd36f988e0d95be/68c725b516027530a50f0d4b",
               "questItemName": "Flash drive for ARRS station"
             }
@@ -5322,7 +5322,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "they-are-already-here/6914d59b1bd36f988e0d95be/68c725b516027530a50f0d4b",
               "questItemName": "Flash drive for ARRS station"
             }
@@ -5522,7 +5522,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "accidental-witness/68f0ff6bb0c5f1c1e59ee772/59136e1e86f774432f15d133",
               "consumed": false
             }
@@ -5603,7 +5603,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "accidental-witness/68f118992b0bc88a2b4f1f61/68e960db934bf7b02d005dab",
               "consumed": false
             }
@@ -5629,7 +5629,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "accidental-witness/68f118992b0bc88a2b4f1f61/68e960db934bf7b02d005dab",
               "consumed": false
             }
@@ -5873,7 +5873,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "accidental-witness/68f3c46286136e291b3decea/68e95f4fa4a577e907015787",
               "consumed": false
             }
@@ -5896,7 +5896,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "accidental-witness/68f3c46286136e291b3decea/68e95f4fa4a577e907015787",
               "consumed": false
             }
@@ -5988,7 +5988,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "accidental-witness/68f3c5983d4d0d0bb462815c/688897e094cca0a80b070aed"
             }
           ],
@@ -6096,7 +6096,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-labyrinth/6907cf0a8bade80b86f79c5d/679b9716597ba2ed120c3d3f",
               "consumed": false
             },
@@ -6106,7 +6106,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-labyrinth/6907cf0a8bade80b86f79c5d/679b9819a2f2dd4da9023512",
               "consumed": true
             }
@@ -6353,7 +6353,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-labyrinth/68e4e8b45fae2c907a1c4343/679baace4e9ca6b3d80586b2",
               "consumed": false
             }
@@ -6381,7 +6381,7 @@
               ],
               "count": 1,
               "role": "handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-labyrinth/68ffe3c1a2925d6e5d85cc40/688897992f6b5b76380e6af9"
             }
           ]
@@ -6416,7 +6416,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-labyrinth/68ffd68b52fa44fe7cb35762/68d2fdbbf8817df4690db3d5"
             }
           ],
@@ -6650,7 +6650,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-ticket/67bc7aeb828af7a5f180b291/624c0b3340357b5f566e8766",
               "condition": "If you gave the armored case to Prapor in Falling Skies",
               "consumed": true
@@ -6745,7 +6745,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-ticket/67bc885febc1b9a2446146c2/67bdea3ecf0cc29475092196",
               "questItemName": "Experimental signal jammer"
             }
@@ -6768,7 +6768,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "the-ticket/67bc886390e71643f037a60f/5c94bbff86f7747ee735c08f"
             }
           ]
@@ -6856,7 +6856,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-ticket/67bc9970a23671dbdd023d3a/67bdf097600629c8f20322e5",
               "questItemName": "TerraGroup Labs master keycard",
               "condition": "If you agreed to work with Mr. Kerman"
@@ -6988,7 +6988,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "the-ticket/67bca0d332f7486973bcabbb/67c0324acc87f341720274b6",
               "questItemName": "RFID keycard encryption device",
               "condition": "If you agreed to work with Mr. Kerman"
@@ -7628,7 +7628,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "boreas/69e7713495d0cd5e8bea7be6/590c2e1186f77425357b6124",
               "consumed": true
             }
@@ -7734,7 +7734,7 @@
               ],
               "count": 1,
               "role": "quest-find",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "boreas/69b2b139114270cbf48bcff4/699f09767852da66a7003061",
               "questItemName": "AMG-10 hydraulic fluid"
             }
@@ -7755,7 +7755,7 @@
               ],
               "count": 1,
               "role": "quest-handover",
-              "foundInRaid": null,
+              "foundInRaid": true,
               "batchId": "boreas/69b2b139114270cbf48bcff4/699f09767852da66a7003061",
               "questItemName": "AMG-10 hydraulic fluid"
             }
@@ -7927,7 +7927,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "boreas/69ba8edc64dd474d456ab839/69bb3e54d6c67f6265004ab9",
               "consumed": false
             }
@@ -8106,7 +8106,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "boreas/69bab56d31d685e0bb03223d/69a0174087a75d2cbd0842e8"
             }
           ]
@@ -8126,7 +8126,7 @@
               ],
               "count": 1,
               "role": "plant",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "boreas/69bab56d31d685e0bb03223d/69a0174087a75d2cbd0842e8"
             }
           ],
@@ -8259,7 +8259,7 @@
               ],
               "count": 1,
               "role": "plant",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "story-shared/lab-server-hacking-device",
               "condition": "If you have not already planted it during Blue Fire"
             }
@@ -8531,7 +8531,7 @@
               ],
               "count": 1,
               "role": "find",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "boreas/69bbfe997ac0792bddc9e8f8/67ab3d4b83869afd170fdd3f",
               "condition": "If you use the frozen hatch to reach the bridge"
             }
@@ -8565,7 +8565,7 @@
               ],
               "count": 1,
               "role": "use",
-              "foundInRaid": null,
+              "foundInRaid": false,
               "batchId": "boreas/69bbfe997ac0792bddc9e8f8/67ab3d4b83869afd170fdd3f",
               "condition": "If you use the frozen hatch to reach the bridge"
             }

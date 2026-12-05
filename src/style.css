@@ -132,6 +132,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .craft-ledger tbody small{padding-left:3px;color:var(--muted)}
 .craft-ledger td:last-child{color:var(--green);font:400 .84rem var(--mono);padding-right:0}
 .site-footer{display:flex;justify-content:space-between;align-items:center;color:#a6ac9c;padding-block:12px 20px;font-size:.78rem}
+.site-footer .release-version{margin-left:.3em;font:400 .72rem var(--mono);color:var(--muted)}
 .site-footer button{font:inherit;color:inherit;text-decoration:underline;text-underline-offset:.24em}
 .modal{background:var(--panel);color:var(--text);border:1px solid #494a40;border-radius:8px;padding:0;width:min(560px,calc(100% - 24px));max-height:85dvh;box-shadow:0 20px 80px #0009}
 .modal::backdrop{background:#080a08b8;backdrop-filter:blur(3px)}

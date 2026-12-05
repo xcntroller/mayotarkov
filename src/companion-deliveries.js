@@ -32,7 +32,7 @@ export function createDeliveryJournal({current,commit}) {
   function matches(ctx,state,stream) {
     return Boolean(ctx && !ctx.readOnly && streamId(stream) && state.companionStreamId === stream);
   }
-  async function receive(inbox,{ctx,batchId,streamId:stream,eftProfile:source,isCurrent}) {
+  async function receive(inbox,{ctx,batchId,streamId:stream,eftProfile:source,isCurrent,requireMarker=false}) {
     if (!streamId(batchId) || !eftProfile(source) || source !== inbox?.profile || !isCurrent()) return {acked:false};
     const result = await commit(ctx.characterKey,state=>{
       if (!isCurrent() || !matches(current(),state,stream)) return null;
@@ -40,6 +40,7 @@ export function createDeliveryJournal({current,commit}) {
       const plan = planInbox(ctx,state,inbox,{profile:source});
       if (!state.questInboxProfile) plan.patch.questInboxProfile = source;
       if (needsReview(plan)) plan.patch.companionReview = [...state.companionReview,{id:batchId,stream,inbox}];
+      else if (requireMarker) plan.patch.companionReview = [...state.companionReview,{id:batchId,stream,settled:true}];
       return plan;
     });
     return {acked:Boolean(result)};

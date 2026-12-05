@@ -2,6 +2,7 @@
 from queue import Empty, Queue
 import threading
 import time
+import uuid
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -11,8 +12,8 @@ POLL_SECONDS = 1.0
 
 
 def _service(directory):
-    from local_api import LocalAPI
-    return LocalAPI(directory)
+    from hosted_link import HostedLink
+    return HostedLink(directory)
 
 
 def _active(status):
@@ -73,6 +74,8 @@ class JournalLink:
                     from local_api import PRODUCTION_ORIGIN
                     origin = argument or PRODUCTION_ORIGIN
                     value = service.new_code(origin)
+                elif action == "host-pair":
+                    service.pair_host(*argument)
                 elif action == "cancel":
                     service.clear_code()
                     incoming.put(("clear",None))
@@ -99,7 +102,11 @@ class JournalLink:
                         loaded = stamp
                 elif not stamp:
                     loaded = None
+                if action == "poll" and hasattr(service,"poll_host"):
+                    service.poll_host()
             except (ValueError,OSError) as exc:
+                if action == "host-pair":
+                    incoming.put(("host-failed",argument[2]))
                 incoming.put(("problem",str(exc)))
                 if action == "poll" or service is None:
                     previous_status = False
@@ -127,6 +134,12 @@ class JournalLink:
             if event == "state":
                 self.service, self.status = value
                 active = _active(self.status)
+                hosted_attempt = self.app.config.get("pendingHostedPair")
+                confirmed = self.status.get("confirmedPair") or {}
+                if hosted_attempt and active and confirmed.get("attempt") == hosted_attempt and confirmed.get("stream") == active["streamId"]:
+                    self.app.config.pop("pendingHostedPair",None)
+                    self.prefer_link()
+                    self.commands.put(("reload",None))
                 attempt = self.app.config.get("pendingJournalPair")
                 if attempt and attempt != self.status.get("codeAttempt"):
                     # Code expiry, cancellation and another already-active stream are not
@@ -162,6 +175,10 @@ class JournalLink:
                 self.follow_code = False
             elif event == "clear":
                 self.code = ""
+            elif event == "host-failed":
+                if self.app.config.get("pendingHostedPair") == value:
+                    self.app.config.pop("pendingHostedPair",None)
+                    self.app.save_preferences()
             elif event == "problem":
                 self.issue = value
                 self.waiting = False
@@ -199,6 +216,7 @@ class JournalLink:
 
     def prefer_file(self):
         self.prefer = self.follow_code = False
+        self.app.config.pop("pendingHostedPair",None)
         self.app.config.pop("pendingJournalPair",None)
         self.applied = self.ready = None
         self.app.config["journalSource"] = "file"
@@ -236,11 +254,28 @@ class JournalLink:
         self.use.pack(side="left")
         self.unlink = ttk.Button(row,text="Unpair…",command=self.revoke)
         self.unlink.pack(side="left",padx=6)
-        ttk.Separator(box).pack(fill="x",pady=(0,12))
-        ttk.Label(box,text="Pair a web journal",style="Section.TLabel").pack(anchor="w")
-        ttk.Label(box,text="Enter this code on the website under Journal → Desktop companion.",wraplength=480).pack(anchor="w",pady=(3,6))
+        tabs = ttk.Notebook(box)
+        tabs.pack(fill="both",expand=True)
+        hosted = ttk.Frame(tabs,padding=12)
+        local = ttk.Frame(tabs,padding=12)
+        tabs.add(hosted,text="Hosted journal")
+        tabs.add(local,text="Same-PC pairing")
+        ttk.Label(hosted,text="Get a device code in your site’s Journal → Desktop companion.",wraplength=460).pack(anchor="w")
+        ttk.Label(hosted,text="Site address").pack(anchor="w",pady=(10,2))
+        self.host_url = ttk.Entry(hosted,width=46)
+        self.host_url.pack(fill="x")
+        self.host_url.insert(0,self.app.config.get("hostedSite",""))
+        ttk.Label(hosted,text="Device code").pack(anchor="w",pady=(8,2))
+        host_row = ttk.Frame(hosted)
+        host_row.pack(fill="x")
+        self.host_code = ttk.Entry(host_row,width=21)
+        self.host_code.pack(side="left")
+        self.host_button = ttk.Button(host_row,text="Connect to site",command=self.connect_host,style="Primary.TButton")
+        self.host_button.pack(side="left",padx=8)
+        self.host_code.bind("<Return>",lambda _:self.connect_host())
+        ttk.Label(local,text="Enter this code on the website under Journal → Desktop companion.",wraplength=480).pack(anchor="w",pady=(3,6))
         self.code_var = tk.StringVar(pop)
-        code_row = ttk.Frame(box)
+        code_row = ttk.Frame(local)
         code_row.pack(fill="x")
         self.code_button = ttk.Button(code_row,text="Get pairing code",command=self.get_code,style="Primary.TButton")
         self.code_button.pack(side="left")
@@ -249,14 +284,32 @@ class JournalLink:
         self.cancel = ttk.Button(code_row,text="Cancel code",command=lambda:self.request("cancel"))
         self.cancel.pack(side="left")
         self.notice = tk.StringVar(pop)
-        ttk.Label(box,textvariable=self.notice,style="Muted.TLabel",wraplength=475).pack(anchor="w",pady=(5,12))
-        ttk.Label(box,text="Local development origin (optional)",style="Muted.TLabel").pack(anchor="w")
-        self.site = ttk.Entry(box,width=45)
+        ttk.Label(local,textvariable=self.notice,style="Muted.TLabel",wraplength=475).pack(anchor="w",pady=(5,12))
+        ttk.Label(local,text="Local development origin (optional)",style="Muted.TLabel").pack(anchor="w")
+        self.site = ttk.Entry(local,width=45)
         self.site.pack(fill="x")
         self.site.insert(0,self.app.config.get("pairingOrigin",""))
         self.stream_ids = []
         self._painted = None
         self.paint()
+
+    def connect_host(self):
+        from hosted_link import site_url
+        try:
+            site = site_url(self.host_url.get())
+        except ValueError as exc:
+            self.issue = str(exc)
+            self.paint()
+            return
+        code = self.host_code.get().strip()
+        if not code:
+            self.host_code.focus_set()
+            return
+        attempt = str(uuid.uuid4())
+        self.host_code.delete(0,"end")
+        self.app.config.update(hostedSite=site,pendingHostedPair=attempt,journalApiEnabled=True)
+        self.app.save_preferences()
+        self.request("host-pair",(site,code,attempt))
 
     def get_code(self):
         origin = self.site.get().strip()
@@ -304,13 +357,17 @@ class JournalLink:
         if self.issue:
             summary = "Connection issue · " + self.issue
         elif not active:
-            summary = "No journal paired. Your character will appear here when the browser shares it."
+            revoked = next((s.get("hostIssue") for s in self.status.get("streams",()) if s.get("hostIssue") and not s.get("paired")),None)
+            summary = revoked or "No journal paired. Connect a hosted site or pair a browser on this PC."
         elif not self.prefer:
             summary = "A character file is open. Choose a paired journal to use its latest update."
         else:
             title = active.get("profileName") or "Journal"
             summary = (f"{title} · Revision {active['revision']}" if active.get("revision") else f"{title} · Waiting for the first character update")
-            summary += f"\n{active.get('pendingBatches',0)} batches awaiting the journal · {active.get('ackedBatches',0)} acknowledged"
+            issue = active.get("hostIssue") if active.get("hosted") else self.status.get("listenerIssue")
+            if issue:
+                summary += "\n" + issue
+            summary += f"\n{active.get('pendingBatches',0)} awaiting the journal · {active.get('ackedBatches',0)} acknowledged"
         self.summary.set(summary)
         self.code_var.set(self.code)
         expiry = self.status.get("codeExpiresAt") or 0
@@ -320,6 +377,7 @@ class JournalLink:
         else:
             self.notice.set("Each code pairs one browser journal and expires in five minutes.")
         state = "normal" if not self.waiting else "disabled"
+        self.host_button.configure(state=state)
         self.code_button.configure(state=state)
         self.cancel.configure(state=state if self.code else "disabled")
         self.use.configure(state=state if options else "disabled")
@@ -329,6 +387,7 @@ class JournalLink:
         if self.window:
             self.window.destroy()
             self.window = None
+            self.host_url = self.host_code = self.host_button = None
             self.summary = self.code_var = self.notice = None
             self.streams = self.use = self.unlink = self.site = self.code_button = self.code_field = self.cancel = None
 

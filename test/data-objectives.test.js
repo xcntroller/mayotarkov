@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { objectiveFacts, questFacts } from '../src/quest-objectives.js';
+import { objectiveFacts, objectiveItemOrigin, questFacts } from '../src/quest-objectives.js';
 import { MODES, questMapFile, snapshotFile } from '../src/modes.js';
 
 for (const mode of Object.keys(MODES)) {
@@ -12,7 +12,7 @@ for (const mode of Object.keys(MODES)) {
     const quests = new Map(data.quests.map(q => [q.slug, q]));
     const items = new Set(data.items.map(item => item.id));
     assert.ok(Date.parse(data.source.questUpdatedAt));
-    assert.equal(data.source.questSchema, 4);
+    assert.equal(data.source.questSchema, 5);
     assert.equal(data.traderLevelFloors['54cb50c76803fa8b248b4571'][2], mode === 'seasonal' ? 0 : 6);
     const grants = data.quests.flatMap(q => q.traderUnlockRewards.map(reward => [q.id, reward.traderId, reward.stage]));
     const expected = [['5d2495a886f77425cd51e403', '5c0647fdd443bc2504c2d371', 'finish']];
@@ -150,4 +150,15 @@ test('a changed pickup description can use a new assignment under the same game 
   const objective = { id: '5b478f6886f774464201225a', type: 'findQuestItem', possibleLocations: [{ map: 'shore' }] };
   const feeds = { maps_en: { 'shore Name': 'Shoreline' } };
   assert.deepEqual(objectiveFacts(objective, feeds, 'Locate and obtain the chemical container on Shoreline').maps, ['Shoreline']);
+});
+
+test('equipment actions keep explicit and unknown acquisition rules intact', () => {
+  const marker = '5991b51486f77447b112d44f';
+  assert.equal(objectiveItemOrigin('marker', [marker]), false);
+  assert.equal(objectiveItemOrigin('marker', [marker], true), true);
+  assert.equal(objectiveItemOrigin('marker', [marker], 'unexpected'), null);
+  assert.equal(objectiveItemOrigin('use', [marker, 'unverified-supply']), null);
+  assert.equal(objectiveItemOrigin('handover', [marker]), null);
+  assert.equal(objectiveItemOrigin('build', ['weapon']), false);
+  assert.equal(objectiveItemOrigin('build', ['weapon'], true), true);
 });

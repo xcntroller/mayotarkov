@@ -17,10 +17,11 @@ async function feed(prefix, name) {
 
 const raw = await Promise.all(Object.keys(MODES).map(async mode => {
   const prefix = 'https://json.tarkov.dev/' + providerMode(mode) + '/';
-  const [stations, language, season] = await Promise.all([
-    feed(prefix, 'hideout'), feed(prefix, 'hideout_en'), mode === 'seasonal' ? feed(prefix, 'season') : null,
+  const season = mode === 'seasonal' ? await feed(prefix, 'season') : null;
+  const [stations, language] = await Promise.all([
+    feed(prefix, 'hideout'), feed(prefix, 'hideout_en'),
   ]);
-  if (mode === 'seasonal' && !season.data.id) throw new Error('Seasonal hideout catalogue lacks a season ID.');
+  if (mode === 'seasonal' && (!season.data.id || (await feed(prefix, 'season')).data.id !== season.data.id)) throw new Error('Season changed during hideout refresh.');
   return { mode, stations: stations.data, language: language.data,
     source: hideoutSource(mode, stations.updatedAt, language.updatedAt, season?.data.id) };
 }));

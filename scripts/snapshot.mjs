@@ -57,4 +57,6 @@ async function generate(mode) {
     + snapshot.skills.length + ' skills, ' + snapshot.crafts.length + ' crafts. Source updated ' + snapshot.source.updatedAt);
 }
 
-for (const mode of Object.keys(MODES)) await generate(mode);
+const requested = process.argv.slice(2);
+if (requested.some(mode => !Object.hasOwn(MODES, mode))) throw new Error('Choose regular, pve or seasonal.');
+for (const mode of requested.length ? new Set(requested) : Object.keys(MODES)) await generate(mode);

@@ -6,9 +6,19 @@ from queue import Queue
 import sys
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import capture_windows as native
+
+
+class HotkeyPosition(unittest.TestCase):
+    def test_empty_price_message_samples_the_pointer_before_tk_dispatch(self):
+        with patch.object(native, "cursor", return_value=(-972,374)) as live:
+            self.assertEqual(native._hotkey_point("price", (0,0)), (-972,374))
+            self.assertEqual(native._hotkey_point("price", (414,98)), (414,98))
+            self.assertEqual(native._hotkey_point("stash", (0,0)), (0,0))
+            live.assert_called_once_with()
 
 
 @unittest.skipUnless(os.name=="nt","Real Windows desktop APIs required.")

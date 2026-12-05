@@ -1,3 +1,7 @@
+import { characterKey as storedCharacterKey, isBackupKey, profilePrefix, readBackup } from './profile-backup.js';
+import { createHostedProfile } from './hosted-profile.js';
+import { bindVault, paintVault } from './profile-vault.js';
+import { createHostedCompanion, paintHostedLink } from './hosted-companion.js';
 import { isShopRewardStorageKey, readShopRewards, recordShopReward } from './shop-rewards.js';
 import { mergeObjectiveCounts, normalizeObjectiveCounts } from './objective-progress.js';
 import { editsStoryBranch, mergeStoryProgress, normalizeStoryChoices, storyProfileMode } from './story-choices.js';
@@ -29,20 +33,22 @@ import { paintCompanionApi } from './companion-api-view.js';
 import { companionSnapshot } from './companion-snapshot.js';
 import { bindDeliveryReview, createDeliveryJournal, heldDeliveries, streamId } from './companion-deliveries.js';
 import { createLogSync } from './log-sync.js';
+import { questKeyGrants } from './quest-keys.js';
 import { normalizeKeyLootRuns } from './key-loot-journal.js';
 import { eftProfile } from './companion-inbox.js';
 import { manualQuestTimes, recordManualQuestTimes, normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
 import { renderLogSync, bindLogSync } from './log-sync-view.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
 
+const releaseVersion = document.querySelector('meta[name="application-version"]')?.content;
+const buildId = document.querySelector('meta[name="application-build"]')?.content;
 const shell = document.querySelector('#shell');
 const dialog = document.querySelector('#dialog');
-const profilePrefix = 'tarkov-buddy.profile.v1';
 const preferenceKey = 'tarkov-buddy.mode.v1';
 const unsavedProfiles = new Map();
 const deferredProfiles = new Set();
 const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
-const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys'];
+const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys','receivedQuestKeys'];
 const navigation = [
   ['dashboard','Journal'], ['quests','Quests'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
   ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle']
@@ -63,12 +69,36 @@ const companionBridge = createPackLink({
 const apiContext = () => data && !pendingMode && !storageFailed ? context() : null;
 const apiCommit = (key,plan) => commitQuestLog(key,plan,true);
 const deliveryJournal = createDeliveryJournal({current:apiContext,commit:apiCommit});
-const companionApi = createCompanionApi({current:apiContext,
+const companionApi = createCompanionApi({current:()=>hostedProfile.status().hosted ? null : apiContext(),
   latest:() => data && !pendingMode && !storageFailed ? context(readProfile()) : null,
   snapshot:companionSnapshot,receive:deliveryJournal.receive,acknowledged:deliveryJournal.acknowledged,
   changed:status => paintCompanionApi(content,status),
 });
+function reloadHostedJournal(keys) {
+  if (!data || pendingMode) return;
+  if (keys.includes(storageKey)) {
+    state=readProfile();
+    if (dialog.open && overlay==='setup' && state.faction && state.edition) dialog.close();
+    queueCompanion();
+  }
+  if (keys.length) preserveInteraction(content,renderPage);
+}
+function journalLocks(scopes,work) {
+  const keys=[...new Set(scopes)].sort();
+  const run=index=>index===keys.length || !window.navigator.locks ? work() : window.navigator.locks.request(keys[index]+'.journal-write',()=>run(index+1));
+  return run(0);
+}
+const hostedProfile=createHostedProfile({installed:reloadHostedJournal,
+  canInstall:()=>!unsavedProfiles.size && (!dialog.open || ['setup','vault'].includes(overlay)),lockJournals:journalLocks,
+  changed:status=>{
+    paintVault(dialog.querySelector('[data-vault]'),status);
+    paintHostedLink(content,status,hostedCompanion.status(),isSeasonReadOnly());
+    const badge=shell.querySelector('[data-host-conflict]'); if (badge) badge.hidden=status.phase!=='conflict';
+  }});
+const hostedCompanion=createHostedCompanion({host:hostedProfile,current:apiContext,snapshot:companionSnapshot,deliveries:deliveryJournal,
+  changed:status=>paintHostedLink(content,hostedProfile.status(),status,isSeasonReadOnly())});
 function queueCompanion() {
+  hostedCompanion.queue();
   companionBridge.queue();
   companionApi.queue();
 }
@@ -104,11 +134,12 @@ function context(journal = state) {
   let hideout;
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   return {route: currentRoute, mode, data, state:journal, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
-    characterKey:key,companionBridge,companionApi,ensureCompanionStream:() => ensureCompanionStream(key),
+    characterKey:key,companionBridge,companionApi,hostedProfile,hostedCompanion,openVault:()=>showOverlay('vault'),ensureCompanionStream:() => ensureCompanionStream(key),
     bindCompanionReview:container => bindDeliveryReview(context(),container,deliveryJournal.resolve),unlockParams:params,recordShoppingBuild,
     get shopRewards() { return claimedShopRewards ??= readShopRewards(); },
     setShopReward(id,claimed) {
       if (!recordShopReward(id,claimed)) return false;
+      hostedProfile.queue();
       claimedShopRewards = readShopRewards();
       return true;
     },
@@ -274,6 +305,8 @@ async function switchMode(target, remember = true) {
   }
   pendingMode = '';
   companionApi.activate();
+  hostedCompanion.reset();
+  void hostedCompanion.poll();
   renderPage();
   if (data) { promptForProfile(); void sync(); }
 }
@@ -290,13 +323,12 @@ function go(route) {
   else location.hash = route;
 }
 function readProfile(fallback) {
-  const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
-    ownedKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
-    seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
+    ownedKeys:[],receivedQuestKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
+    seasonalNoFlea:null, trackedQuests:[],
     [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, clearedQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
-    watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
+    watchlist:[]
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
@@ -347,6 +379,7 @@ function readProfile(fallback) {
     }
     if (typeof saved.name === 'string' && saved.name.trim()) initial.name = saved.name.trim().slice(0,30);
   } catch { return fallback || initial; }
+  Object.assign(initial,questKeyGrants(data.quests,initial));
   return initializeTraderCalibrations(data,initial);
 }
 function applyProfileChange(latest, previous, patch) {
@@ -419,7 +452,7 @@ function applyProfileChange(latest, previous, patch) {
 }
 function update(patch, traderMeasurements) {
   const previous = state;
-  if ((previous.companionStreamId || typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
+  if ((hostedProfile.status().authenticated || previous.companionStreamId || typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
     const key = storageKey;
     return window.navigator.locks.request(key + '.journal-write',() => {
       if (key === storageKey && !pendingMode) saveChange(previous,patch,traderMeasurements);
@@ -459,6 +492,7 @@ function saveProfile(onlySkillLevels = false) {
   const previouslyFailed = storageFailed;
   try {
     localStorage.setItem(storageKey,JSON.stringify(state));
+    hostedProfile.queue();
     unsavedProfiles.delete(storageKey);
     storageFailed = false;
   } catch {
@@ -493,6 +527,7 @@ async function commitQuestLog(key, makePlan, durableOnly = false) {
     if (plan.rows?.some(row => row.action === 'apply')) next.raidReport = updateRaidReport(data,latest,next,'log');
     // Keep progress and replay receipts together. Failed storage leaves the journal untouched.
     localStorage.setItem(key,JSON.stringify(next));
+    hostedProfile.queue();
     state = next;
     storageFailed = false;
     unsavedProfiles.delete(key);
@@ -517,13 +552,13 @@ function renderShell() {
       <label class="mode-control"><span>Mode</span><select data-mode-select aria-label="Game mode">${Object.entries(MODES).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select>${icon('chevron-down',13)}</label>
       <div class="raid-clock" title="Current in-game raid times"><span>Raid time</span><div class="clock-times" aria-label="Tarkov raid times"></div></div>
       <div class="head-tools"><button class="global-search" data-overlay="search" aria-label="Search Mayotarkov">${icon('search',17)}<span>Search</span><kbd>Ctrl K</kbd></button>
-      <button class="profile-btn" data-overlay="profile" aria-label="Open local profile">${icon('user-round',16)}<span class="profile-name"></span>${icon('chevron-down',13)}</button>
+      <button class="profile-btn" data-overlay="profile" aria-label="Open character profile">${icon('user-round',16)}<span class="profile-name"></span>${icon('chevron-down',13)}</button><button class="btn" data-host-conflict data-overlay="vault" hidden>Resolve journal copies</button>
       <button class="nav-toggle icon-btn" data-nav-toggle aria-controls="tool-nav" aria-expanded="false" aria-label="Toggle tools menu">${icon('menu',22)}<span class="nav-toggle-label">Tools</span></button></div>
     </div>
     <nav id="tool-nav" aria-label="Companion tools"><div class="nav-inner">${navigation.map(([id,label]) => `<a data-nav="${id}" href="#${id}">${label}</a>`).join('')}</div></nav>
   </header>
   <main id="content" class="page" tabindex="-1"></main>
-  <footer class="site-footer"><span>Mayotarkov</span><button data-overlay="source">Sources &amp; data</button></footer>`;
+  <footer class="site-footer"><span>Mayotarkov${releaseVersion && releaseVersion !== 'development' ? ` <small class="release-version">v${esc(releaseVersion)}</small>` : ''}</span><button data-overlay="source">Sources &amp; data</button></footer>`;
   shell.setAttribute('aria-busy','false');
   content = document.querySelector('#content');
   drawClock();
@@ -649,7 +684,7 @@ function showOverlay(kind, traderId, traderMetric) {
   overlay = kind;
   let traderFocus;
   dialog.className = 'modal modal-'+kind;
-  const titles = {setup:'Set up your character',search:'Search Mayotarkov',profile:'Local profile',item:'Item details',source:'Sources & data','log-sync':'Game log sync'};
+  const titles = {setup:'Set up your character',search:'Search Mayotarkov',profile:'Character profile',vault:'Journal backups',item:'Item details',source:'Sources & data','log-sync':'Game log sync'};
   dialog.setAttribute('aria-label',titles[kind]);
   if (kind === 'setup') {
     const characterKey = storageKey;
@@ -657,7 +692,7 @@ function showOverlay(kind, traderId, traderMetric) {
     dialog.innerHTML = `<div class="dialog-pad setup-sheet"><div class="setup-mode">${icon('user-round',16)} ${esc(data.source.season?.name || MODES[mode])}</div>
       <h2>Set up your character</h2>
       <form id="profile-setup">${characterFields({required:true})}
-        <div class="setup-actions"><button class="btn primary" type="submit">Save character</button><button class="btn" type="button" data-defer-setup>Set up later</button></div>
+        <div class="setup-actions"><button class="btn primary" type="submit">Save character</button><button class="btn" type="button" data-defer-setup>Set up later</button><button class="btn" type="button" data-open-vault>Recover a journal</button></div>
       </form></div>`;
     const form = dialog.querySelector('form');
     bindCharacterFields(form,original);
@@ -673,6 +708,12 @@ function showOverlay(kind, traderId, traderMetric) {
       dialog.close();
       promptForProfile();
     });
+  }
+  if (kind === 'vault') {
+    dialog.innerHTML=`${closeButton()}<section class="dialog-pad profile-vault" data-vault></section>`;
+    bindVault(dialog.querySelector('[data-vault]'),{host:hostedProfile,exportLocal:()=>readBackup(localStorage,unsavedProfiles),
+      afterRestore:reloadHostedJournal,canRestore:()=>!unsavedProfiles.size,
+      restoreLock:(scopes,fn)=>journalLocks(scopes.map(storedCharacterKey),fn)});
   }
   if (kind === 'item') fillItem();
   if (kind === 'log-sync') fillLogSync();
@@ -727,7 +768,7 @@ function showOverlay(kind, traderId, traderMetric) {
           placeholder="Unknown" value="${esc(standing.value ?? '')}" data-baseline="${esc(standing.automatic ?? '')}" data-original="${esc(standing.value ?? '')}" ${locked}></label>` : ''}</div></div>`;
     }).join('');
     dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>${MODES[mode]} character</h2>
-      <p>Saved in this browser for ${esc(data.source.season?.name || MODES[mode])}.</p>
+      <div class="rb-actions"><button type="button" class="btn" data-open-vault>Journal backups</button></div>
       <form id="profile-form">
         <label>Operator name<input name="name" ${locked} value="${esc(state.name)}" required maxlength="30" autocomplete="off"></label>
         <label>Character level<input type="number" name="level" min="1" max="79" step="1" required ${locked} value="${state.level}"></label>
@@ -818,7 +859,7 @@ function fillSource() {
   if (mode === 'seasonal') feeds.push(['season','Season rules']);
   const refreshing = syncGeneration === generation;
   dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2>
-    <dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>
+    <dl class="source-details">${buildId ? `<div><dt>Release build</dt><dd>v${esc(releaseVersion)} · <code>${esc(buildId)}</code></dd></div>` : ''}<div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>
       ${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}
       <div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div>
       <div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div>
@@ -894,6 +935,7 @@ async function sync(force = false) {
 }
 shell.addEventListener('change', e => {
   if (e.target.matches('[data-mode-select]')) void switchMode(e.target.value);
+  if (e.target.matches('[data-quest-view]') && Object.hasOwn(questTabs,e.target.value)) navigateHash(questLink(e.target.value));
 });
 shell.addEventListener('click', e => {
   const el = e.target.closest('button,a');
@@ -908,6 +950,7 @@ shell.addEventListener('click', e => {
 });
 dialog.addEventListener('click', e => {
   const el = e.target.closest('button');
+  if (el?.hasAttribute('data-open-vault')) {showOverlay('vault');return;}
   if (el?.hasAttribute('data-dismiss') || e.target === dialog && (e.clientX < dialog.getBoundingClientRect().left || e.clientX > dialog.getBoundingClientRect().right || e.clientY < dialog.getBoundingClientRect().top || e.clientY > dialog.getBoundingClientRect().bottom)) {
     if (overlay === 'setup') deferSetup();
     dialog.close();
@@ -948,6 +991,7 @@ document.addEventListener('error', e => {
   if (e.target instanceof HTMLImageElement && !e.target.closest('.progress-thumb')) e.target.style.visibility = 'hidden';
 },true);
 window.addEventListener('storage', e => {
+  if (isBackupKey(e.key) || e.key===null) hostedProfile.queue();
   if (companionApi.isStorageKey(e.key) || e.key === null) companionApi.activate();
   if ((isShopRewardStorageKey(e.key) || e.key === null) && data && !pendingMode) {
     preserveInteraction(content,renderPage);
@@ -977,6 +1021,9 @@ window.addEventListener('hashchange',event => {
 });
 renderShell();
 await switchMode(linkedMode() || preferredMode(),Boolean(linkedMode()));
+void hostedProfile.detect().then(()=>hostedCompanion.poll());
+setInterval(()=>{if (!document.hidden && hostedProfile.status().authenticated) void hostedProfile.flush();},30_000);
+setInterval(()=>{if (!document.hidden) void hostedCompanion.poll();},8_000);
 setInterval(drawClock, 5000);
 let lastAttempt = Date.now();
 function refreshIfDue() {
@@ -997,6 +1044,6 @@ function refreshIfDue() {
 }
 setInterval(refreshIfDue, 60000);
 document.addEventListener('visibilitychange',() => {
-  if (!document.hidden) companionApi.activate();
+  if (!document.hidden) {companionApi.activate();void hostedProfile.detect().then(()=>hostedCompanion.poll());}
   refreshIfDue();
 });

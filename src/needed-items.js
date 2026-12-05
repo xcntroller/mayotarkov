@@ -16,7 +16,7 @@ import { remainingHideoutMaterials } from './hideout-progress.js';
 const pageSize = 24;
 const choicePage = 20;
 const number = new Intl.NumberFormat('en-US');
-const firLabels = {required:'FiR required', unrestricted:'No FiR requirement', unknown:'FiR unconfirmed'};
+const firLabels = {required:'FiR required', unrestricted:'No FiR requirement', quest:'Quest inventory', unknown:'FiR unconfirmed'};
 const roleLabels = {
   find:'Find', handover:'Hand over', plant:'Place', marker:'Mark', use:'Use', sell:'Sell', build:'Base for a modified build',
   'quest-find':'Find quest item', 'quest-handover':'Hand over quest item', 'quest-plant':'Place quest item', 'quest-use':'Use quest item'
@@ -25,6 +25,9 @@ const isFind = role => role === 'find' || role === 'quest-find';
 const isDelivery = role => ['handover','quest-handover','plant','quest-plant','marker'].includes(role);
 const normalize = text => String(text ?? '').toLowerCase().trim();
 const firOf = value => value === true ? 'required' : value === false ? 'unrestricted' : 'unknown';
+// Fixed-spawn quest objects use the game's separate quest inventory. The
+// missing market-item flag does not make their stash origin an open question.
+const displayFir = row => row.fir === 'unknown' && row.need.role.startsWith('quest-') ? 'quest' : row.fir;
 const kindOf = quest => quest.kind || 'side';
 const sources = {all:'All sources', quests:'All quests', side:'Side tasks', story:'Story chapters', event:'Event tasks', hideout:'Hideout construction'};
 function scopeChoices(kind) {
@@ -53,7 +56,7 @@ function currentView(ctx) {
   return view;
 }
 
-function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
+function questScope(quest, state, statuses, mode, eod, byId, storySupported, seasonId) {
   if (['complete','failed'].includes(statuses.get(quest.id))) return null;
   const faction = ['USEC','BEAR'].includes(quest.faction) ? quest.faction : '';
   if (faction && state.faction && faction !== state.faction) return null;
@@ -77,12 +80,12 @@ function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
     }
   }
   if (faction && !state.faction && statuses.get(quest.id) !== 'active') return faction + ' only';
-  if (statuses.get(quest.id) !== 'active' && excludes.some(g => !retiredQuestIds(mode).has(g.id) && !['complete','failed'].includes(statuses.get(g.id)))) return 'Alternative quest route';
+  if (statuses.get(quest.id) !== 'active' && excludes.some(g => !retiredQuestIds(mode,seasonId).has(g.id) && !['complete','failed'].includes(statuses.get(g.id)))) return 'Alternative quest route';
   return editionRule;
 }
 
 // A later task can depend on one exclusive handover several quests back in the chain.
-export function questScopes(quests, state, statuses, mode, storySeasonVerified = false, availability) {
+export function questScopes(quests, state, statuses, mode, storySeasonVerified = false, availability, seasonId) {
   const storySupported = mode === 'regular' || mode === 'pve' || mode === 'seasonal' && storySeasonVerified;
   const byId = new Map(quests.map(q => [q.id,q]));
   const { value:eod } = eodQuestEntitlement(state,byId,statuses,mode);
@@ -92,7 +95,7 @@ export function questScopes(quests, state, statuses, mode, storySeasonVerified =
     if (visiting.has(quest.id)) return '';
     visiting.add(quest.id);
     let label = ['failed','unavailable'].includes(availability?.get(quest.id)?.status) ? null
-      : questScope(quest,state,statuses,mode,eod,byId,storySupported);
+      : questScope(quest,state,statuses,mode,eod,byId,storySupported,seasonId);
     if (label !== null && statuses.get(quest.id) !== 'active') {
       for (const gate of quest.requirements || []) {
         const prerequisite = byId.get(gate.id);
@@ -200,7 +203,7 @@ export function collectNeededItems(data, state, now = Date.now(), availability =
       }
     }
   }
-  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular',data.storySeasonVerified,availability);
+  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular',data.storySeasonVerified,availability,data.source?.season?.id);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null) continue;
@@ -248,7 +251,7 @@ export function groupNeededItems(demands, filters = {}) {
     if (filters.station && filters.station !== row.station?.id) continue;
     if (filters.scope === 'pinned' && !row.pinned) continue;
     if (filters.scope === 'active' && !row.active || filters.scope === 'tracked' && !row.tracked || filters.scope === 'next' && !row.next) continue;
-    if (filters.fir && filters.fir !== 'all' && filters.fir !== row.fir) continue;
+    if (filters.fir && filters.fir !== 'all' && filters.fir !== displayFir(row)) continue;
     const sourceTerms = row.station ? [row.station.name, row.station.name + ' level ' + row.level]
       : [row.quest.name,row.quest.trader,row.quest.eventName,row.need.groupLabel];
     if (search && !sourceTerms.some(s => normalize(s).includes(search)) && !row.options.some(item => normalize(item.name).includes(search) || normalize(item.shortName).includes(search))) continue;
@@ -261,7 +264,7 @@ export function groupNeededItems(demands, filters = {}) {
     group.rows.push(row);
     if (row.station) group.upgrades.add(row.station.id + '/' + row.level);
     else group.quests.add(row.quest.id);
-    group.fir.add(row.fir);
+    group.fir.add(displayFir(row));
     if (row.need.batchId?.startsWith('story-shared/')) {
       if (group.shared.has(row.need.batchId)) continue;
       group.shared.add(row.need.batchId);
@@ -292,7 +295,7 @@ function filters(ctx, view) {
     ${selector(ctx,'fir','Found in raid',{all:'All FiR rules',...firLabels},view.fir)}`;
 }
 const quantity = count => count === null ? 'Unlisted' : number.format(count);
-const firBadge = (ctx, fir) => `<span class="ni-tag ni-${fir}">${ctx.icon(fir === 'required' ? 'check-check' : fir === 'unknown' ? 'circle-help' : 'circle-dot',12)}${firLabels[fir]}</span>`;
+const firBadge = (ctx, fir) => `<span class="ni-tag ni-${fir}">${ctx.icon(fir === 'required' ? 'check-check' : fir === 'quest' ? 'briefcase' : fir === 'unknown' ? 'circle-help' : 'circle-dot',12)}${firLabels[fir]}</span>`;
 
 function stockForm(ctx,item) {
   const {esc} = ctx, {total,fir} = materialStockFor(ctx.state,item.id);
@@ -336,7 +339,7 @@ function upgradeDetails(ctx, rows) {
   return `<section class="ni-quest ni-upgrade"><div class="ni-byline">${ctx.icon('hammer',15)}
     <span>Hideout construction · ${next ? 'Next upgrade' : 'Later upgrade'}</span></div>
     <a class="ni-quest-link" data-ni-station="${ctx.esc(station.id)}" href="#hideout?${ctx.esc(params.toString())}">${ctx.esc(station.name)} · Level ${level}${ctx.icon('arrow-up-right',14)}</a>
-    <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)} ×</b><span>${type[row.need.role]}</span>${firBadge(ctx,row.fir)}</div></li>`).join('')}</ul></section>`;
+    <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)} ×</b><span>${type[row.need.role]}</span>${firBadge(ctx,displayFir(row))}</div></li>`).join('')}</ul></section>`;
 }
 function breakdown(ctx, group, view) {
   const byQuest = new Map(), byUpgrade = new Map();
@@ -353,7 +356,7 @@ function breakdown(ctx, group, view) {
     return `<section class="ni-quest"><div class="ni-byline">${ctx.icon(story ? 'book-open' : 'clipboard-list',15)}
       <span>${ctx.esc(label)}${active ? ' · Active' : ''}${tracked ? ' · Tracked' : ''}</span></div>
       <button type="button" class="ni-quest-link" data-ni-quest="${ctx.esc(quest.id)}">${ctx.esc(quest.name)}${ctx.icon('arrow-up-right',14)}</button>
-      <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)}${row.count ? ' ×' : ''}</b><span>${ctx.esc(roleLabels[row.need.role] || 'Obtain')}${row.conditional ? ' · ' + ctx.esc(row.conditional) : ''}</span>${firBadge(ctx,row.fir)}</div>
+      <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)}${row.count ? ' ×' : ''}</b><span>${ctx.esc(roleLabels[row.need.role] || 'Obtain')}${row.conditional ? ' · ' + ctx.esc(row.conditional) : ''}</span>${firBadge(ctx,displayFir(row))}</div>
         ${row.steps.slice().reverse().map(step => stepText(ctx,step,row)).join('')}
         ${row.need.consumed === false ? '<small>Reusable equipment. The same item can serve multiple objectives.</small>' : ''}
         ${row.restrictions.length ? `<small>${ctx.esc(row.restrictions.join(' · '))}</small>` : ''}</li>`).join('')}</ul></section>`;
@@ -432,7 +435,7 @@ export function renderNeededItems(ctx) {
   const groups = groupNeededItems(demands,view);
   renders.set(ctx,{demands,groups});
   const partial = ctx.data.quests?.some(q => q.kind === 'story' && q.plannerReference?.itemCoverage === 'partial');
-  return `<section class="ni-page" data-ni-character="${ctx.esc(ctx.characterKey || ctx.mode || '')}"><header class="page-heading ni-heading"><h1>Needed items</h1><a class="ni-shopping-link" href="#hideout?view=shopping">${ctx.icon('shopping-cart',15)} Hideout shopping list ${ctx.icon('arrow-right',13)}</a><p>Enter stash quantities in an item row. FiR copies count toward raid-only requirements first. Each copy is allocated once across the filtered plan.${partial ? ' Story item coverage is partial.' : ''}</p></header>
+  return `<section class="ni-page" data-ni-character="${ctx.esc(ctx.characterKey || ctx.mode || '')}"><header class="page-heading ni-heading"><h1>Needed items</h1><a class="ni-shopping-link" href="#hideout?view=shopping">${ctx.icon('shopping-cart',15)} Hideout shopping list ${ctx.icon('arrow-right',13)}</a><details class="ni-count-help"><summary>How stash counts work</summary><p>Open an item to enter your total and how many were found in raid (FiR). Each copy counts once. FiR copies fill FiR requirements first.${partial ? ' Some story item requirements are unlisted.' : ''}</p></details></header>
     <div class="ni-controls">${filters(ctx,view)}</div><div data-ni-results>${results(ctx,groups,view)}</div></section>`;
 }
 

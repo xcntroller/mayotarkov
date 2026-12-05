@@ -51,7 +51,7 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
   }
   const statuses = recordedQuestStates(state,data.quests);
   const quests = (data.quests || []).filter(q => currentQuest(q,data,now));
-  const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular',data.storySeasonVerified,ctx.availability);
+  const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular',data.storySeasonVerified,ctx.availability,data.source?.season?.id);
   const mapNames = new Set(maps.map(m => m.name));
   const assigned = new Map();
   for (const map of maps) {

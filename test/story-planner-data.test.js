@@ -76,7 +76,10 @@ test('one batch covers acquisition and delivery, preserving objective-specific F
   assert.equal(needs('68ec69e3234c86444b09d2f2')[0].condition, undefined);
   const [flightRecorder] = needs('678fa00a09dd512f7d493bd0');
   assert.equal(flightRecorder.role, 'quest-find');
-  assert.equal(flightRecorder.foundInRaid, null);
+  assert.equal(flightRecorder.foundInRaid, true);
+  assert.equal(needs('678fa01c06932e11d6741b80')[0].foundInRaid,false);
+  assert.equal(encrypted.foundInRaid,true);
+  assert.equal(decrypted.foundInRaid,false);
   assert.equal(needs('678fa01c06932e11d6741b80')[0].batchId, flightRecorder.batchId);
   assert.equal(needs('68f0ff6bb0c5f1c1e59ee772')[0].consumed, false);
   assert.equal(needs('68bc5954ea85c1ca2df2c19c')[0].consumed, true);

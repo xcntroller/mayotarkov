@@ -1,3 +1,4 @@
+import { questKeyGrants, renderQuestKeys } from './quest-keys.js';
 import { questReferenceLinks, referenceUrl } from './source-links.js';
 import { bindQuestFilters, matchesQuestFields, matchesQuestStatus, newQuestFilters, questLocations, renderQuestFilters } from './quest-filters.js';
 import { includedOnCompletion, objectiveDone, objectiveProgress, patchCounts } from './objective-progress.js';
@@ -392,7 +393,7 @@ function dossier(ctx, q, result) {
     ${story ? storyFacts(ctx, q) : `<dl class="q-facts"><div><dt>Location</dt><dd>${esc(maps.length ? maps.join(', ') : q.map || 'Unlisted')}</dd></div><div><dt>Minimum PMC level</dt><dd>${q.level ?? (q.gates?.minimumLevel === 0 ? 'No listed minimum' : 'Unknown')}</dd></div><div><dt>Faction</dt><dd>${esc(q.faction === 'Any' ? 'Both' : q.faction || 'Unlisted')}</dd></div><div><dt>Experience</dt><dd>${Number(q.xp || 0).toLocaleString('en-US')} XP</dd></div></dl>`}
     <div class="q-links"><button type="button" data-track="${esc(q.id)}" aria-pressed="${tracked}"${disabled}>${ctx.icon('bookmark', 16)}${tracked ? 'Tracked' : story ? 'Track chapter' : 'Track quest'}</button>
       ${ctx.hasQuestMap?.(q.id) ? `<button type="button" data-show-map="${esc(q.id)}">${ctx.icon('map-pin', 16)}Show on map</button>` : ''}<a href="${esc(questLink('unlock',{quest:q.id}))}">Plan access</a>${eventArchiveLinks(ctx,q)}${sourceLink(ctx, primary, q.wikiUrl || primary?.includes('/wiki/') ? 'Wiki reference' : 'Quest reference')}</div>
-    ${story ? statusSections + objectiveSection : objectiveSection + statusSections}
+    ${story ? statusSections + objectiveSection : renderQuestKeys(ctx,q) + objectiveSection + statusSections}
   </article>`;
 }
 
@@ -432,6 +433,7 @@ export function questStatusPatch(state, q, newStatus, completedAt, quests) {
     activeQuests: membership(state.activeQuests, q.id, newStatus === 'active'),
     failedQuests: membership(state.failedQuests, q.id, newStatus === 'failed'),
   };
+  if (q.startingKeys?.length) Object.assign(patch,questKeyGrants([q],{...state,...patch}));
   if (newStatus === 'completed') {
     patch.trackedQuests = membership(state.trackedQuests, q.id, false);
   } else if (completed) {
@@ -574,7 +576,9 @@ export function bindQuests(ctx, container) {
     const el = event.target;
     if (el.disabled) return;
     if (ctx.readOnly) return;
-    if ('gate' in el.dataset) {
+    if ('questKey' in el.dataset) {
+      ctx.update({ownedKeys:membership(ctx.state.ownedKeys,el.dataset.questKey,el.checked)});
+    } else if ('gate' in el.dataset) {
       ctx.update({ confirmedGates: membership(ctx.state.confirmedGates, el.dataset.gate, el.checked) });
     } else if ('objective' in el.dataset) {
       const q = selected();

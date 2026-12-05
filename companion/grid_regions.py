@@ -29,15 +29,29 @@ def _subgrids(boxes, area):
     # Multi-cell sections must agree with that measurement on both axes.
     if not 2 <= len(boxes) <= 128:
         return []
-    unit = np.median([min(w, h) for _, _, w, h in boxes])
-    if not 20 <= unit <= 220:
+    # A full equipment page also contains large gear portraits and wide UI
+    # panels. Find the slot width supported by the most complete frames.
+    candidates = {min(w, h) for _, _, w, h in boxes if 20 <= min(w, h) <= 220}
+    if not candidates:
         return []
+
+    def fits(w, h, unit):
+        cols, rows = round(w / unit), round(h / unit)
+        return (1 <= cols <= 8 and 1 <= rows <= 8 and
+                max(abs(w / cols - unit), abs(h / rows - unit)) <= max(2, .055 * unit))
+
+    def support(unit):
+        matching = [(w, h) for _, _, w, h in boxes if fits(w, h, unit)]
+        single_width = sum(abs(min(w, h) - unit) <= 2 for w, h in matching)
+        # A clipped frame can be one third of a real slot and divide every full
+        # width exactly. Multiple observed one-slot edges outweigh that harmonic.
+        return len(matching) + 2 * single_width, single_width, unit
+
+    unit = max(candidates, key=support)
     regions = []
     for x, y, w, h in boxes:
         cols, rows = round(w / unit), round(h / unit)
-        if not (1 <= cols <= 8 and 1 <= rows <= 8):
-            continue
-        if max(abs(w / cols - unit), abs(h / rows - unit)) > max(2, .055 * unit):
+        if not fits(w, h, unit):
             continue
         pitch = min((w-2) / cols, (h-2) / rows)
         regions.append((x+1, y+1, x+w-1, y+h-1, pitch))
@@ -52,11 +66,23 @@ def _subgrids(boxes, area):
         aligned_y = min(abs(y0-by0),abs(y1-by1)) <= .1 * unit
         return (aligned_y and 2 <= dx <= .24 * unit) or (aligned_x and 2 <= dy <= .24 * unit)
 
-    # Regular stash/backpack cells share borders. Ignore isolated rectangles
-    # and keep the regular scanner when the selection contains unrelated panels.
-    neighbors = [r for r in regions if any(adjacent(r, other) for other in regions)]
-    coverage = sum((x1-x0)*(y1-y0) for x0,y0,x1,y1,_ in neighbors)
-    return sorted(neighbors, key=lambda r: (r[1], r[0])) if coverage >= .55 * area else []
+    # A pocket strip remains four adjacent slots even if the capture includes
+    # empty space, a heading, or the rest of the character screen. Require a
+    # tight group of at least three, or two slots tightly selected on purpose.
+    remaining = set(regions)
+    compartments = []
+    while remaining:
+        group = [remaining.pop()]
+        for rect in group:
+            touching = {other for other in remaining if adjacent(rect, other)}
+            remaining.difference_update(touching)
+            group.extend(touching)
+        if len(group) < 2:
+            continue
+        covered = sum((x1-x0)*(y1-y0) for x0,y0,x1,y1,_ in group)
+        if len(group) >= 3 or covered >= .55 * area:
+            compartments.extend(group)
+    return sorted(compartments, key=lambda r: (r[1], r[0]))
 
 
 def grid_regions(pixels, hint):
@@ -68,7 +94,7 @@ def grid_regions(pixels, hint):
     if pixels is None or pixels.ndim != 3 or min(pixels.shape[:2]) < 20 or not 20 <= hint <= 220:
         return []
     gray = cv2.cvtColor(pixels, cv2.COLOR_RGB2GRAY)
-    for threshold in (15, 30):
+    for threshold in (15, 30, 48, 68):
         regions = _subgrids(_frames(gray, threshold), gray.size)
         if regions:
             return regions

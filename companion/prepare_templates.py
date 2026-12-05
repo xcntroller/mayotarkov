@@ -6,7 +6,7 @@ import io
 import json
 from pathlib import Path
 import re
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from PIL import Image
 
@@ -32,9 +32,24 @@ def requires_label(*policies):
     return any(known) if known else True
 
 
+class DirectDownload(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
 def retrieve(url):
-    with urlopen(Request(url, headers={"User-Agent": "Mayotarkov/1.0 (local inventory templates)"}), timeout=35) as response:
-        return response.read()
+    if url in FEEDS.values():
+        limit = 64 * 1024 * 1024
+    elif re.fullmatch(r"https://assets\.tarkov\.dev/[a-f0-9]{24}-grid-image\.webp", url):
+        limit = 8 * 1024 * 1024
+    else:
+        raise ValueError("Unrecognized Tarkov template source.")
+    request = Request(url, headers={"User-Agent": "Mayotarkov/1.0 (local inventory templates)"})
+    with build_opener(DirectDownload).open(request, timeout=35) as response:
+        payload = response.read(limit + 1)
+    if len(payload) > limit:
+        raise ValueError("Tarkov template response exceeds its size limit.")
+    return payload
 
 
 def prepare(output, pack=None):

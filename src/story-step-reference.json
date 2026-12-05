@@ -852,7 +852,9 @@
       "sources": [
         "https://escapefromtarkov.fandom.com/wiki/The_Ticket",
         "https://tarkovforge.com/story-guide/the-ticket",
-        "https://tarkov.help/en/quest/the-ticket"
+        "https://tarkov.help/en/quest/the-ticket",
+        "https://www.tarkovhead.com/en/quest/regular/the-ticket",
+        "https://tarkov.help/en/quest/the-ticket-kerman"
       ],
       "rules": [
         {
@@ -1005,6 +1007,12 @@
           "stage": "Activate the keycard with the device",
           "objectives": ["67bca11cf4b9a801e92f1958"],
           "after": [["67bca0d332f7486973bcabbb"]]
+        },
+        {
+          "stage": "Take Kruglov’s card to the port intercom",
+          "objectives": ["67bdafe5be7a35664013f1ad"],
+          "after": [["68dc2693e3ba78b216aa93bd"]],
+          "afterChoice": {"chapterId": "68da33fe00868edcb6025ac4", "groupId": "ticket-offer", "options": {"accept": [["67bc943b38c9039da6e5a284", "67bc9a1bee1bde80279ca7d4"], ["67bc943b38c9039da6e5a284", "67bca11cf4b9a801e92f1958"]], "refuse": []}}
         },
         {
           "stage": "Test the intercom reader",

@@ -6,10 +6,13 @@ The Windows companion reads visible inventory pixels when you press a shortcut. 
 
 1. Open **Journal → Desktop companion** on the website. Download the Windows companion ZIP and extract the entire folder.
 2. Double-click **Start Mayotarkov.cmd**. The first launch prepares a private Python environment and installs the image libraries. If Python is missing, the launcher offers to install the official Python 3.12 runtime through Windows Package Manager. Alternatively, install 64-bit Python 3.12 with Tcl/Tk from the [Python Windows downloads page](https://www.python.org/downloads/windows/) and rerun the launcher.
-3. In the desktop app, choose **Link journal… → Get pairing code**. On the same PC, open the journal in its own browser tab, choose the correct game mode, then open **Journal → Desktop companion**. Enter the code and select **Pair this character**. The code expires after five minutes.
-4. Allow the journal to connect to local applications or devices if your browser asks. Once the journal shows **Connected**, the desktop receives the character, quest and item data. Future journal edits update the scanner while both apps are open.
+3. On your hosted Mayotarkov site, open the correct character and go to **Journal → Desktop companion**. Request a device code. On the gaming PC choose **Link journal… → Hosted journal**, enter the site’s HTTPS address and device code, then choose **Connect to site**. The companion contacts the host directly. It downloads the current scanner data and delivers approved findings even when the browser is closed. Open that character in the web journal to apply the findings.
 
-Each PvP, PvE and Seasonal journal pairs separately. To use another paired character in the desktop app, choose **Link journal… → Use selected journal**. Use **Forget device** on the website or **Unpair…** in the desktop app to disconnect a pairing.
+Each PvP, PvE and Seasonal journal pairs separately. Choose **Link journal… → Use selected journal** to switch on the desktop. **Unpair…** revokes the hosted device. If the site is offline during unpairing, also revoke the device on the site when it returns. Offline, the scanner uses its last saved character and the desktop keeps approved changes for the next connection. The Windows device credential is encrypted for your Windows account.
+
+### Pair a browser on the same PC
+
+For the private static site or a local development browser, open **Link journal… → Same-PC pairing → Get pairing code** on the desktop. In **Journal → Desktop companion** on the website, enter that code and select **Pair this character**. Allow local-device access if prompted. Quest progress updates the scanner while both apps are open. Either **Forget device** on the site or **Unpair…** on the desktop ends the link.
 
 ### If the browser cannot connect
 
@@ -64,3 +67,5 @@ py -3.12 -m venv .venv
 ```
 
 The desktop uses Python Tk for review, Pillow for screenshots, OpenCV for image matching and Windows’ global hotkey service. The included launcher runs the same source as the journal download.
+
+The hosted integration test exercises TLS, the desktop pairing controls, server delivery, acknowledgment and restart. With the companion dependencies, OpenSSL and a Tk display available, run `python test/e2e/hosted_desktop.py` from the repository root.

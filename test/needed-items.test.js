@@ -86,6 +86,10 @@ test('particular story items can span subquests, preserve unknown FiR, and disap
   assert.equal(c.rows.length,1);
   assert.equal(c.rows[0].count,1);
   assert.equal(c.rows[0].fir,'unknown');
+  assert.deepEqual(c.fir, new Set(['quest']));
+  assert.ok(groups({},{fir:'quest'}).some(g => g.name === 'Sealed case'));
+  assert.ok(!groups({},{fir:'unknown'}).some(g => g.name === 'Sealed case'));
+  assert.ok(groups({},{fir:'unknown'}).some(g => g.rows.some(r => r.need.role === 'handover')));
   assert.equal(c.rows[0].steps.length,2);
   assert.equal(groups({completedQuests:['chapter']},{kind:'story'}).length,0);
   assert.equal(groups({failedQuests:['chapter']},{kind:'story'}).length,0);

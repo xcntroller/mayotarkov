@@ -82,6 +82,12 @@ def place_window(widget, rect, passive=False):
     user.SetWindowPos(hwnd, wintypes.HWND(-1), left, top, right-left, bottom-top, 0x0010 | 0x0040)
 
 
+def _hotkey_point(action, posted):
+    # Some windowless WM_HOTKEY messages have an empty position. Resolve it
+    # on the receiving thread, before Tk minimizes the app or the mouse moves.
+    return cursor() if action == "price" and posted == (0, 0) else posted
+
+
 class Hotkeys:
     """Register and receive WM_HOTKEY on the same thread, independently of Tk's message pump."""
     def __init__(self, events):
@@ -134,8 +140,11 @@ class Hotkeys:
             while user.PeekMessageW(ctypes.byref(message), None, 0x0312, 0x0312, 1):
                 if message.wParam in ids:
                     action = "stash" if message.wParam == ids[0] else "price"
-                    # MSG.pt is the screen position when Windows posted WM_HOTKEY.
-                    # The player may already be hovering another slot by Tk's next poll.
-                    self.events.put(("shortcut", (action, (message.pt.x, message.pt.y))))
+                    try:
+                        point = _hotkey_point(action, (message.pt.x, message.pt.y))
+                    except OSError:
+                        self.events.put(("hotkey_error", "The cursor position could not be read. Try price lookup again."))
+                        continue
+                    self.events.put(("shortcut", (action, point)))
         for shortcut in ids:
             user.UnregisterHotKey(None, shortcut)

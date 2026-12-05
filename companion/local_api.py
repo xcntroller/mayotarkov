@@ -342,6 +342,9 @@ class LocalAPI:
             return path if path.is_file() else None
 
     def _write_pack(self, origin, token, body):
+        return self._save_pack(body, lambda db: self._authorized(db,origin,token))
+
+    def _save_pack(self, body, resolve_stream):
         base, pack = body.get("baseRevision"), body.get("pack")
         if type(base) is not int or not 0 <= base <= 9007199254740991:
             raise invalid("Supply the last accepted profile revision.")
@@ -349,7 +352,7 @@ class LocalAPI:
         encoded = json.dumps(pack, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
         digest = sha(encoded)
         with self.lock, self._db(True) as db:
-            row = self._authorized(db,origin,token)
+            row = resolve_stream(db)
             if (row["mode"],row["season"]) != (profile["mode"],profile.get("seasonId")) or (eft and row["eft"] and eft != row["eft"]):
                 raise APIError(403, "scope_mismatch", "This profile belongs to a different character, mode or season.")
             if row["digest"] == digest:
@@ -405,12 +408,15 @@ class LocalAPI:
             return [json.loads(r["payload"]) for r in db.execute(
                 "SELECT payload FROM receipts WHERE stream=? ORDER BY rowid", (sid,))]
 
+    def _can_approve(self, row):
+        return self.server is not None
+
     def approve(self, sid, binding, events, *, expected_revision=None):
         if not isinstance(events, list) or len(events) > 30000:
             raise invalid("Review at most 30,000 quest notifications at once.")
         with self.lock, self._db(True) as db:
             row = self._connected(db,sid)
-            if self.server is None or self._selected(db) != sid or not self._writable(row):
+            if not self._can_approve(row) or self._selected(db) != sid or not self._writable(row):
                 raise APIError(409, "inactive_journal", "Select an active, writable journal in the desktop companion.")
             if expected_revision is not None and (type(expected_revision) is not int or expected_revision != row["revision"]):
                 raise APIError(409, "revision_conflict", "The journal has changed. Review these receipts again.", revision=row["revision"])

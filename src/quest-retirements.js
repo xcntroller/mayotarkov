@@ -1,4 +1,4 @@
-import { MODES } from './modes.js';
+import { KORD_SEASON_ID, MODES } from './modes.js';
 
 // Patch 1.1 side-task changes. Each identity below was checked against the three
 // native mode feeds. taskRequirements, restartable and trader level cannot
@@ -80,12 +80,16 @@ const history = Object.fromEntries(Object.entries(byTrader).flatMap(([traderId, 
 const ids = new Set(Object.keys(history));
 const empty = new Set();
 
-export function retiredQuestIds(mode = 'regular') {
-  return retirementSource.modes.includes(mode) ? ids : empty;
+export function retirementApplies(mode, season = KORD_SEASON_ID) {
+  return retirementSource.modes.includes(mode) && (mode !== 'seasonal' || season === KORD_SEASON_ID);
 }
 
-export function retiredQuestHistory(mode) {
-  return retirementSource.modes.includes(mode) ? history : {};
+export function retiredQuestIds(mode = 'regular', season) {
+  return retirementApplies(mode, season) ? ids : empty;
+}
+
+export function retiredQuestHistory(mode, season) {
+  return retirementApplies(mode, season) ? history : {};
 }
 
 // Unlike the IDs above these were repurposed by the game. Keep the current

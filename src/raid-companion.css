@@ -39,3 +39,12 @@
 .rb-log-review li { margin:.5rem 0; }
 .rb-log-review small { color:var(--muted); }
 .rb-log-review article+article { margin-top:.8rem; border-top:1px solid var(--line); }
+
+.profile-vault h3{margin:1.15rem 0 .45rem;font-size:1.1rem}
+.profile-vault p{margin:.5rem 0 .8rem}
+.profile-vault [data-vault-login]{display:grid;grid-template-columns:1fr auto;align-items:end;gap:.6rem}
+.profile-vault [data-vault-preview],.profile-vault [data-vault-conflict]{border-left:2px solid var(--accent);padding-left:.8rem;margin:.9rem 0}
+.profile-vault ul{padding-left:1rem}
+[data-hc-issued] strong{font:1.2rem var(--mono);letter-spacing:.08em}
+.rb-companion [data-hc-actions][hidden],.rb-companion [data-hosted-companion][hidden],.head-tools [data-host-conflict][hidden]{display:none}
+@media (max-width:480px){.profile-vault [data-vault-login]{grid-template-columns:1fr}}

@@ -1,11 +1,12 @@
+import { boreasMaterialObjectives } from './boreas-materials.js';
 import { withEventCatalog } from './event-catalog.js';
 import { withKappaRoute } from './kappa.js';
 import { withQuestStartReference } from './quest-start-reference.js';
-import { outdatedQuestVersion, retiredQuestHistory, retiredQuestIds, retirementSource } from './quest-retirements.js';
+import { outdatedQuestVersion, retirementApplies, retiredQuestHistory, retiredQuestIds, retirementSource } from './quest-retirements.js';
 import lightkeeper from './lightkeeper.json' with {type:'json'};
 
-function addAccessChain(quests, mode) {
-  if (!lightkeeper.modes.includes(mode)) return quests;
+function addAccessChain(quests, mode, season) {
+  if (!lightkeeper.modes.includes(mode) || mode === 'seasonal' && !lightkeeper.seasonIds.includes(season)) return quests;
   const bySlug = new Map(lightkeeper.quests.map(task => [task.slug,task]));
   const byId = new Map(lightkeeper.quests.map(task => [task.id,task]));
   const pictures = new Map(quests.filter(q => q.traderImage).map(q => [q.trader,q.traderImage]));
@@ -53,9 +54,10 @@ export function withTaskCatalog(data, reference) {
   const chapterIds = new Set(reference.chapters.map(chapter => chapter.id));
   const eventCatalog = withEventCatalog(data);
   const eventQuests = eventCatalog.quests.filter(quest => quest.kind === 'event');
-  const retired = retiredQuestIds(mode);
+  const reviewedRoster = retirementApplies(mode, season);
+  const retired = retiredQuestIds(mode, season);
   const providerTasks = eventCatalog.quests.filter(quest => quest.kind !== 'story' && quest.kind !== 'event'
-    && quest.supplement !== 'lightkeeper' && !retired.has(quest.id) && !outdatedQuestVersion(quest));
+    && quest.supplement !== 'lightkeeper' && !retired.has(quest.id) && !(reviewedRoster && outdatedQuestVersion(quest)));
   const nativeById = new Map(providerTasks.map(quest => [quest.id, quest]));
   const side = providerTasks.filter(quest => !chapterIds.has(quest.id)).map(quest =>
     quest.kind === 'side' ? quest : { ...quest, kind: 'side' });
@@ -81,7 +83,7 @@ export function withTaskCatalog(data, reference) {
     const nativeMaps = (native?.maps || []).filter(map => !hiddenMaps.has(map));
     const maps = [...new Set([...nativeMaps, ...objectives.flatMap(objective => objective.maps || [])])];
     return {
-      ...native, ...chapter, kind: 'story', objectives, maps,
+      ...native, ...chapter, kind: 'story', objectives:boreasMaterialObjectives(chapter,objectives,mode,season), maps,
       map: maps.length === 1 ? maps[0] : 'Various maps',
       chapterOrder: chapter.order ?? index + 1, chapterPrerequisites: chapter.requires || [],
       wikiUrl: chapter.url,
@@ -89,8 +91,8 @@ export function withTaskCatalog(data, reference) {
   });
 
   const storySeasonVerified = mode === 'seasonal' ? Boolean(season && reference.source.seasonIds?.includes(season)) : null;
-  const catalog = withQuestStartReference({ ...data, quests: [...addAccessChain(side, mode), ...story, ...eventQuests],
-    retirementSource, retiredQuestHistory: retiredQuestHistory(mode),
+  const catalog = withQuestStartReference({ ...data, quests: [...addAccessChain(side, mode, season), ...story, ...eventQuests],
+    retirementSource, retiredQuestHistory: retiredQuestHistory(mode, season),
     storySource: reference.source, storyScope: scope, storySeasonVerified });
   const permanent = withKappaRoute({ ...catalog, quests: catalog.quests.filter(q => q.kind !== 'event') });
   return { ...permanent, events: eventCatalog.events, quests: [...permanent.quests, ...catalog.quests.filter(q => q.kind === 'event')] };

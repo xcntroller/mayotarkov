@@ -110,6 +110,7 @@ test('a same-mode old cache keeps its own market and recovers reissued task obje
   assert.ok(!partial.quests.some(q => former.has(q.id)), 'do not offer old objectives if a current definition is unavailable');
 });
 
+const mockSeasonStart = Date.now() - 3_600_000;
 function rawFetcher(url, ended = false) {
   if (url.startsWith('/')) return Response.json({ groups: { Physical: { Endurance: ['Increases stamina'] } } });
   const [provider, endpoint] = new URL(url).pathname.slice(1).split('/');
@@ -132,7 +133,7 @@ function rawFetcher(url, ended = false) {
       constructionTime: 123, stationLevelRequirements: [], traderRequirements: [], skillRequirements: [],
       itemRequirements: [{ id: 'r', item: itemId, count: 2, attributes: { foundInRaid: mode !== 'seasonal' } }], bonuses: [] }] } },
     hideout_en: { workbench: 'Workbench' },
-    maps_en: { map: 'Map' }, season: { id: 'season-test', name: 'season-name', start: 1, end: ended ? 2 : Date.now() + 1e8 },
+    maps_en: { map: 'Map' }, season: { id: 'season-test', name: 'season-name', start: ended ? 1 : mockSeasonStart, end: ended ? 2 : Date.now() + 1e8 },
     season_en: { 'season-name': 'Test season' },
   };
   assert.ok(Object.hasOwn(data, endpoint));
@@ -222,4 +223,32 @@ test('a same-mode cache missing the market schema upgrades from the mode-specifi
   const result = await loadData('pve');
   assert.equal(result.source.status, 'snapshot');
   assert.ok(result.fleaMarket.enabled && Object.keys(result.priceHistory).length);
+});
+
+test('a rollover during download, a stale task mirror or a regressed season keeps the previous journal', async t => {
+  const cache = stubCache(t);
+  let scenario = '';
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    const response = rawFetcher(url);
+    if (url.endsWith('/season')) {
+      const { data } = await response.json();
+      reads++;
+      if (scenario === 'rollover' && reads === 2) data.id = 'different-season';
+      if (scenario === 'regression') data.start = 100;
+      return Response.json({data});
+    }
+    if (scenario === 'stale tasks' && url.endsWith('/tasks')) response.headers.set('Last-Modified', new Date(5000).toUTCString());
+    if (scenario === 'undated tasks' && url.endsWith('/tasks')) response.headers.delete('Last-Modified');
+    if (scenario === 'invalid item date' && url.endsWith('/items')) response.headers.set('Last-Modified', 'unknown');
+    return response;
+  });
+  for (scenario of ['rollover', 'stale tasks', 'undated tasks', 'invalid item date', 'regression']) {
+    reads = 0;
+    const result = await refreshData(snapshots.seasonal, {force:true});
+    assert.equal(result.source.status, 'offline', scenario);
+    assert.deepEqual(result.source.season, snapshots.seasonal.source.season, scenario);
+    assert.equal(reads, 2);
+    assert.equal(cache.size, 0);
+  }
 });

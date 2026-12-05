@@ -1,0 +1,245 @@
+{
+  "name": { "type": "string", "minLength": 1, "maxLength": 30, "pattern": "\\S" },
+  "level": { "type": "integer", "minimum": 1, "maximum": 79 },
+  "faction": { "enum": ["", "USEC", "BEAR"] },
+  "edition": { "enum": ["", "standard", "left-behind", "prepare-for-escape", "edge-of-darkness", "unheard"] },
+  "prestige": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] },
+  "hideoutBudget": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] },
+  "seasonalNoFlea": { "anyOf": [{ "type": "null" }, { "type": "boolean" }] },
+  "eodEntitlement": { "anyOf": [{ "type": "null" }, { "type": "boolean" }] },
+  "activeQuests": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "failedQuests": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "trackedQuests": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "completedQuests": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "ownedKeys": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "receivedQuestKeys": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "watchlist": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "confirmedGates": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "hideoutPins": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+  "cultistSlots": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 5 },
+  "completedObjectives": {
+    "type": "object",
+    "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "objectiveCounts": {
+    "type": "object",
+    "additionalProperties": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } }
+  },
+  "storyChoices": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+  "skillLevels": {
+    "type": "object",
+    "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 51 }
+  },
+  "traderLevels": {
+    "type": "object",
+    "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 4 }
+  },
+  "traderLoyaltyAtCalibration": {
+    "type": "object",
+    "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 4 }
+  },
+  "traderStanding": { "type": "object", "additionalProperties": { "type": "number" } },
+  "traderStandingAtQuestDelta": { "type": "object", "additionalProperties": { "type": "number" } },
+  "hideoutLevels": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+  "questCompletedAt": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
+  "manualQuestTimes": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
+  "clearedQuestTimes": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
+  "materialStock": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "object",
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "fir": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["total", "fir"]
+    }
+  },
+  "questInboxProfile": { "type": "string", "pattern": "^(?:|[a-fA-F0-9]{24})$" },
+  "companionStreamId": {
+    "anyOf": [
+      { "enum": [""] },
+      {
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+      }
+    ]
+  },
+  "questLogReceipts": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "object",
+      "properties": {
+        "time": { "type": "integer", "minimum": 1 },
+        "status": { "enum": ["active", "completed", "failed"] },
+        "owned": { "type": "boolean" },
+        "eventId": { "type": "string", "minLength": 1 },
+        "priorActive": { "type": "boolean" },
+        "failureAt": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["time", "status", "owned"]
+    }
+  },
+  "raidPlan": {
+    "anyOf": [
+      { "type": "null" },
+      {
+        "type": "object",
+        "properties": {
+          "at": { "type": "integer", "minimum": 1 },
+          "map": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "quest": { "type": "string", "minLength": 1 },
+                "objective": { "type": "string", "minLength": 1 }
+              },
+              "required": ["quest", "objective"]
+            },
+            "minItems": 1
+          }
+        },
+        "required": ["at", "map", "rows"]
+      }
+    ]
+  },
+  "raidReport": {
+    "anyOf": [
+      { "type": "null" },
+      {
+        "type": "object",
+        "properties": {
+          "at": { "type": "integer", "minimum": 1 },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "status": { "enum": ["active", "completed", "failed", "cleared"] },
+                "source": { "enum": ["log", "journal"] }
+              },
+              "required": ["id", "status", "source"]
+            }
+          },
+          "unlocks": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "traders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "from": { "type": "integer", "minimum": 0, "maximum": 4 },
+                "to": { "type": "integer", "minimum": 0, "maximum": 4 }
+              },
+              "required": ["id", "from", "to"]
+            }
+          }
+        },
+        "required": ["at"]
+      }
+    ]
+  },
+  "unlockGoal": {
+    "anyOf": [
+      { "type": "null" },
+      {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": { "kind": { "enum": ["quest"] }, "id": { "type": "string", "minLength": 1 } },
+            "required": ["kind", "id"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "enum": ["trader"] },
+              "id": { "type": "string", "minLength": 1 },
+              "level": { "type": "integer", "minimum": 1, "maximum": 4 }
+            },
+            "required": ["kind", "id", "level"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "enum": ["purchase"] },
+              "id": { "type": "string", "minLength": 1 },
+              "questId": { "type": "string", "minLength": 1 },
+              "traderId": { "type": "string", "minLength": 1 },
+              "level": { "type": "integer", "minimum": 1, "maximum": 4 }
+            },
+            "required": ["kind", "id", "questId", "traderId", "level"]
+          }
+        ]
+      }
+    ]
+  },
+  "keyLootRuns": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "mode": { "enum": ["regular", "pve", "seasonal"] },
+        "seasonId": { "anyOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+        "at": { "type": "integer", "minimum": 1, "maximum": 8640000000000000 },
+        "gross": { "type": "integer", "minimum": 0 },
+        "openings": { "type": "integer", "minimum": 1 },
+        "room": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "mode", "at", "gross", "openings", "room"]
+    }
+  },
+  "companionReview": {
+    "type": "array",
+    "items": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "stream": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "settled": { "enum": [true] },
+            "acknowledged": { "type": "boolean" }
+          },
+          "required": ["id", "stream", "settled"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "stream": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "inbox": {
+              "type": "object",
+              "properties": {
+                "kind": { "enum": ["mayotarkov.quest-inbox"] },
+                "schemaVersion": { "enum": [1] },
+                "mode": { "enum": ["regular", "pve", "seasonal"] },
+                "seasonId": { "anyOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+                "profile": { "type": "string", "pattern": "^[a-fA-F0-9]{24}$" },
+                "events": { "type": "array", "items": { "type": "object" } }
+              },
+              "required": ["kind", "schemaVersion", "mode", "seasonId", "profile", "events"]
+            },
+            "acknowledged": { "type": "boolean" }
+          },
+          "required": ["id", "stream", "inbox"]
+        }
+      ]
+    }
+  }
+}

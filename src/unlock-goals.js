@@ -320,14 +320,14 @@ export function planUnlock(ctx, raw, now = Date.now()) {
       const otherPaths = entry.offers.filter(p => p !== pair).map(p => p.offer);
       const tierOffers = (item.buyOffers || []).filter(o => o.traderId && Number.isInteger(o.level) && !o.taskUnlock && !o.unlockUnverified && !cashShopReward(item.id,o,data.source?.mode));
       result.alternatives = [...otherPaths,...tierOffers]
-        .map(o => ({vendor:o.vendor,level:o.level,notice:retiredUnlockNotice(o.taskUnlock,data.source?.mode),questName:o.taskUnlock && (catalog.quests.get(o.taskUnlock)?.name || 'Unlisted quest'),action:offerQuestRule(o).action,
+        .map(o => ({vendor:o.vendor,level:o.level,notice:retiredUnlockNotice(o.taskUnlock,data.source?.mode,data.source?.season?.id),questName:o.taskUnlock && (catalog.quests.get(o.taskUnlock)?.name || 'Unlisted quest'),action:offerQuestRule(o).action,
           goal:o.taskUnlock ? normalizeUnlockGoal({kind:'purchase',id:item.id,traderId:o.traderId,level:o.level,questId:o.taskUnlock})
             : normalizeUnlockGoal({kind:'trader',id:o.traderId,level:o.level})}));
       const prior = catalog.quests.get(goal.questId) || [...catalog.quests.values()].find(q => q.providerId === goal.questId);
       const rule = offerQuestRule(pair.offer);
       let questMet = false;
       const name = prior?.name || 'the published unlock quest';
-      const retired = retiredUnlockNotice(goal.questId,data.source?.mode);
+      const retired = retiredUnlockNotice(goal.questId,data.source?.mode,data.source?.season?.id);
       if (retired) {
         unknown = true;
         check(retired,'unknown',pair.offer.vendor);

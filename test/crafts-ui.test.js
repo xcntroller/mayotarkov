@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { Window } from 'happy-dom';
 import { esc, formatMoney, icon } from '../src/ui.js';
+import { renderOverview } from '../src/overview.js';
 
 const input = { itemId: 'bolt', name: 'Bolts', count: 2, price: 500, tool: false };
 const tool = { itemId: 'wrench', name: 'Wrench', count: 1, price: 5000, tool: true };
@@ -143,4 +144,35 @@ test('My hideout opens with built and quest-unlocked recipes and provides explic
   assert.ok(page.names().includes('Med pack ×2'));
   page.ctx.state.activeQuests=[];page.ctx.rerender();
   assert.deepEqual(page.names(),[]);
+});
+
+test('Journal and Crafts rank the same accessible recipes using the UNTAR character’s own sale prices', async t => {
+  const data = {
+    ...sampleData, quests:[], source:{mode:'seasonal',season:{id:'next',name:'UNTAR Control'}},
+    fleaMarket:{enabled:true}, items:[], crafts:[],
+  };
+  // The old feed ranks the flea-only winner first. Under No Flea Market
+  // its trader payout is a loss, so the two tied cash sales lead instead.
+  for (const [name,baseProfit,payout,level] of [
+    ['Flea winner',9000,10,1], ['Zeta',600,460,1], ['Alpha',300,460,1], ['Locked',9500,9000,2],
+  ]) {
+    data.items.push({id:name,sellOffers:[{vendor:'Therapist',traderId:'therapist',price:payout}]});
+    data.crafts.push({...sample,id:name,itemId:name,name,station:'Workbench',stationId:'bench',level,
+      duration:3600,count:1,cost:60,profit:baseProfit,profitPerHour:baseProfit,
+      inputs:[{...input,count:1}],taskUnlock:null,unlockPaths:[]});
+  }
+  data.items.push({id:'bolt',buyOffers:[{traderId:'mechanic',vendor:'Mechanic',price:60}]});
+  const original = structuredClone(data);
+  const page = await view(t,data);
+  Object.assign(page.ctx,{mode:'seasonal',availability:new Map(),state:{level:1,hideoutLevels:{bench:1},seasonModifiers:['no-flea-market']}});
+  page.ctx.rerender();
+  const craftRows = page.rows().map(row => [row.querySelector('.ec-craft-title strong').textContent,cell(row,'Profit / hour')]);
+  const journal = page.rows()[0].ownerDocument.createElement('main');
+  journal.innerHTML = renderOverview(page.ctx);
+  const journalRows = [...journal.querySelectorAll('.craft-ledger tbody tr')].map(row => [
+    row.querySelector('th strong').textContent,row.cells[3].textContent,
+  ]);
+  assert.deepEqual(craftRows,[['Alpha','+₽400'],['Zeta','+₽400']]);
+  assert.deepEqual(journalRows,craftRows);
+  assert.deepEqual(data,original);
 });

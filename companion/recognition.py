@@ -14,6 +14,7 @@ import subprocess
 import cv2
 import numpy as np
 from grid_regions import grid_regions
+from raid_badge import found_in_raid
 from prepare_templates import requires_label, type_label_policy
 from PIL import Image, ImageDraw, ImageFont
 
@@ -590,9 +591,15 @@ class RecognitionEngine:
             if any(box[0] < other[2] and box[2] > other[0] and box[1] < other[3] and box[3] > other[1]
                    for other in (row["bbox"] for row in accepted)):
                 continue
+            crop = pixels[y1:y2,x1:x2]
+            quantity = self._quantity(crop,item_id)
+            maximum = self.stacks.get(item_id)
+            dimensions = (x2-x1,y2-y1)
+            complete = all(abs(span - round(span/pitch)*pitch) <= 1.5 for span in dimensions)
+            origin = found_in_raid(crop,pitch,grid_observed=detected,complete=complete,
+                                   stackable=isinstance(maximum,int) and maximum>1,count_read=quantity is not None)
             accepted.append({"itemId": item_id, "name": self.catalog[item_id]["name"], "bbox": box,
-                             "score": round(score, 3), "quantity": self._quantity(pixels[y1:y2,x1:x2], item_id),
-                             "foundInRaid": None, "method": "grid"})
+                             "score": round(score, 3), "quantity": quantity, "foundInRaid": origin, "method": "grid"})
         return sorted(accepted, key=lambda row: (row["bbox"][1], row["bbox"][0]))
 
     def _titles(self, lines, box, method, threshold=.88):

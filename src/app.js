@@ -29,6 +29,7 @@ import { paintCompanionApi } from './companion-api-view.js';
 import { companionSnapshot } from './companion-snapshot.js';
 import { bindDeliveryReview, createDeliveryJournal, heldDeliveries, streamId } from './companion-deliveries.js';
 import { createLogSync } from './log-sync.js';
+import { questKeyGrants } from './quest-keys.js';
 import { normalizeKeyLootRuns } from './key-loot-journal.js';
 import { eftProfile } from './companion-inbox.js';
 import { manualQuestTimes, recordManualQuestTimes, normalizeQuestLogReceipts, protectManualQuestLogEdits } from './quest-log-progress.js';
@@ -44,7 +45,7 @@ const preferenceKey = 'tarkov-buddy.mode.v1';
 const unsavedProfiles = new Map();
 const deferredProfiles = new Set();
 const questStates = ['completedQuests', 'failedQuests', 'activeQuests'];
-const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys'];
+const selections = ['trackedQuests', 'confirmedGates', 'watchlist','ownedKeys','receivedQuestKeys'];
 const navigation = [
   ['dashboard','Journal'], ['quests','Quests'], ['skills','Skills'], ['hideout','Hideout'], ['needed-items','Needed items'],
   ['market','Flea market'], ['stonks','Stonks'], ['items','Item database'], ['crafts','Crafts'], ['cultist','Cultist circle']
@@ -295,7 +296,7 @@ function readProfile(fallback) {
   const findIds = (rows,names) => names.map(name => rows.find(record => record.name.toLowerCase() === name.toLowerCase())?.id).filter(Boolean);
   const initial = {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
-    ownedKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
+    ownedKeys:[],receivedQuestKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
     [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, clearedQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
@@ -349,6 +350,7 @@ function readProfile(fallback) {
     }
     if (typeof saved.name === 'string' && saved.name.trim()) initial.name = saved.name.trim().slice(0,30);
   } catch { return fallback || initial; }
+  Object.assign(initial,questKeyGrants(data.quests,initial));
   return initializeTraderCalibrations(data,initial);
 }
 function applyProfileChange(latest, previous, patch) {

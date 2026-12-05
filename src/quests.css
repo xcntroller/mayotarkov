@@ -246,3 +246,8 @@
   .qf-tools:has(> details[open]) { grid-template-columns:minmax(0,1fr); }
   .qf-reset { justify-self:start; min-height:44px; }
 }
+
+.q-quest-keys { margin: 20px 0; }
+.q-quest-keys label { display: flex; align-items: flex-start; gap: .65rem; padding: 8px 0; cursor: pointer; }
+.q-quest-keys input { accent-color: var(--accent); margin: .22em 0; width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
+.q-quest-keys small { display: block; color: var(--muted); line-height: 1.45; }

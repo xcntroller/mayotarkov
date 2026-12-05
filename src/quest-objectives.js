@@ -59,6 +59,7 @@ export function questFacts(raw, feeds) {
     kappaRequired: flag('kappaRequired'),
     lightkeeperRequired: flag('lightkeeperRequired'),
     hasRaidFailureConditions: failures ? failures.length > 0 : null, raidFailureRules: failures,
+    startingKeys: unique((raw.startRewards?.items || []).filter(r => r.count > 0 && feeds.items?.items?.[refId(r.item)]?.types?.includes('keys')).map(r => refId(r.item))),
     neededKeys: (raw.neededKeys || []).map(group => ({ map: mapName(feeds, group.map), itemIds: ids(group.keys) })),
   };
 }

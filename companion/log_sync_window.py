@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from eft_log_watch import LogWatcher
-from quest_inbox import HEX_ID, MODES, cutoff, make_binding, merge_approved, pending_path, read_inbox, receipt_key, reconcile_buffer
+from quest_inbox import HEX_ID, MODES, cutoff, make_binding, merge_approved, migrate_pending, pending_path, read_inbox, receipt_key, reconcile_buffer
 
 LABELS = {"active":"Accepted","completed":"Completed","failed":"Failed"}
 MODES_LABEL = {"regular":"PvP","seasonal":"Seasonal","pve":"PvE"}
@@ -56,8 +56,15 @@ class LogSync:
         self.issue = ""
         self.day = datetime.now().date().isoformat()
         self.generation = 0
-        self.job = None
+        self.job = self.approval = None
         self.results = Queue()
+
+    def previous_connection(self):
+        cfg = self.app.config.get("logConnection")
+        previous = cfg.get("journal") if isinstance(cfg,dict) else None
+        if isinstance(previous,list) and len(previous) == 4 and previous[2:] == list(self.identity[2:]):
+            return cfg
+        return {}
 
     def attach(self, pack, filename):
         identity = _identity(pack, filename)
@@ -73,13 +80,15 @@ class LogSync:
                 self.binding and self.binding["profile"] != declared):
             self.reset()
             self.identity = identity
-            cfg = self.app.config.get("logConnection") or {}
-            if isinstance(cfg,dict) and cfg.get("journal") == list(identity) and (not declared or declared == cfg.get("profile")):
+            cfg = self.previous_connection()
+            previous = cfg.get("journal")
+            if cfg and (declared == cfg.get("profile") if declared else previous == list(identity)):
                 try:
                     self.binding = make_binding(identity[2],identity[3],cfg["profile"])
                     self.folder, self.inbox = Path(cfg["folder"]), Path(cfg["inbox"])
                     self.day = cfg["day"]
                     self._check_paths()
+                    migrate_pending(self.directory,self.folder,self.binding,previous)
                     self.watcher = LogWatcher(self.folder)
                     self.watch = cfg.get("watching") is True
                 except (KeyError,TypeError,ValueError,OSError) as exc:
@@ -95,7 +104,7 @@ class LogSync:
 
     def invalidate(self):
         self.generation += 1
-        self.result = self.job = None
+        self.result = self.job = self.approval = None
         self.profiles, self.pending = [], []
         self.last_check = 0
 
@@ -130,6 +139,17 @@ class LogSync:
             self.app.config.pop("logConnection",None)
         self.app.save_preferences()
 
+    def source_profiles(self, observed):
+        choices = [p for p in observed if p["mode"] == self.identity[2] and
+                   (not self.linked_profile or p["profile"] == self.linked_profile)]
+        cfg = self.previous_connection()
+        profile = cfg.get("profile")
+        if (isinstance(profile,str) and HEX_ID.fullmatch(profile) and (not self.linked_profile or profile == self.linked_profile)
+                and isinstance(cfg.get("folder"),str) and Path(cfg["folder"]).resolve() == self.folder.resolve()
+                and all(p["profile"] != profile for p in choices)):
+            choices.append({"profile":profile,"mode":self.identity[2],"remembered":True})
+        return choices
+
     def schedule(self, ms=250):
         discovering = self.window and self.watcher and self.last_check == 0
         if self.timer is None and (self.watch or discovering or self.job is not None):
@@ -137,9 +157,14 @@ class LogSync:
 
     def tick(self):
         self.timer = None
+        # Native lookup/correction dialogs own their item catalogue until they close.
+        # Keep worker results queued while a capture or modal operation uses it.
+        if self.app.busy or self.root.grab_current():
+            self.schedule(300)
+            return
         while True:
             try:
-                gen,result,error = self.results.get_nowait()
+                gen,result,error,approval = self.results.get_nowait()
             except Empty:
                 break
             if gen != self.generation:
@@ -148,30 +173,34 @@ class LogSync:
             self.last_check = time.monotonic()
             if error:
                 self.result = None
-                self.evaluate()
+                self.pending = []
+                self.approval = None
                 self.issue = f"Could not read the logs. {error}"
             else:
                 self.result = result
-                self.profiles = [p for p in result["profiles"] if p["mode"] == self.identity[2] and
-                                 (not self.linked_profile or p["profile"] == self.linked_profile)]
-                self.evaluate()
+                self.profiles = self.source_profiles(result["profiles"])
+                if approval is not None and self.approval is approval:
+                    self.finish_approval(approval)
+                else:
+                    self.evaluate()
             self.paint()
-        due = self.watch and time.monotonic()-self.last_check >= POLL_SECONDS
+        due = self.watch and (self.approval is not None or time.monotonic()-self.last_check >= POLL_SECONDS)
         discovering = self.window and self.last_check == 0
         if self.watcher and (due or discovering) and self.job is None:
             if not self.app.refresh_pack():
                 self.pending = []
+                self.approval = None
                 self.issue = "Waiting for the linked character export to become readable."
                 self.last_check = time.monotonic()
                 self.paint()
             elif self.watcher and _active(self.app.pack,self._now()):
-                token, watcher = self.generation, self.watcher
+                token, watcher, selected = self.generation, self.watcher, self.approval
                 self.job = token
                 def run():
                     try:
-                        self.results.put((token,watcher.scan(),None))
+                        self.results.put((token,watcher.scan(),None,selected))
                     except (OSError,ValueError) as err:
-                        self.results.put((token,None,str(err)))
+                        self.results.put((token,None,str(err),selected))
                 threading.Thread(target=run,daemon=True,name="Mayotarkov quest logs").start()
             elif self.watch:
                 self.stop("This character is archived. Watching has stopped.")
@@ -181,25 +210,25 @@ class LogSync:
         self.issue = ""
         old = {receipt_key(r) for r in self.pending}
         self.pending = []
-        if not self.watch:
-            return
+        if not self.watch or self.result is None:
+            return False
         try:
             # Missing/deleted/replaced inbox is never silently recreated while watching.
             if not self.inbox.is_file():
                 raise ValueError("Changes file missing. Stop watching and reconnect it.")
             saved = read_inbox(self.inbox,self.binding)
             now = self._now()
-            path = pending_path(self.directory,self.identity,self.folder,self.binding)
-            result = self.result or {"events":[], "observations":[]}
-            self.pending = reconcile_buffer(path,self.binding,result,cutoff(self.day,self.minimum,now),now,saved,self.names)
+            path = pending_path(self.directory,self.folder,self.binding)
+            self.pending = reconcile_buffer(path,self.binding,self.result,cutoff(self.day,self.minimum,now),now,saved,self.names)
         except (ValueError,OSError) as exc:
             self.issue = str(exc)
-            return
+            return False
         if self.pending and not self.window and any(receipt_key(r) not in old for r in self.pending):
             self.app.status.set(f"{len(self.pending)} quest notifications waiting. Open Game logs to review.")
             if os.name == "nt":
                 from ctypes import windll
                 windll.user32.FlashWindow(self.root.winfo_id(), True)
+        return True
 
     def pick_folder(self):
         folder = filedialog.askdirectory(parent=self.window,title="Choose the Escape from Tarkov Logs folder",mustexist=True)
@@ -240,6 +269,9 @@ class LogSync:
             binding = make_binding(self.identity[2],self.identity[3],profile)
             self.day = self.date_var.get().strip()
             cutoff(self.day,self.minimum,self._now())
+            previous = self.previous_connection()
+            if previous.get("profile") == profile:
+                migrate_pending(self.directory,self.folder,binding,previous["journal"])
             merge_approved(self.inbox,binding,[],create=True)
         except (ValueError,OSError) as exc:
             self.issue = str(exc)
@@ -254,6 +286,7 @@ class LogSync:
 
     def stop(self, message="Watching paused. Previously sent changes remain in the inbox."):
         self.watch = False
+        self.approval = None
         self.pending = []
         self.issue = message
         self._save()
@@ -267,29 +300,40 @@ class LogSync:
 
     @staticmethod
     def profile_label(p):
-        return p["profile"] + "   ·   " + datetime.fromtimestamp(p["time"]/1000).strftime("%Y-%m-%d %H:%M")
+        when = "previous connection" if p.get("remembered") else datetime.fromtimestamp(p["time"]/1000).strftime("%Y-%m-%d %H:%M")
+        return p["profile"] + "   ·   " + when
 
     def send(self):
-        if not self.watch or not _active(self.app.pack,self._now()) or not self.window:
+        if (not self.watch or not _active(self.app.pack,self._now()) or not self.window or self.approval
+                or self.app.busy or self.root.grab_current()):
             return
-        reviewed = [self.displayed[k] for k in self.table.selection() if k in self.displayed]
-        if not reviewed:
-            return
+        rows = [self.displayed[k] for k in self.table.selection() if k in self.displayed]
+        if rows:
+            self.approval = (self.identity,dict(self.binding),rows)
+            self.issue = "Checking the selected notifications…"
+            self.paint()
+            self.schedule(50)
+
+    def finish_approval(self, approval):
+        identity, binding, rows = approval
+        self.approval = None
         try:
-            # Recheck the journal identity if the browser replaced the linked export.
-            identity, binding = self.identity, dict(self.binding)
-            if not self.app.refresh_pack() or self.identity != identity or self.binding != binding or not self.watch:
+            if (not self.app.refresh_pack() or self.identity != identity or self.binding != binding or not self.watch
+                    or not _active(self.app.pack,self._now())):
                 raise ValueError("The linked character changed. Reconnect its game logs.")
-            if not self.inbox.is_file():
-                raise ValueError("The changes file is missing. Reconnect it before sending.")
-            latest = {receipt_key(r) for r in self.pending}
-            reviewed = [r for r in reviewed if receipt_key(r) in latest]
+            if not self.evaluate():
+                return
+            latest = {receipt_key(r):r for r in self.pending}
+            reviewed = [r for r in rows if latest.get(receipt_key(r)) == r]
+            if not reviewed:
+                self.issue = "The selected notifications changed. Review the current list."
+                return
             added = merge_approved(self.inbox,binding,reviewed)
-            self.evaluate()
-            self.issue = f"Sent {added} notification{'s' if added != 1 else ''}. Open this inbox in the journal’s Game log sync."
+            if self.evaluate():
+                self.issue = f"Sent {added} notification{'s' if added != 1 else ''}. Open this inbox in the journal’s Game log sync."
         except (ValueError,OSError) as exc:
+            self.pending = []
             self.issue = str(exc)
-        self.paint()
 
     def open(self):
         if not self.app.pack or self.root.grab_current():
@@ -368,7 +412,7 @@ class LogSync:
         if self.window:
             qty = len(self.table.selection())
             self.send_button.configure(text=f"Send {qty} to journal" if qty else "Send to journal",
-                                       state="normal" if qty and self.watch else "disabled")
+                                       state="normal" if qty and self.watch and self.approval is None else "disabled")
 
     def paint(self):
         count = len(self.pending)
@@ -385,7 +429,7 @@ class LogSync:
         self.profile_box.configure(values=labels,state="disabled" if self.watch or self.linked_profile else "readonly")
         expected = self.binding["profile"] if self.watch else self.linked_profile or previous
         match = next((self.profile_label(p) for p in self.profiles if p["profile"] == expected),None)
-        self.profile_var.set(match or (expected if (self.watch or self.linked_profile) else (labels[0] if len(labels)==1 else "")))
+        self.profile_var.set(match or (expected if (self.watch or self.linked_profile) else (labels[0] if len(labels)==1 and not self.profiles[0].get("remembered") else "")))
         self.watch_button.configure(text="Pause watching" if self.watch else "Start watching",state="normal" if _active(self.app.pack,self._now()) else "disabled")
         self.refresh_button.configure(state="normal" if self.folder and not self.watch else "disabled")
         self.count.set(f"Awaiting approval · {count}" if self.watch else "Notifications")
@@ -414,6 +458,7 @@ class LogSync:
         self.selection_status()
 
     def hide(self):
+        self.approval = None
         if self.window:
             self.window.destroy()
             self.window = None

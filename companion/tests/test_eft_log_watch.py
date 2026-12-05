@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import eft_log_watch as reader
+from quest_inbox import make_binding, reconcile_buffer
 
 
 FIRST = "5a0000000000000000000001"
@@ -160,6 +161,40 @@ class EftLogWatch(unittest.TestCase):
         alternate.mkdir()
         self.put("output.log", mode(0) + selection(1) + notification(2, payload(2)), alternate)
         self.assertEqual(self.watcher.scan()["files"], 4)
+
+    def test_cold_missing_partial_and_conflicted_ownership_change_private_queue_only_on_evidence(self):
+        binding = make_binding("pve",None,FIRST)
+        cache = self.root.parent/"buffer"/"queue.json"
+        now = (BASE+60)*1000
+        self.put("notifications.log",notification(3,payload()))
+        def update():
+            return reconcile_buffer(cache,binding,self.watcher.scan(),0,now,[],None)
+        def app(text):
+            return self.put("application.log",text)
+        app(mode(0)+selection(1))
+        saved = update()
+        self.assertEqual(len(saved),1)
+        app(mode(0))
+        self.assertEqual(update(),saved)
+        app(selection(1))
+        self.assertEqual(update(),saved)
+        app(mode(0)+selection(1)).unlink()
+        self.assertEqual(update(),saved)
+        # A sharing error withholding an entire application file is equivalent to rotation.
+        app(mode(0)+selection(1))
+        open_log = reader._open_log
+        def lock_app(path):
+            if path.name == "application.log":
+                raise PermissionError("locked by EFT")
+            return open_log(path)
+        with patch.object(reader,"_open_log",side_effect=lock_app):
+            self.assertEqual(update(),saved)
+        for disputed in (selection(1,SECOND), mode(0,"regular"), mode(0)+selection(1)+selection(1,SECOND),
+                         mode(0)+selection(1,FIRST,"PrepareSelectedProfileLocally")):
+            app(disputed)
+            self.assertEqual(update(),[],disputed)
+            app(mode(0)+selection(1))
+            self.assertEqual(update(),saved)
 
     def test_game_can_rotate_while_watcher_holds_read_handle(self):
         target = self.put("notifications_000.log", notification(3, payload(3)))

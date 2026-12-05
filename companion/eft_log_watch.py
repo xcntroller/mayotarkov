@@ -247,6 +247,7 @@ def _timeline(markers):
             if field in marker:
                 times[marker["time"]][field].add(marker[field])
     mode = profile = None
+    disputed_mode = disputed_profile = False
     points = []
     for time, fields in sorted(times.items()):
         modes, profiles, prepares = fields["mode"], fields["profile"], fields["preparing"]
@@ -255,52 +256,56 @@ def _timeline(markers):
         old_mode = mode
         if modes:
             mode = next(iter(modes)) if len(modes) == 1 else None
+            disputed_mode = mode is None
         if profiles:
             profile = next(iter(profiles)) if len(profiles) == 1 else None
+            disputed_profile = profile is None
         elif old_mode and mode != old_mode:
             profile = None
-        points.append((time, mode, profile))
+            disputed_profile = False
+        points.append((time, mode, profile, disputed_mode or disputed_profile))
     return points
 
 
-def _binding(times, points, event, observed):
+def _context(times, points, event, observed):
+    """Distinguish a missing shard from affirmative conflicting or transitional markers."""
     index = bisect_right(times, observed) - 1
-    if index < 0:
-        return None
-    _, mode, profile = points[index]
-    if not mode or not profile:
-        return None
+    delivery = points[index] if index >= 0 else None
+    original = []
     if event["timeSource"] == "message":
-        # A replay can arrive after switching characters. Check the original server
-        # second as well as the receipt, accounting for EFT's lower dt precision.
         start = event["time"]
         end = start + 999 if start > observed else min(start + 999, observed)
         lo = max(0, bisect_right(times, start) - 1)
-        confirmed = False
-        for i in range(lo, bisect_right(times, end)):
-            _, m, p = points[i]
-            if (m and m != mode) or (p and p != profile):
-                return None
-            if (m, p) == (mode, profile):
-                confirmed = True
-        if not confirmed:
-            return None
-    return mode, profile
+        original = points[lo:bisect_right(times, end)]
+    evidence = ([delivery] if delivery else []) + original
+    modes = {p[1] for p in evidence if p[1]}
+    profiles = {p[2] for p in evidence if p[2]}
+    conflict = any(p[3] for p in evidence) or len(modes) > 1 or len(profiles) > 1
+    binding = None
+    if delivery and delivery[1] and delivery[2] and not conflict:
+        reached = event["timeSource"] != "message" or any(p[1:3] == delivery[1:3] for p in original)
+        if reached:
+            binding = delivery[1:3]
+    return binding, conflict, modes, profiles
 
 
 def _resolve(sessions):
-    profiles, receipts = {}, {}
-    observations = set()
+    profiles, receipts, evidence = {}, {}, {}
     for context, events in sessions:
         points = _timeline(context)
         times = [point[0] for point in points]
-        for time, mode, profile in points:
+        for time, mode, profile, _ in points:
             if mode and profile:
                 profiles[mode, profile] = max(time, profiles.get((mode, profile), 0))
         for event in events:
-            observations.add(observation_id(event))
             observed = event.get("observedAt", event["time"])
-            binding = _binding(times, points, event, observed)
+            binding, conflict, modes, selected = _context(times, points, event, observed)
+            identity = observation_id(event)
+            old = evidence.get(identity)
+            if old is None or observed < old[0]:
+                evidence[identity] = (observed, bool(binding) or conflict, modes, selected)
+            elif observed == old[0]:
+                evidence[identity] = (observed, old[1] or bool(binding) or conflict, old[2] | modes, old[3] | selected)
             key = event.get("eventId") or (event["questId"], event["status"], event["time"], binding)
             previous = receipts.get(key)
             if previous is None or observed < previous[0]:
@@ -316,9 +321,19 @@ def _resolve(sessions):
         if binding:
             profiles[binding] = max(observed, profiles.get(binding, 0))
             result.append(dict(event, mode=binding[0], profile=binding[1]))
+    # Fully attributed or explicitly contradicted receipts replace cached evidence.
+    # A partial timeline retracts only bindings it actually contradicts.
+    observations, partial, received_at = [], {}, {}
+    for identity, (when, replace, modes, selected) in evidence.items():
+        received_at[identity] = when
+        if replace or len(modes) > 1 or len(selected) > 1:
+            observations.append(identity)
+        elif modes or selected:
+            partial[identity] = [next(iter(modes),None),next(iter(selected),None)]
     return {"events":sorted(result, key=lambda row: (row["time"], row["questId"], row["status"])),
             "profiles":[{"mode":m, "profile":p, "time":t} for (m, p), t in sorted(profiles.items(), key=lambda pair: (-pair[1], pair[0]))],
-            "unassigned":len(receipts) - len(result), "observations":sorted(observations)}
+            "unassigned":len(receipts) - len(result), "observations":sorted(observations),
+            "partialScopes":partial, "receivedAt":received_at}
 
 
 class LogWatcher:

@@ -29,11 +29,19 @@ def epoch(value):
     return type(value) is int and 0 < value < 253402300800000
 
 
-def receipt(event):
+def receipt(event, binding=None):
     if (not isinstance(event,dict) or not isinstance(event.get("questId"),str)
             or not HEX_ID.fullmatch(event["questId"]) or event.get("status") not in ("active","failed","completed")
             or event.get("timeSource") not in ("message","log") or not epoch(event.get("time"))):
         raise ValueError("Unsupported quest notification.")
+    if binding:
+        for field, expected in binding.items():
+            if field in event:
+                provided = event[field]
+                if field == "profile" and isinstance(provided,str):
+                    provided = provided.lower()
+                if provided != expected:
+                    raise ValueError("A quest notification belongs to a different character, mode or season.")
     row = {key:event[key] for key in ("questId","status","time","timeSource")}
     row["questId"] = row["questId"].lower()
     if "observedAt" in event:
@@ -68,12 +76,12 @@ def read_inbox(path, binding, kind=KIND):
         raise ValueError("The selected file is not a readable Mayotarkov quest inbox.") from err
     if not isinstance(doc,dict) or doc.get("kind") != kind or (type(doc.get("schemaVersion")) is not int or doc["schemaVersion"] != 1):
         raise ValueError("Choose a new file or an existing Mayotarkov quest inbox. Your character export stays separate.")
-    if any(doc.get(field) != value for field,value in binding.items()):
+    if any(field not in doc or doc[field] != value for field,value in binding.items()):
         raise ValueError("This changes file belongs to a different game character, mode or season.")
     rows = doc.get("events")
     if not isinstance(rows,list) or len(rows) > MAX_EVENTS:
         raise ValueError("The changes file contains too many or unreadable notifications.")
-    return [receipt(row) for row in rows]
+    return [receipt(row,binding) for row in rows]
 
 
 @contextmanager
@@ -110,7 +118,7 @@ def merge_approved(path, binding, approved, *, create=False):
         seen = {receipt_key(row) for row in old}
         merged = list(old)
         for event in approved:
-            row = receipt(event)
+            row = receipt(event,binding)
             key = receipt_key(row)
             if key not in seen:
                 merged.append(row)
@@ -147,10 +155,30 @@ def observation_id(row):
     return row.get("eventId") or "/".join((row["questId"],row["status"],str(row["time"])))
 
 
-def pending_path(directory, journal, folder, binding):
-    scope = [*journal,os.path.normcase(str(folder.resolve())),binding["profile"]]
+def _path_for(directory, scope):
     digest = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
     return directory/"log-review"/(digest+".json")
+
+
+def pending_path(directory, folder, binding):
+    scope = [os.path.normcase(str(folder.resolve())),binding["mode"],binding["seasonId"],binding["profile"]]
+    return _path_for(directory,scope)
+
+
+def migrate_pending(directory, folder, binding, journal):
+    # Early installations used a filename and display name in the private queue key.
+    # Migrate only the verified original connection and never scan unrelated buffers.
+    legacy = _path_for(directory,[*journal,os.path.normcase(str(folder.resolve())),binding["profile"]])
+    if not legacy.is_file():
+        return
+    target = pending_path(directory,folder,binding)
+    with _exclusive(legacy), _exclusive(target):
+        old = read_inbox(legacy,binding,PRIVATE_KIND)
+        current = read_inbox(target,binding,PRIVATE_KIND)
+        seen = {receipt_key(row) for row in current}
+        current.extend(row for row in old if receipt_key(row) not in seen)
+        _replace(target,PRIVATE_KIND,binding,current)
+        legacy.unlink(missing_ok=True)
 
 
 def reconcile_buffer(path, binding, result, since, now, approved, names):
@@ -158,13 +186,28 @@ def reconcile_buffer(path, binding, result, since, now, approved, names):
     # altogether, retain the earlier scoped observation until the user reviews it.
     path.parent.mkdir(parents=True,exist_ok=True)
     observed = set(result["observations"])
+    partial = result.get("partialScopes",{})
+    times = result.get("receivedAt",{})
+    def retained(row):
+        identity = observation_id(row)
+        if times.get(identity,0) > row.get("observedAt", row["time"]):
+            return True  # A later redelivery cannot change the first verified owner.
+        if identity in observed:
+            return False
+        mode, profile = partial.get(identity,(None,None))
+        return (not mode or mode == binding["mode"]) and (not profile or profile == binding["profile"])
     with _exclusive(path):
         old = read_inbox(path,binding,PRIVATE_KIND)
-        prior = [dict(row,**binding) for row in old if observation_id(row) not in observed]
-        rows = pending_events([*prior,*result["events"]],binding,since,now,approved,names)
-        if rows != old:
-            _replace(path,PRIVATE_KIND,binding,rows)
-        return rows
+        old_ids = {observation_id(row) for row in old}
+        prior = [dict(row,**binding) for row in old if retained(row)]
+        # Changing the display date or exporting a different quest catalogue must
+        # not discard a previously collected receipt after its source rotates.
+        recent = [row for row in result["events"] if observation_id(row) in old_ids or
+                  (row["time"] >= since and (names is None or row["questId"] in names))]
+        stored = pending_events([*prior,*recent],binding,0,now,approved)
+        if stored != old:
+            _replace(path,PRIVATE_KIND,binding,stored)
+        return [row for row in stored if row["time"] >= since and (names is None or row["questId"] in names)]
 
 
 def cutoff(day, minimum, now):

@@ -1,4 +1,6 @@
+import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -6,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from quest_inbox import KIND, _exclusive, cutoff, make_binding, observation_id, reconcile_buffer, merge_approved, pending_events, read_inbox
+from quest_inbox import KIND, PRIVATE_KIND, migrate_pending, pending_path, _exclusive, cutoff, make_binding, observation_id, reconcile_buffer, merge_approved, pending_events, read_inbox
 
 
 class QuestInbox(unittest.TestCase):
@@ -47,6 +49,24 @@ class QuestInbox(unittest.TestCase):
             merge_approved(self.file,self.binding,[self.sample])
         self.assertFalse(self.file.exists())
 
+    def test_per_receipt_identity_cannot_be_erased_by_a_later_approved_merge(self):
+        for mismatch in ({"mode":"regular"},{"profile":"cd"*12},{"seasonId":"expired"}):
+            wrong = {**self.sample,**mismatch}
+            document = {"schemaVersion":1,"kind":KIND,**self.binding,"events":[wrong]}
+            old = json.dumps(document).encode()
+            self.file.write_bytes(old)
+            with self.assertRaises(ValueError):
+                merge_approved(self.file,self.binding,[self.sample])
+            self.assertEqual(self.file.read_bytes(),old)
+            self.file.unlink()
+            merge_approved(self.file,self.binding,[],create=True)
+            before = self.file.read_bytes()
+            with self.assertRaises(ValueError):
+                merge_approved(self.file,self.binding,[wrong])
+            self.assertEqual(self.file.read_bytes(),before)
+        precise = {**self.sample,"profile":self.binding["profile"].upper(), "mode":"pve","seasonId":None}
+        self.assertEqual(merge_approved(self.file,self.binding,[precise]),1)
+
     def test_atomic_retry_and_latest_file_merge_preserve_other_process_receipts(self):
         merge_approved(self.file,self.binding,[],create=True)
         other = {**self.sample,"questId":"76"*12,"eventId":"ad"*12}
@@ -83,6 +103,27 @@ class QuestInbox(unittest.TestCase):
         self.assertEqual(stage([event],observed),[self.sample])
         self.assertEqual(stage([{**event,"profile":"fe"*12}],observed),[])
         self.assertEqual(stage([],[]),[])
+
+    def test_renamed_export_queue_migration_and_narrowed_cutoff_or_catalog(self):
+        root = self.file.parent
+        folder = root/"Logs"
+        scope = ["old character.json","Old callsign","pve",None]
+        path = pending_path(root,folder,self.binding)
+        old_scope = [*scope,os.path.normcase(str(folder.resolve())),self.binding["profile"]]
+        old_path = path.with_name(hashlib.sha256(json.dumps(old_scope).encode()).hexdigest()+".json")
+        old_path.parent.mkdir(exist_ok=True)
+        old_path.write_text(json.dumps({"schemaVersion":1,"kind":PRIVATE_KIND,**self.binding,"events":[self.sample]}))
+        migrate_pending(root,folder,self.binding,scope)
+        self.assertFalse(old_path.exists())
+        empty = {"events":[],"observations":[]}
+        visible = lambda cutoff,names:reconcile_buffer(path,self.binding,empty,cutoff,self.now,[],names)
+        self.assertEqual(visible(0,{}),[])
+        self.assertEqual(visible(self.now,None),[])
+        self.assertEqual(visible(0,{self.sample["questId"]:"Signal"}),[self.sample])
+        for mode,season,profile,other in (("regular",None,self.binding["profile"],folder),
+                ("pve",None,"ab"*11+"aa",folder),("seasonal","other",self.binding["profile"],folder),
+                ("pve",None,self.binding["profile"],root/"OtherLogs")):
+            self.assertNotEqual(path,pending_path(root,other,make_binding(mode,season,profile)))
 
     def test_cutoff_honors_real_season_boundary_dates_and_no_future(self):
         minimum = self.now - 200

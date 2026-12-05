@@ -31,7 +31,9 @@ class JournalLink:
         self.service = self.active_info = self.applied = self.ready = None
         self.revoked = set()
         self.code = self.origin = self.issue = ""
-        self.prefer = app.config.get("journalSource") != "file"
+        default_source = "file" if app.config.get("pack_path") else "paired"
+        self.prefer = app.config.get("journalSource",default_source) != "file"
+        self.follow_code = False
         self.waiting = False
         self.closed = False
         self._painted = None
@@ -71,7 +73,6 @@ class JournalLink:
                     from local_api import PRODUCTION_ORIGIN
                     origin = argument or PRODUCTION_ORIGIN
                     value = service.new_code(origin)
-                    incoming.put(("code",(value,origin)))
                 elif action == "cancel":
                     service.clear_code()
                     incoming.put(("clear",None))
@@ -82,6 +83,8 @@ class JournalLink:
                 if action == "reload":
                     loaded = None
                 status = service.status()
+                if action == "code":
+                    incoming.put(("code",(value,origin,status["codeAttempt"])))
                 if status != previous_status or action != "poll":
                     incoming.put(("state",(service,status)))
                     previous_status = status
@@ -124,6 +127,17 @@ class JournalLink:
             if event == "state":
                 self.service, self.status = value
                 active = _active(self.status)
+                attempt = self.app.config.get("pendingJournalPair")
+                if attempt and attempt != self.status.get("codeAttempt"):
+                    # Code expiry, cancellation and another already-active stream are not
+                    # evidence of a pair. This receipt also survives a quit before polling.
+                    confirmed = self.status.get("confirmedPair") or {}
+                    self.app.config.pop("pendingJournalPair",None)
+                    if active and confirmed.get("attempt") == attempt and confirmed["stream"] == active["streamId"]:
+                        self.prefer_link()
+                        self.commands.put(("reload",None))
+                    else:
+                        self.app.save_preferences()
                 self.revoked.update(s["streamId"] for s in self.status.get("streams",()) if not s.get("paired"))
                 self.revoked.difference_update(s["streamId"] for s in self.status.get("streams",()) if s.get("paired"))
                 stamp = (active["streamId"],active["revision"]) if active else None
@@ -140,7 +154,12 @@ class JournalLink:
             elif event == "pack":
                 self.ready = value
             elif event == "code":
-                self.code, self.origin = value
+                self.code, self.origin, attempt = value
+                if self.follow_code and attempt:
+                    self.app.config["pendingJournalPair"] = attempt
+                    self.app.config["journalApiEnabled"] = True
+                    self.app.save_preferences()
+                self.follow_code = False
             elif event == "clear":
                 self.code = ""
             elif event == "problem":
@@ -179,7 +198,8 @@ class JournalLink:
         return None
 
     def prefer_file(self):
-        self.prefer = False
+        self.prefer = self.follow_code = False
+        self.app.config.pop("pendingJournalPair",None)
         self.applied = self.ready = None
         self.app.config["journalSource"] = "file"
         self.paint()
@@ -241,7 +261,7 @@ class JournalLink:
     def get_code(self):
         origin = self.site.get().strip()
         self.app.config["pairingOrigin"] = origin
-        self.prefer_link()
+        self.follow_code = True
         self.request("code",origin)
 
     def use_selected(self):

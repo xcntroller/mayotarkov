@@ -1,6 +1,7 @@
 """Tk integration through native pairing controls. No game or exported source file."""
 import copy
 import gc
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
@@ -9,11 +10,13 @@ import threading
 import time
 import tkinter as tk
 import unittest
+import uuid
 from unittest.mock import patch
 
 from test_companion_ui import close_test_window
 import buddy
 import journal_link
+import local_api
 
 FIRST = "8b60710a-f999-4683-86f3-f83833b70957"
 SECOND = "96d44968-584a-497f-9432-2c5bdcc754c4"
@@ -23,7 +26,8 @@ class Service:
     def __init__(self, path):
         self.path = path
         self.lock = threading.RLock()
-        self.current = {"activeStreamId":None,"streams":[],"running":False,"codeExpiresAt":None}
+        self.current = {"activeStreamId":None,"streams":[],"running":False,"codeExpiresAt":None,
+                        "codeAttempt":None,"confirmedPair":None}
         self.started_on = None
 
     def start(self):
@@ -32,17 +36,19 @@ class Service:
 
     def stop(self):
         self.current["running"] = False
+        self.clear_code()
 
     def status(self):
         with self.lock:
             return copy.deepcopy(self.current)
 
     def new_code(self, origin=None):
+        self.current["codeAttempt"] = str(uuid.uuid4())
         self.current["codeExpiresAt"] = time.time()+300
         return "DEMO-SYNC"
 
     def clear_code(self):
-        self.current["codeExpiresAt"] = None
+        self.current.update(codeAttempt=None,codeExpiresAt=None)
 
     def select_stream(self, sid):
         with self.lock:
@@ -65,7 +71,9 @@ class Service:
                     "items":[{"id":item,"name":"Part","advice":{"reservationPlan":{
                         "now":{"hideoutNow":{"any":required,"total":required}},"all":{},"uses":[]}}}]}
             self.profile_path(sid,revision).write_text(json.dumps(pack),encoding="utf-8")
-            self.current.update(activeStreamId=sid,codeExpiresAt=None)
+            if self.current["codeAttempt"]:
+                self.current["confirmedPair"] = {"attempt":self.current["codeAttempt"], "stream":sid}
+            self.current.update(activeStreamId=sid,codeAttempt=None,codeExpiresAt=None)
             self.current["streams"] = [s for s in self.current["streams"] if s["streamId"]!=sid]+[status]
 
 
@@ -119,6 +127,102 @@ class JournalLinkUI(unittest.TestCase):
         self.assertEqual(app.log_sync.identity[1:3],("Mira","pve"))
         self.assertTrue(app.refresh_pack())
 
+    def select_file(self,app):
+        manual = self.directory/"offline.json"
+        manual.write_text(json.dumps({"schemaVersion":1,"profile":{"mode":"regular","name":"File"},
+                                     "items":[{"id":"offline","name":"Saved"}]}))
+        with patch.object(buddy.filedialog,"askopenfilename",return_value=str(manual)):
+            app.choose_pack()
+        self.assertIn("offline",app.items)
+        return manual
+
+    def real_server(self):
+        # Only the clock and OS-selected port are controlled. Pair and profile
+        # updates still go through the running HTTP handler and persistent store.
+        self.clock = time.time()
+        def service(directory):
+            return local_api.LocalAPI(directory,clock=lambda:self.clock)
+        for override in (patch.object(local_api,"PORT",0),patch.object(journal_link,"_service",side_effect=service)):
+            override.start()
+            self.addCleanup(override.stop)
+
+    def send(self,link,method,path,body,token=None):
+        headers = {"Content-Type":"application/json","Origin":local_api.PRODUCTION_ORIGIN}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        connection = HTTPConnection("127.0.0.1",link.service.server.server_port,timeout=4)
+        try:
+            connection.request(method,"/api/v1/"+path,json.dumps(body),headers)
+            response = connection.getresponse()
+            result = json.loads(response.read())
+            self.assertEqual(response.status,200,result)
+            return result
+        finally:
+            connection.close()
+
+    def test_abandoned_expired_and_invalid_pair_attempts_restore_selected_file(self):
+        self.real_server()
+        root,app,link = self.launch()
+        manual = self.select_file(app)
+        for case in ("cancel","expire","abandon","invalid"):
+            with self.subTest(case=case):
+                link.button.invoke()
+                if case=="invalid":
+                    link.site.insert(0,"https://invalid.example")
+                link.code_button.invoke()
+                if case=="invalid":
+                    self.wait(root,lambda:"origin" in link.issue)
+                else:
+                    self.wait(root,lambda:bool(link.code))
+                    self.assertIn("pendingJournalPair",app.config)
+                    if case=="cancel":
+                        link.cancel.invoke()
+                    elif case=="expire":
+                        self.clock += local_api.PAIR_TTL
+                    if case!="abandon":
+                        self.wait(root,lambda:not link.code)
+                self.assertEqual(app.config["journalSource"],"file")
+                self.close_link(link)
+                root.withdraw()
+                root,app,link = self.launch()
+                self.assertEqual(app.config["pack_path"],str(manual))
+                self.assertIn("offline",app.items)
+                self.wait(root,lambda:"pendingJournalPair" not in app.config)
+                self.assertEqual(app.pack_source,"file")
+
+    def test_successful_pair_switches_from_file_even_when_quitting_before_ui_poll(self):
+        self.real_server()
+        root,app,link = self.launch()
+        self.select_file(app)
+        link.button.invoke()
+        link.code_button.invoke()
+        self.wait(root,lambda:bool(link.code))
+        body = {"code":link.code,"streamId":FIRST,"mode":"pve","seasonId":None}
+        result = self.send(link,"POST","pair",body)
+        pack = {"schemaVersion":1,"profile":{"name":"Mira","mode":"pve","seasonId":None},
+                "items":[{"id":"part","name":"Parts"}]}
+        self.send(link,"PUT","profile",{"pack":pack,"baseRevision":0},result["token"])
+        self.assertEqual(app.config["journalSource"],"file")
+        self.close_link(link)
+        root.withdraw()
+        root,app,link = self.launch()
+        self.wait(root,lambda:app.pack_source=="paired")
+        self.assertEqual(app.pack["profile"]["name"],"Mira")
+        self.assertEqual(app.config["journalSource"],"paired")
+        self.assertNotIn("pendingJournalPair",app.config)
+        self.select_file(app)
+        link.button.invoke()
+        link.code_button.invoke()
+        self.wait(root,lambda:bool(link.code))
+        link.cancel.invoke()
+        self.wait(root,lambda:not link.code)
+        self.assertEqual(app.pack_source,"file")
+        link.code_button.invoke()
+        self.wait(root,lambda:bool(link.code))
+        self.send(link,"POST","pair",{**body,"code":link.code})
+        self.wait(root,lambda:app.pack_source=="paired")
+        self.assertEqual(link.applied,(FIRST,1))
+
     def test_scanner_uses_new_journal_without_export_and_refreshes_idle_allocations(self):
         root,app,link = self.launch()
         self.pair(root,app,link)
@@ -158,11 +262,7 @@ class JournalLinkUI(unittest.TestCase):
         root,app,link = self.launch()
         self.wait(root,lambda:link.applied==(FIRST,1))
         self.assertFalse(app.config["pack_path"])
-        manual = self.directory/"offline.json"
-        manual.write_text(json.dumps({"schemaVersion":1,"profile":{"mode":"regular","name":"File"},
-                                     "items":[{"id":"offline","name":"Saved"}]}))
-        with patch.object(buddy.filedialog,"askopenfilename",return_value=str(manual)):
-            app.choose_pack()
+        self.select_file(app)
         self.assertEqual(app.pack_source,"file")
         self.assertIsNone(link.log_target())
         self.server.publish(FIRST,revision=2)

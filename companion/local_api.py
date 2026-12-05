@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS streams (
     token_hash TEXT UNIQUE, revision INTEGER NOT NULL DEFAULT 0, name TEXT, eft TEXT,
     digest TEXT, read_only INTEGER NOT NULL DEFAULT 1, season_end REAL);
 CREATE TABLE IF NOT EXISTS selection (id INTEGER PRIMARY KEY CHECK(id=1), stream TEXT);
+CREATE TABLE IF NOT EXISTS last_pair (id INTEGER PRIMARY KEY CHECK(id=1), attempt TEXT NOT NULL, stream TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS batches (
     ordinal INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, stream TEXT NOT NULL,
     eft TEXT NOT NULL, acked INTEGER NOT NULL DEFAULT 0);
@@ -226,7 +227,7 @@ class LocalAPI:
             if not self.server:
                 raise APIError(409, "offline", "Start the companion connection first.")
             code = base64.b32encode(secrets.token_bytes(10)).decode()
-            self.pairing = {"digest": sha(code.encode()), "origin": origin, "expires": self.clock()+PAIR_TTL, "attempts": PAIR_ATTEMPTS}
+            self.pairing = {"attempt":str(uuid.uuid4()), "digest": sha(code.encode()), "origin": origin, "expires": self.clock()+PAIR_TTL, "attempts": PAIR_ATTEMPTS}
             return code
 
     def _current_code(self):
@@ -267,6 +268,7 @@ class LocalAPI:
             db.execute("""INSERT INTO streams(id,origin,mode,season,token_hash) VALUES(?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET token_hash=excluded.token_hash""", (sid,origin,mode,season,digest))
             db.execute("INSERT OR REPLACE INTO selection(id,stream) VALUES(1,?)", (sid,))
+            db.execute("INSERT OR REPLACE INTO last_pair(id,attempt,stream) VALUES(1,?,?)", (code["attempt"],sid))
             self.pairing = None
             return {"token":token, "streamId":sid, "mode":mode, "seasonId":season, "revision":row["revision"] if row else 0}
 
@@ -316,7 +318,10 @@ class LocalAPI:
             rows = db.execute("""SELECT s.*,COUNT(b.id)-COALESCE(SUM(b.acked),0) AS pending,
                 COALESCE(SUM(b.acked),0) AS acknowledged FROM streams s LEFT JOIN batches b ON s.id=b.stream
                 GROUP BY s.id ORDER BY s.rowid DESC""")
+            confirmed = db.execute("SELECT attempt,stream FROM last_pair WHERE id=1").fetchone()
             return {"running":self.server is not None, "codeExpiresAt":code["expires"] if code else None,
+                    "codeAttempt":code["attempt"] if code else None,
+                    "confirmedPair":{"attempt":confirmed["attempt"],"stream":confirmed["stream"]} if confirmed else None,
                     "activeStreamId":self._selected(db), "streams":[{"streamId":row["id"], "origin":row["origin"],
                     "mode":row["mode"], "seasonId":row["season"], "revision":row["revision"],
                     "profileName":row["name"], "eftProfile":row["eft"], "paired":row["token_hash"] is not None,

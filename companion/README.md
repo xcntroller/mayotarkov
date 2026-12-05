@@ -15,6 +15,8 @@ Each PvP, PvE and Seasonal journal pairs separately. To use another paired chara
 
 Open the journal as a top-level tab on the PC running the companion. An embedded site preview can prevent local connections even after you have given the full site permission. In recent Chrome versions, check the journal’s site permissions for local-network or loopback access, then use **Check connection** or request a new pairing code. The companion listens on `127.0.0.1:43129` on this PC. A phone or a browser running on another computer cannot connect to it. [Chrome local network access permissions](https://developer.chrome.com/blog/local-network-access)
 
+On a local development site, removing its last pairing in the desktop app can leave the browser showing **Offline**. Choose **Forget device** in that browser to clear the saved connection.
+
 ## Review game log changes
 
 1. With the paired character open in the desktop app, choose **Game logs** and select EFT’s **Logs** folder. Select the matching EFT character and the earliest local date to include. Choosing the main Logs folder also picks up later sessions.

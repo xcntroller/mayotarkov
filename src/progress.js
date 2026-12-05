@@ -210,11 +210,16 @@ export function bindProgress(ctx, container) {
     if (!el || el.disabled) return;
     const action = el.dataset;
     if ('expand' in action) {
+      const position = [...page.querySelectorAll('[data-expand]')].indexOf(el);
       filters.expanded = filters.expanded === action.expand ? '' : action.expand;
       filters.openingLevel = filters.expanded ? levelOf(ctx.state, filters.expanded) : null;
       filters.character = ctx.characterKey;
       redrawResults();
-      page.querySelector(`[data-expand="${CSS.escape(action.expand)}"]`)?.focus({ preventScroll: true });
+      const visible = [...page.querySelectorAll('[data-expand]')];
+      const next = visible.find(button => button.dataset.expand === action.expand)
+        ?? visible[Math.min(position, visible.length - 1)]
+        ?? page.querySelector('[data-scope][aria-pressed="true"]');
+      next?.focus({ preventScroll: true });
     } else if ('scope' in action || 'reset' in action) {
       if ('reset' in action) Object.assign(filters, initialFilters());
       else Object.assign(filters, { scope: action.scope, expanded: '', openingLevel: null, first: '', limit: PAGE_SIZE });

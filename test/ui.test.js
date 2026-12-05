@@ -524,6 +524,7 @@ test('editing a skill preserves its row and controls until the editor closes', a
   assert.equal(toggle().getAttribute('aria-expanded'), 'true');
   toggle().click();
   assert.deepEqual(ids(), []);
+  assert.equal(page.window.document.activeElement, page.get('[data-scope="started"]'));
   page.get('[data-scope="elite"]').click();
   assert.deepEqual(ids(), [id]);
   page.get('[data-scope="all"]').click();

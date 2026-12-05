@@ -70,3 +70,15 @@ test('a delayed completion preserves a manually corrected partial count, checkli
     assert.match(describeDelivery(c.ctx,c.state,c.state.companionReview[0]).conflicts[0].reason,/manual edit/);
   }
 });
+
+test('an older choice hand-in cannot silently fail its more recently edited sibling',async()=>{
+  const c=setup({activeQuests:[other],manualQuestTimes:{[other]:time+5000}});
+  for (const q of c.ctx.data.quests) q.gates={excludes:[{id:q.id===quest ? other : quest,statuses:['complete']}]};
+  await c.receiver.receive(inbox(event(quest,'completed')),c.scope);
+  const review=describeDelivery(c.ctx,c.state,c.state.companionReview[0]);
+  assert.match(review.conflicts[0].reason,/fail a quest you updated/);assert.deepEqual(c.state.completedQuests,[]);
+  c.state.manualQuestTimes[other]++;
+  await c.receiver.resolve(c.ctx,review,false);assert.deepEqual(c.state.completedQuests,[]);
+  await c.receiver.resolve(c.ctx,describeDelivery(c.ctx,c.state,c.state.companionReview[0]),false);
+  assert.deepEqual(c.state.completedQuests,[quest]);
+});

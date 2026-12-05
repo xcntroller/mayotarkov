@@ -17,7 +17,7 @@ function planInbox(ctx,state,inbox,options = {}) {
 }
 
 const needsReview = plan => plan.counts.conflict > 0 || plan.counts.ignored > 0;
-const rowKey = row => JSON.stringify([row.questId,row.previous,row.status,row.time,row.reason]);
+const rowKey = row => JSON.stringify([row.questId,row.previous,row.status,row.time,row.reason,row.manualAt]);
 
 export function describeDelivery(ctx,state,entry) {
   if (entry.settled || entry.stream !== state.companionStreamId) return null;

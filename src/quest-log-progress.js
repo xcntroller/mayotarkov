@@ -218,6 +218,18 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     } else if (winner && !beforeHandIn && event.status === 'failed' && action !== 'conflict') {
       [action,reason,resolvable] = ['unchanged','Already failed as a result of completing ' + winner.name + '.',false];
     }
+    let manualAt = state.manualQuestTimes?.[id] || 0;
+    if (approved && event.status === 'completed' && current !== 'completed' && (action === 'apply' || resolvable)) {
+      const newer = choiceSiblings(data.quests,id).filter(q => !opposing?.has(q.id) &&
+        (state.manualQuestTimes?.[q.id] || 0) >= event.time && !state.failedQuests?.includes(q.id) &&
+        (state.activeQuests?.includes(q.id) || state.completedObjectives?.[q.id]?.length || Object.keys(state.objectiveCounts?.[q.id] || {}).length));
+      if (newer.length) {
+        manualAt = Math.max(manualAt,...newer.map(q=>state.manualQuestTimes[q.id]));
+        reason = 'This hand-in would fail a quest you updated more recently: ' + newer.map(q=>q.name).join(', ') + '.';
+        action = resolve?.has(id) ? 'apply' : 'conflict';
+        resolvable = true;
+      }
+    }
     if ((action === 'apply' || resolvable) && quest.kind === 'story' && event.status === 'completed' && current !== 'completed') {
       const block = storyCompletionBlock(draft,id,selected.completionTime);
       if (block) [action,reason,resolvable] = ['conflict',block,false];
@@ -261,7 +273,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
       draft = { ...draft,...next };
     }
     counts[action]++;
-    rows.push({ questId:id,name:quest.name,status:event.status,previous:current,time:event.time,action,reason,resolvable });
+    rows.push({ questId:id,name:quest.name,status:event.status,previous:current,time:event.time,action,reason,resolvable,...(approved && {manualAt}) });
   }
   rows.sort((a,b) => b.time - a.time || a.questId.localeCompare(b.questId));
   return { rows,patch,counts };

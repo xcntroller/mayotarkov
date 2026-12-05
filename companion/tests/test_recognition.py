@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 COMPANION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(COMPANION))
-from recognition import RecognitionEngine, _tesseract  # noqa: E402
+from recognition import RecognitionEngine, _grid, _tesseract  # noqa: E402
 from prepare_templates import prepare  # noqa: E402
 
 ROOT = COMPANION.parent
@@ -91,6 +91,50 @@ class RecognitionTests(unittest.TestCase):
             self.assertTrue(region[0]<=x<right<=region[2] and region[1]<=y<bottom<=region[3])
         self.assertGreater(self.engine.template_count,80)
 
+    def test_scaled_stash_with_active_overlays_uses_actual_pitch_without_ocr(self):
+        # The source icons are 63px slots. Rendering at QHD and then resizing to
+        # 85% makes the resulting 71.4px lattice impossible to represent with an integer.
+        names = ["bolts","screw-nuts","power-cord","cpu-fan","water-filter"]
+        cols, rows, pitch = 8, 6, 84
+        origin = (13,19)
+        image = Image.new("RGB",(cols*pitch+24,rows*pitch+31),"#252728")
+        draw = ImageDraw.Draw(image)
+        for col in range(cols):
+            for row in range(rows):
+                x,y = origin[0]+col*pitch,origin[1]+row*pitch
+                draw.rectangle((x,y,x+pitch-1,y+pitch-1),fill="#232323",outline="#636466")
+        placed = [(0,1,names[0]),(2,1,names[0]),(3,3,names[1]),(4,4,names[2]),(0,4,names[3]),(6,0,names[4])]
+        for col,row,name in placed:
+            x,y = origin[0]+col*pitch,origin[1]+row*pitch
+            source = icon(name)
+            width,height = ITEMS[name]["width"]*pitch,ITEMS[name]["height"]*pitch
+            image.paste(source.resize((width,height),Image.Resampling.LANCZOS),(x,y))
+            draw.ellipse((x+3,y+height-18,x+15,y+height-6),outline="white",width=2)
+            draw.rectangle((x+width-13,y+height-15,x+width-5,y+height-7),outline="white",width=2)
+        scaled = image.resize(tuple(round(n*.85) for n in image.size),Image.Resampling.LANCZOS)
+        with patch.object(self.engine,"tesseract",None):
+            hits = self.engine.scan(scaled)
+            self.assertTrue(self.engine.last_scan["gridDetected"])
+            self.assertAlmostEqual(self.engine.last_scan["pitch"],71.4,delta=.7)
+            self.assertEqual(Counter(r["itemId"] for r in hits),Counter(ITEMS[n]["id"] for _,_,n in placed))
+            for col,row,name in [placed[1],placed[-1]]:
+                point = (round((origin[0]+(col+.5)*pitch)*.85),round((origin[1]+(row+.5)*pitch)*.85))
+                self.assertEqual(self.engine.inspect(scaled,point)[0]["itemId"],ITEMS[name]["id"])
+        self.assertGreater(self.engine.template_count,5000)
+
+    def test_inventory_noise_and_tooltip_outside_pointer_do_not_produce_a_quote(self):
+        image = Image.new("RGB",(480,300),"#262527")
+        draw = ImageDraw.Draw(image)
+        for x in range(13,470,65):
+            draw.line((x,30,x,282),fill="#38403a",width=1)
+        for y in range(30,283,65):
+            draw.line((13,y,468,y),fill="#38403a",width=1)
+        draw.text((135,35),"Graphics card",font=ImageFont.load_default(size=17),fill="white")
+        with patch.object(self.engine,"tesseract",None):
+            self.assertEqual(self.engine.inspect(image,(47,138)),[])
+            self.assertEqual(self.engine.inspect(image,(2,2),region=(500,0,700,25)),[])
+            self.assertIsNone(self.engine.last_scan["pitch"])
+
     def test_character_pack_capacity_overrides_even_a_known_singleton(self):
         bolt = ITEMS["bolts"]
         for capacity in (None, 42):
@@ -160,6 +204,21 @@ class RecognitionTests(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]["quantity"],240)
 
+    @unittest.skipUnless(os.environ.get("RATSCANNER_EXAMPLES"),"Pinned public captures not installed")
+    def test_genuine_qhd_with_default_hint_offsets_fractional_scale_and_no_ocr(self):
+        captures = Path(os.environ["RATSCANNER_EXAMPLES"])
+        with Image.open(captures/"QHD_Container.png") as screen, patch.object(self.engine,"tesseract",None):
+            # Two adjacent water filters are separate objects. The stash was cropped
+            # from a 1440p game; its actual pitch is 84px and the fallback remains 64.
+            point = (910,160)
+            crop = (425,65,1120,382)
+            rows = self.engine.inspect(screen,point,region=crop)
+            self.assertEqual([r["itemId"] for r in rows],[ITEMS["water-filter"]["id"]])
+            self.assertAlmostEqual(self.engine.last_scan["pitch"],84,delta=.6)
+            reduced = screen.resize(tuple(round(n*.85) for n in screen.size),Image.Resampling.LANCZOS)
+            rows = self.engine.scan(reduced,region=tuple(round(n*.85) for n in (830,95,1130,360)))
+            self.assertEqual(Counter(r["itemId"] for r in rows)[ITEMS["water-filter"]["id"]],2)
+
     @unittest.skipUnless(os.environ.get("RATSCANNER_EXAMPLES") and _tesseract(),"Pinned public captures not installed")
     def test_public_container_and_inspect_screens(self):
         captures=Path(os.environ["RATSCANNER_EXAMPLES"])
@@ -176,6 +235,10 @@ class RecognitionTests(unittest.TestCase):
         for name,slug,pitch in [("FHD_Item.png","gssh-01-active-headset",64),("QHD_Item.png","car-battery",84)]:
             with Image.open(captures/name) as screen:
                 self.assertEqual(self.engine.inspect(screen,cell_size=pitch)[0]["itemId"],ITEMS[slug]["id"])
+                self.assertEqual(self.engine.last_scan["method"],"title")
+                hover = self.engine.inspect(screen,point=(60,14),region=(0,0,600,300))
+                self.assertEqual(hover[0]["itemId"],ITEMS[slug]["id"])
+                self.assertEqual(self.engine.last_scan["method"],"hover-title")
 
 
 if __name__ == "__main__":

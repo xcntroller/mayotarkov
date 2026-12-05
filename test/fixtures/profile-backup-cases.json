@@ -1,5 +1,17 @@
 [
   {
+    "label": "positive integer watch target",
+    "valid": true,
+    "scope": "pve",
+    "character": {"watchlist": ["bolts"], "watchTargets": {"bolts": 40000}}
+  },
+  {
+    "label": "fractional watch target",
+    "valid": false,
+    "scope": "regular",
+    "character": {"watchTargets": {"bolts": 1.5}}
+  },
+  {
     "label": "minimal active quest save",
     "valid": true,
     "scope": "pve",

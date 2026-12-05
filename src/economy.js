@@ -1,4 +1,5 @@
 import { dailyListingRanges, loadPriceHistory } from './market-history.js';
+import { setItemWatched, setWatchTarget, watchTargetObservation } from './flea-targets.js';
 import { cashShopReward } from './shop-rewards.js';
 import { KORD_FINALE_START, KORD_FINALE_END, KORD_SEASON_ID } from './modes.js';
 import { craftAccess } from './craft-access.js';
@@ -9,7 +10,7 @@ import { characterBuyPrice, peaceMarketNote, seasonCraftQuotes, seasonalTraderOf
 
 const PAGE_SIZE = 24;
 const filters = {
-  market: { query: '', category: '', sort: 'name', watched: false, page: 0 },
+  market: { query: '', category: '', sort: 'name', watched: false, metOnly: false, page: 0 },
   items: { query: '', category: '', sort: 'name', watched: false, page: 0 },
   crafts: { query: '', station: '', access: 'character', maxLevel: '', maxCost: '', minRoi: '', sort: 'profitPerHour', profitable: true, limitsOpen:false, page: 0 },
   cultist: { query: '', target: 400000 },
@@ -82,7 +83,35 @@ function pageHeader(title) {
 }
 function watchButton(ctx, item) {
   const active = (ctx.state.watchlist || []).includes(item.id);
-  return `<button type="button" class="ec-watch ${active ? 'is-on' : ''}"${ctx.readOnly ? ' disabled' : ''} data-econ-watch="${ctx.esc(item.id)}" aria-label="Watch ${ctx.esc(item.name)}" title="${active ? 'Remove from' : 'Add to'} watchlist" aria-pressed="${active}">${ctx.icon('star', 17)}</button>`;
+  const title = active && ctx.state.watchTargets?.[item.id] ? 'Remove from watchlist and clear buy target' : active ? 'Remove from watchlist' : 'Add to watchlist';
+  return `<button type="button" class="ec-watch ${active ? 'is-on' : ''}"${ctx.readOnly ? ' disabled' : ''} data-econ-watch="${ctx.esc(item.id)}" aria-label="Watch ${ctx.esc(item.name)}" title="${title}" aria-pressed="${active}">${ctx.icon('star', 17)}</button>`;
+}
+const scanStamp = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+
+function targetScanTime(time,now) {
+  if (time == null) return '';
+  const minutes = Math.floor((now-time)/60000);
+  const age = minutes < 1 ? 'just now' : minutes < 60 ? minutes + 'm ago' : minutes < 1440 ? Math.floor(minutes/60) + 'h ago' : Math.floor(minutes/1440) + 'd ago';
+  return ` · <time datetime="${new Date(time).toISOString()}" title="${scanStamp.format(time)}">scanned ${age}</time>`;
+}
+
+function buyTarget(ctx,item,now,surface) {
+  const target = ctx.state.watchTargets?.[item.id];
+  if (ctx.readOnly && !target) return '';
+  const key = ctx.esc(item.id);
+  const label = target ? 'Buy below ' + money(ctx,target) : 'Set buy target';
+  let reading = '';
+  if (target) {
+    const {met,status,time} = watchTargetObservation(item,ctx,now);
+    const comparison = met == null ? '' : met ? 'Met at scan · ' : 'Above target · ';
+    reading = `<small class="ec-target-reading">${ctx.esc(comparison + status)}${targetScanTime(time,now)}</small>`;
+  }
+  if (ctx.readOnly) return `<div class="ec-target"><strong>${label}</strong>${reading}</div>`;
+  return `<div class="ec-target"><details><summary id="${surface}-target-${key}">${label}<span class="ec-sr"> for ${ctx.esc(item.name)}</span></summary>
+    <form data-ec-target-form="${key}">
+      <label>Maximum ₽ per item<input name="price" type="number" step="1" min="1" max="${Number.MAX_SAFE_INTEGER}" inputmode="numeric" required value="${target || ''}" aria-label="Maximum price in roubles for ${ctx.esc(item.name)}"></label>
+      <button class="btn" type="submit">Save</button>${target ? '<button class="ec-text-btn" type="button" data-ec-clear-target="'+key+'">Clear</button>' : ''}
+    </form></details>${reading}</div>`;
 }
 function itemButton(ctx, item) {
   return `<button type="button" class="ec-item" data-ec-item="${ctx.esc(item.id)}">${image(ctx, item)}<span><strong>${ctx.esc(item.name)}</strong><small>${ctx.esc(item.category || 'Item')}</small></span></button>`;
@@ -103,12 +132,20 @@ function pageSlice(ctx, records) {
   f.page = Math.min(f.page, Math.max(Math.ceil(records.length / PAGE_SIZE) - 1, 0));
   return records.slice(f.page * PAGE_SIZE, (f.page + 1) * PAGE_SIZE);
 }
+function listedInCatalog(ctx,item) {
+  // A listing restriction can change after the player sets a target.
+  return ctx.route !== 'market' || fleaAllowed(item) || (filters.market.watched && Boolean(ctx.state.watchTargets?.[item.id]));
+}
+
 function catalogResults(ctx) {
   const f = filters[ctx.route];
   const market = ctx.route === 'market';
   const query = f.query.trim().toLowerCase();
   const watch = new Set(ctx.state.watchlist);
-  const items = ctx.data.items.filter(item => (!f.watched || watch.has(item.id)) && (!f.category || item.category === f.category) && (!query || `${item.name} ${item.shortName}`.toLowerCase().includes(query)) && (!market || fleaAllowed(item)));
+  const now = Date.now();
+  const matchingTarget = market && f.watched && f.metOnly;
+  const items = ctx.data.items.filter(item => (!f.watched || watch.has(item.id)) && (!f.category || item.category === f.category) && (!query || `${item.name} ${item.shortName}`.toLowerCase().includes(query)) && listedInCatalog(ctx,item)
+    && (!matchingTarget || watchTargetObservation(item,ctx,now).met === true));
   items.sort((a, b) => {
     if (f.sort === 'priceHigh') return compared(fleaPrice(a), fleaPrice(b));
     if (f.sort === 'priceLow') return compared(fleaPrice(a), fleaPrice(b), 1);
@@ -119,6 +156,7 @@ function catalogResults(ctx) {
     return a.name.localeCompare(b.name);
   });
   const paged = pageSlice(ctx, items);
+  if (!paged.length && matchingTarget) return empty('No matching buy targets', 'Turn off Met at last scan to see the rest of your watchlist.');
   if (!paged.length) return empty('No matching items', f.watched ? 'Star an item to add it to your watchlist, or adjust the filters.' : 'Try a different search or category.');
   if (!market) {
     return `
@@ -133,19 +171,20 @@ function catalogResults(ctx) {
           <tr><th>Item</th><th>Latest flea low</th><th>24h average</th><th>48h change</th><th>Listings seen</th><th><span class="ec-sr">Watch</span></th>
           </tr></thead>
         <tbody>${paged.map(item => `
-          <tr><td>${itemButton(ctx, item)}</td><td class="mono" data-label="Latest flea low">${money(ctx, fleaPrice(item))}</td><td class="mono" data-label="24h average">${money(ctx, positive(item.averagePrice) ? item.averagePrice : null)}</td>
+          <tr><td>${itemButton(ctx, item)}${f.watched ? buyTarget(ctx,item,now,'watch') : ''}</td><td class="mono" data-label="Latest flea low">${money(ctx, fleaPrice(item))}</td><td class="mono" data-label="24h average">${money(ctx, positive(item.averagePrice) ? item.averagePrice : null)}</td>
             <td class="mono" data-label="48h change">${change(item.change)}</td><td class="mono" data-label="Listings seen">${listingLabel(item)}</td><td>${watchButton(ctx, item)}</td></tr>`).join('')}</tbody></table>
     </div>${pagination(ctx, items.length, 'items')}`;
 }
 function catalog(ctx) {
   const f = filters[ctx.route];
   const market = ctx.route === 'market';
-  const categories = [...new Set(ctx.data.items.filter(i => !market || fleaAllowed(i)).map(i => i.category).filter(Boolean))].sort();
+  const categories = [...new Set(ctx.data.items.filter(i => listedInCatalog(ctx,i)).map(i => i.category).filter(Boolean))].sort();
   const notice = market && peaceMarketNote(activeSeasonModifiers(ctx),ctx.data.fleaMarket);
   return `${pageHeader(market ? 'Flea market' : 'Item database')}${notice ? '<p class="ec-note">'+ctx.esc(notice)+'</p>' : ''}
     <div class="ec-index">
       <div class="ec-toolbar"><div class="ec-query-line">${search(ctx, 'Search items…')}
         <button type="button" class="ec-chip ${f.watched ? 'is-on' : ''}" data-ec-toggle="watched" aria-pressed="${f.watched}">${ctx.icon('star', 15)}Watchlist</button></div>
+        ${market && f.watched ? `<button type="button" class="ec-chip ${f.metOnly ? 'is-on' : ''}" data-ec-toggle="metOnly" aria-pressed="${f.metOnly}">Met at last scan</button>` : ''}
         ${select(ctx, 'category', 'Category', [['', 'All categories'], ...categories.map(c => [c,c])], f.category)}${select(ctx, 'sort', 'Sort items', [['name', 'Name A–Z'], ['priceHigh', 'Highest price'], ['priceLow', 'Lowest price'], ['change', 'Largest gain'], ...(market ? [['listingsHigh','Most listings'],['listingsLow','Fewest listings']] : [])], f.sort)}
       </div>
       ${market ? '<p class="ec-note">Listing counts come from each item’s last scan. The feed does not report completed sales or time to sell.</p>' : ''}
@@ -189,6 +228,7 @@ export function renderItem(ctx, id) {
         <div>
           <div class="ec-kicker">${ctx.esc(item.category || 'Item')}</div><h2>${ctx.esc(item.name)}</h2></div>${watchButton(ctx, item)}
       </header><p class="ec-description">${ctx.esc(item.description || '')}</p>
+      ${ctx.state.watchlist?.includes(id) && (fleaAllowed(item) || ctx.state.watchTargets?.[id]) ? buyTarget(ctx,item,Date.now(),'sheet') : ''}
       ${renderKeepSell(ctx,id)}
       <dl class="ec-metrics">${[['Flea price', fleaAllowed(item) ? money(ctx, fleaPrice(item)) : 'Restricted'], ['24h average', money(ctx, fleaAllowed(item) && positive(item.averagePrice) ? item.averagePrice : null)], ['48h change', fleaAllowed(item) ? change(item.change) : '—'], ['Base value', money(ctx, item.basePrice)], ['Dimensions', `${item.width ?? '—'} × ${item.height ?? '—'}`], ['Weight', missing(item.weight) ? '—' : `${item.weight} kg`]].map(([k,v]) => `
         <div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -449,6 +489,24 @@ export function bindEconomy(ctx, container) {
   }, {...opts,capture:true});
   if (ctx.route === 'crafts' && container.querySelector('[data-craft-limits]')) bindCrafts(ctx, container, opts);
   const f = filters[ctx.route];
+  async function saveTarget(form, amount) {
+    if (ctx.readOnly) return;
+    const id = form.dataset.ecTargetForm;
+    const summaryId = form.closest('details').querySelector('summary').id;
+    const hadFocus = form.contains(container.ownerDocument.activeElement);
+    await ctx.update(latest => setWatchTarget(latest,id,amount));
+    if (hadFocus && container.ownerDocument.activeElement === container.ownerDocument.body) {
+      (container.ownerDocument.getElementById(summaryId) || container.querySelector('[data-ec-toggle="metOnly"]'))?.focus({preventScroll:true});
+    }
+  }
+  container.addEventListener('submit', event => {
+    const form = event.target.closest('[data-ec-target-form]');
+    if (!form) return;
+    event.preventDefault();
+    const price = form.elements.price.valueAsNumber;
+    if (Number.isSafeInteger(price) && price > 0) void saveTarget(form,price);
+    else form.reportValidity();
+  }, opts);
   container.addEventListener('input', event => {
     if (!f || !event.target.matches('[data-ec-query]')) return;
     f.query = event.target.value;
@@ -476,15 +534,19 @@ export function bindEconomy(ctx, container) {
       f.access = 'all'; f.page = 0; ctx.rerender();
       container.querySelector('[data-ec-filter="access"]')?.focus({preventScroll:true});
     } else if ('econWatch' in d) {
-      const watchlist = ctx.state.watchlist || [];
-      ctx.update({watchlist: watchlist.includes(d.econWatch) ? watchlist.filter(id => id !== d.econWatch) : [...watchlist, d.econWatch]});
+      const watched = button.getAttribute('aria-pressed') !== 'true';
+      ctx.update(latest => setItemWatched(latest,d.econWatch,watched));
+    } else if (d.ecClearTarget) {
+      void saveTarget(button.closest('form'),null);
     } else if (d.ecItem) ctx.openItem(d.ecItem);
     else if (d.ecPage && f) {
       f.page = Math.max(0, f.page + Number(d.ecPage));
       ctx.rerender();
       document.querySelector('.ec-toolbar')?.scrollIntoView({block: 'nearest'});
     } else if (d.ecToggle && f && Object.hasOwn(f,d.ecToggle)) {
-      f[d.ecToggle] = !f[d.ecToggle]; f.page = 0; ctx.rerender();
+      f[d.ecToggle] = !f[d.ecToggle];
+      if (d.ecToggle === 'watched' && !f.watched && ctx.route === 'market') f.metOnly = false;
+      f.page = 0; ctx.rerender();
       container.querySelector(`[data-ec-toggle="${d.ecToggle}"]`)?.focus({preventScroll:true});
     } else if (ctx.route === 'cultist') {
       if ('ecChoose' in d) {

@@ -359,3 +359,11 @@
   .ec-offer-grid { grid-template-columns: 1fr; }
   .ec-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.ec-target { margin: .4rem 0 0; font: .85rem/1.4 var(--body); }
+.ec-target summary { color: var(--accent); cursor: pointer; width: fit-content; }
+.ec-target-reading { display: block; color: var(--muted); margin-top: .15rem; overflow-wrap: anywhere; }
+.ec-target form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .45rem; margin-block: .55rem; }
+.ec-target form label { display: grid; gap: .18rem; color: var(--muted); }
+.ec-target input { width: 9rem; max-width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--field-edge); padding: .45rem; font: .9rem var(--mono); }
+.ec-target form button { min-height: 2rem; }

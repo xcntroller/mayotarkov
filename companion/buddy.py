@@ -13,6 +13,7 @@ from PIL import ImageDraw, ImageTk
 import capture_windows as native
 import desktop_style as theme
 from log_sync_window import LogSync
+from journal_link import JournalLink
 from companion_core import (CATEGORIES, POOL_LABELS, allocation_sections, confidence, cursor_region, drag_region, export_detail_level, export_time, flea_label,
                             group_quantity, load_pack, market_gate, matches, money, price_candidate_line, read_settings,
                             reserve_summary, sales, scan_feedback, scan_scale, source_notes, source_rows, source_title, stash_groups, valid_region, write_settings)
@@ -30,12 +31,13 @@ class Companion:
     def __init__(self, root):
         self.root = root
         self.config = read_settings(USER_DIR / "settings.json", LEGACY_DIR / "settings.json")
+        self.journal_link = JournalLink(self,USER_DIR)
         self.log_sync = LogSync(self,USER_DIR)
         self.events = Queue()
         self.hotkeys = native.Hotkeys(self.events)
         self.busy = False
         self.pack = {}
-        self.pack_stamp = None
+        self.pack_stamp = self.pack_source = None
         self.detail_level = None
         self.items = {}
         self.engine = self.engine_stamp = None
@@ -65,7 +67,9 @@ class Companion:
         ttk.Button(head, text="Settings", command=self.settings).pack(side="right")
         self.log_sync.button = ttk.Button(head, text="Game logs", command=self.log_sync.open, state="disabled")
         self.log_sync.button.pack(side="right", padx=(0, 7))
-        self.journal_button = ttk.Button(head, text="Open journal…", command=self.choose_pack, style="Primary.TButton")
+        self.journal_link.button = ttk.Button(head,text="Link journal…",command=self.journal_link.show,style="Primary.TButton")
+        self.journal_link.button.pack(side="right",padx=(0,7))
+        self.journal_button = ttk.Button(head, text="Open journal file…", command=self.choose_pack)
         self.journal_button.pack(side="right", padx=(0, 7))
         ttk.Label(body, textvariable=self.profile, style="Muted.TLabel").pack(anchor="w", pady=(1, 5))
         self.notice = ttk.Label(body, textvariable=self.detail_notice, style="Warning.TLabel", wraplength=590)
@@ -107,7 +111,7 @@ class Companion:
         scroll.grid(row=0, column=1, sticky="ns")
         table.rowconfigure(0, weight=1)
         table.columnconfigure(0, weight=1)
-        self.empty = ttk.Label(table, text="Open your character export to scan a stash.", style="PanelMuted.TLabel", wraplength=240, justify="center")
+        self.empty = ttk.Label(table, text="Link your journal or open a character file to scan a stash.", style="PanelMuted.TLabel", wraplength=240, justify="center")
         self.empty.place(relx=.47, rely=.5, anchor="center")
         self.table.bind("<<TreeviewSelect>>", lambda _: self.show_detail())
         self.table.bind("<ButtonRelease-1>", self.cell_clicked)
@@ -141,8 +145,11 @@ class Companion:
             self.hotkeys.configure(self.config["stash_hotkey"], self.config["price_hotkey"])
         except (ValueError, TypeError) as err:
             self.status.set(str(err))
-        if self.config["pack_path"]:
+        if self.config.get("journalApiEnabled"):
+            self.journal_link.start()
+        if self.config["pack_path"] and (not self.config.get("journalApiEnabled") or not self.journal_link.prefer):
             self.refresh_pack()
+        root.bind("<Destroy>",lambda event:self.journal_link.close() if event.widget is root else None,add="+")
         root.after(60, self.poll)
         root.after(30_000, self.refresh_quotes)
 
@@ -162,6 +169,14 @@ class Companion:
             self.status.set(f"Preferences could not be saved: {err}")
 
     def refresh_pack(self, filename=None):
+        if filename is None and self.pack_source == "paired":
+            if self.journal_link.log_target():
+                return True
+            self.status.set("Waiting for the current linked character update.")
+            return False
+        if filename is None and not self.pack_source and self.journal_link.prefer and self.config.get("journalApiEnabled"):
+            self.status.set("Link a journal or open a character file to continue.")
+            return False
         try:
             filename = filename or self.config["pack_path"]
             if not filename:
@@ -169,23 +184,27 @@ class Companion:
             canonical = os.path.normcase(str(Path(filename).resolve()))
             stat = Path(canonical).stat()
             stamp = (canonical,stat.st_size,stat.st_mtime_ns)
-            previous_file = self.pack_stamp[0] if self.pack_stamp else None
             if self.items and self.pack_stamp == stamp:
                 return True
             pack, items = load_pack(filename)
-            self.pack_stamp = stamp
         except (OSError, ValueError, TypeError) as err:
             if not self.items:
                 self.profile.set("No character linked")
             self.status.set(f"Journal could not be opened. {err}")
             return False
+        self.apply_pack(pack,items,stamp,export_detail_level(pack,items),"file")
+        return True
+
+    def apply_pack(self, pack, items, stamp, level, source):
+        previous_file = self.pack_stamp[0] if self.pack_stamp else None
         old_profile = self.pack.get("profile")
-        self.pack, self.items = pack, items
+        self.pack, self.items, self.pack_stamp, self.pack_source = pack,items,stamp,source
+        canonical = stamp[0]
         self.scan_button.configure(style="Primary.TButton", state="normal")
         self.price_button.configure(state="normal")
         self.lookup_button.configure(state="normal")
         self.journal_button.configure(style="TButton")
-        self.detail_level = export_detail_level(pack, items)
+        self.detail_level = level
         detailed = self.detail_level == "detailed"
         self.scope_toggle.configure(text="Include Hideout Next" if detailed else "Include future plans")
         if detailed:
@@ -202,7 +221,19 @@ class Companion:
             self.draw_rows()
         self.update_profile_label()
         self.log_sync.attach(pack,canonical)
-        return True
+
+    def release_linked_pack(self, *, forget=False):
+        if self.pack_source != "paired":
+            return
+        self.log_sync.detach(forget=forget)
+        self.pack_source = self.pack_stamp = self.detail_level = None
+        self.pack, self.items = {}, {}
+        self.engine_stamp = self.engine = None
+        self.notice.pack_forget()
+        for button in (self.scan_button,self.price_button,self.lookup_button):
+            button.configure(state="disabled")
+        self.clear_rows()
+        self.profile.set("No character linked")
 
     def update_profile_label(self):
         profile = self.pack["profile"]
@@ -210,7 +241,8 @@ class Companion:
         gate = market_gate(self.pack)
         if gate:
             season += " · " + gate
-        self.profile.set(f"{profile.get('name') or 'Operator'}    /    {season}    ·    Exported {export_time(self.pack)}")
+        label = "Published" if self.pack_source == "paired" else "Exported"
+        self.profile.set(f"{profile.get('name') or 'Operator'}    /    {season}    ·    {label} {export_time(self.pack)}")
 
     def refresh_quotes(self):
         if self.items and not self.busy and not self.root.grab_current():
@@ -225,6 +257,7 @@ class Companion:
         path = filedialog.askopenfilename(title="Open Mayotarkov character export", parent=self.root,
                                           filetypes=[("Mayotarkov character export", "*.json"), ("All files", "*.*")])
         if path and self.refresh_pack(path):
+            self.journal_link.prefer_file()
             self.config["pack_path"] = path
             self.save_preferences()
             self.status.set("")
@@ -386,6 +419,7 @@ class Companion:
         threading.Thread(target=worker, daemon=True).start()
 
     def poll(self):
+        self.journal_link.poll()
         try:
             while True:
                 event, value = self.events.get_nowait()
@@ -459,7 +493,7 @@ class Companion:
             self.scan_count.set("")
             self.empty.configure(text=("No matches in this selection. Try Item lookup." if self.unmatched_stash is not None
                                        else "Scan your visible stash to see grouped items." if self.items
-                                       else "Open your character export to scan a stash."))
+                                       else "Link your journal or open a character file to scan a stash."))
             self.empty.place(relx=.47, rely=.5, anchor="center")
         self.decisions = stash_decisions(self.items, self.groups, self.include_future.get(), archived=bool(market_gate(self.pack)))
         for index, (item_id, group) in enumerate(self.groups.items()):
@@ -818,6 +852,7 @@ class Companion:
         self.status.set("Could not complete the capture. " + str(error))
 
     def close(self):
+        self.journal_link.close()
         self.log_sync.close()
         self.hotkeys.close()
         self.root.destroy()

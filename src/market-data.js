@@ -120,6 +120,7 @@ export function itemMarket(raw, traderNames, rules, tasks, index) {
     || props.uses > 1 || props.units > 1 || props.hitpoints > 1
     || ['body-armor-repair-kit','weapon-repair-kit'].includes(raw.normalizedName);
   return { stackMaxSize:Number.isSafeInteger(raw.stackMaxSize) && raw.stackMaxSize > 0 ? raw.stackMaxSize : null,
+    ...(props.propertiesType === 'ItemPropertiesKey' && Number.isSafeInteger(props.uses) && props.uses > 0 && {maxKeyUses:props.uses}),
     price, averagePrice: fleaEligible ? amount(raw.avg24hPrice) : null,
     low24hPrice: fleaEligible ? amount(raw.low24hPrice) : null, high24hPrice: fleaEligible ? amount(raw.high24hPrice) : null,
     lastOfferCount: fleaEligible ? quantity(raw.lastOfferCount) : null, fleaEligible, minFleaLevel, conditionSensitive,

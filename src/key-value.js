@@ -1,3 +1,4 @@
+import { fullKeyOpening, roomComparisons } from './locked-room-loot.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { currentQuest } from './event-catalog.js';
 import { editionObjectiveWaiver } from './editions.js';
@@ -35,7 +36,7 @@ function mapMatches(name, selected, level) {
 
 // A key's value is its marginal coverage: another owned key may already open
 // this door, or buying this key may still leave a second locked door in the way.
-export function mapKeyValues(ctx, maps, selected, items, now = Date.now()) {
+export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order = 'loot') {
   const {data,state} = ctx, owned = new Set(state.ownedKeys || []);
   const statuses = recordedQuestStates(state,data.quests);
   const quests = (data.quests || []).filter(q => currentQuest(q,data,now));
@@ -116,12 +117,41 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now()) {
       }
     }
   }
+  const market = marketState(ctx,now), quotes = new Map();
+  function quoteFor(id) {
+    if (!quotes.has(id)) quotes.set(id,keyQuote(ctx,items.get(id),now));
+    return quotes.get(id);
+  }
+  const rooms = roomComparisons(ctx,maps.filter(m => mapMatches(m.name,selected,state.level)),items,owned,quoteFor,market);
+  for (const id of rooms.keys()) if (!keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
   return [...keys.values()].map(row => {
-    const uses = [...row.uses.values()];
+    const uses = [...row.uses.values()], quote = quoteFor(row.item.id);
     const count = category => uses.filter(u => u.category === category).length;
-    return {...row,uses,now:count('now'),later:count('later')};
-  }).sort((a,b) => Number(a.owned) - Number(b.owned) || b.now-a.now || b.later-a.later ||
-    (a.item.price || Infinity)-(b.item.price || Infinity) || a.item.name.localeCompare(b.item.name));
+    return {...row,uses,now:count('now'),later:count('later'),room:rooms.get(row.item.id),quote,
+      openingCost:fullKeyOpening(quote,row.item)};
+  }).sort((a,b) => compareKeys(a,b,order));
+}
+
+function lootGroup(row) {
+  const room = row.room;
+  if (room?.ratio && !room.gated) return room.test ? 0 : 1;
+  if (row.now) return 2;
+  if (room?.ratio) return room.test ? 3 : 4;
+  if (room && !room.covered && !room.cheaper && !room.missing.length) return 5;
+  return 6;
+}
+
+function compareKeys(a,b,order) {
+  const ownership = Number(a.owned) - Number(b.owned);
+  if (ownership) return ownership;
+  if (order !== 'quests') {
+    const group = lootGroup(a) - lootGroup(b);
+    if (group) return group;
+    const value = (b.room?.ratio || 0) - (a.room?.ratio || 0);
+    if (value) return value;
+  }
+  return b.now-a.now || b.later-a.later || Number(Boolean(b.uses.length))-Number(Boolean(a.uses.length))
+    || (a.quote?.price ?? Infinity)-(b.quote?.price ?? Infinity) || a.item.name.localeCompare(b.item.name);
 }
 
 export function keyQuote(ctx, item, now = Date.now()) {

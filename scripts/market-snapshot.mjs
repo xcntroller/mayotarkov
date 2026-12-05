@@ -64,6 +64,7 @@ async function updateMarket(mode, localDir) {
   for (const item of snapshot.items) {
     const row = input.items.items[item.id];
     if (!row) throw new Error('Missing native item: ' + item.id);
+    delete item.maxKeyUses;
     Object.assign(item, itemMarket(row, traderNames, snapshot.fleaMarket, input.tasks.tasks, access), { basePrice: row.basePrice });
   }
   for (const quest of snapshot.quests) {

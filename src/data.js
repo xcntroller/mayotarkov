@@ -11,7 +11,7 @@ import storyReference from './story-chapters.json' with { type: 'json' };
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
 const QUEST_SCHEMA = 4;
-export const MARKET_SCHEMA = 4;
+export const MARKET_SCHEMA = 5;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 

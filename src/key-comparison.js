@@ -30,7 +30,13 @@ function roomDetail(ctx,info,items) {
   if (!info) return '';
   const {room,examples,test} = info;
   const lines = [ctx.esc(room.loot)];
-  if (room.access === 'either') lines.push((info.covered ? 'Already accessible with ' : info.cheaper ? 'Lower cost per opening with ' : 'The same room also opens with ') + itemLink(ctx,items.get(info.other[0])) + '.');
+  if (room.access === 'either') {
+    const alternative = info.coveredBy || info.cheaper;
+    if (alternative) lines.push((info.coveredBy ? 'Already accessible with ' : 'Lower cost per opening with ') + itemLink(ctx,items.get(alternative))+'.');
+    else lines.push('The same suite also opens with '+info.other.map(id=>itemLink(ctx,items.get(id))).join(' or ')+'.');
+    const extraAccess=room.extraAccess?.[info.components[0].id];
+    if (extraAccess) lines.push(ctx.esc(extraAccess));
+  }
   if (room.access === 'all') lines.push('Both doors must be opened. '+(info.missing.length ? 'Also bring ' : 'You already own ') + itemLink(ctx,items.get(info.other[0])) + '.');
   if (room.requires?.length) lines.push('Outer lock: '+room.requires.map(id=>itemLink(ctx,items.get(id))).join(' and ')+'.');
   if (test?.costCaveat) lines.push(ctx.esc(test.costCaveat));
@@ -101,7 +107,9 @@ function locationDetail(ctx,row) {
 function keyRow(ctx,row,items,view) {
   const {room,item,owned,quote} = row, open = view.keyRow === item.id;
   const location = [...new Set([room?.room.map,...row.locations.map(l=>l.name),row.reference?.map,...row.uses.flatMap(u=>[...u.maps])].filter(Boolean))].join(' / ');
-  const status=room?.covered ? 'Same room as your owned key' : room?.cheaper ? 'A cheaper key opens the same room' :
+  const otherDoors=room?.room.extraAccess?.[item.id] ? ' · also opens other doors' : '';
+  const status=room?.covered ? 'Same room as your owned key · '+items.get(room.coveredBy).name+otherDoors :
+    room?.cheaper ? 'A cheaper key opens the same room · '+items.get(room.cheaper).name+otherDoors :
     room?.missing.length ? 'Additional key required' : owned ? 'Owned' : row.gates[0] || '';
   const objectiveCount = row.now || row.later ? row.now+' now · '+row.later+' later' : row.uses.length ? 'Conditional access' : 'No outstanding objectives';
   const proof = room?.test ? room.test.openings+(room.test.costCaveat ? ' runs, ' : ' openings, ')+day.format(Date.parse(room.test.date))+(room.beforeFinale ? ' · Before finale' : '') : room ? 'Room guide only' : 'No measured yield';

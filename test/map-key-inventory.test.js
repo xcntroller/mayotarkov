@@ -94,3 +94,49 @@ test('the raid-only Armory key has a named Terminal guide without a simulated it
   assert.match(c3,/LEDX in the overlooking cabin/);
   assert.match(c3,/Unmeasured/);
 });
+
+test('three connected west wing rooms name the actual owned or lowest comparable key for the suite',()=>{
+  const {ctx,maps,items,rows}=setup('regular');
+  const [w218,w221,w222]=['5a13eebd86f7746fd639aa93','5a0ee37f86f774023657a86f','5a1452ee86f7746f33111763'];
+  for (const [id,price] of [[w218,750000],[w221,400000],[w222,100000]]) {
+    Object.assign(items.get(id),{price,updatedAt:new Date(now).toISOString(),lastOfferCount:2});
+  }
+  const map=maps.find(m=>m.name==='Shoreline');
+  const suite=()=>rows(map).filter(r=>[w218,w221,w222].includes(r.item.id));
+  const html=id=>keyComparison(ctx,{map,items},maps,{keysOpen:true,keyOrder:'loot',keyLimit:80,keyRow:id});
+  assert.equal(suite()[0].item.id,w222);
+  assert.equal(suite().find(r=>r.item.id===w218).room.cheaper,w222);
+  assert.match(html(w218),/Lower cost per opening with Health Resort west wing room 222 key/);
+  ctx.state.ownedKeys=[w221];
+  for (const row of suite().filter(r=>r.item.id!==w221)) {
+    assert.equal(row.room.coveredBy,w221);
+    assert.equal(row.room.afterCost,null);
+  }
+  assert.match(html(w222),/Already accessible with Health Resort west wing room 221 key/);
+  assert.doesNotMatch(html(w222),/Already accessible with Health Resort west wing room 218 key/);
+});
+
+test('resort ownership covers verified alternate entrances without pooling neighboring quest sightlines or all utility doors',()=>{
+  const {ctx,maps,items,rows}=setup('regular'),map=maps.find(m=>m.name==='Shoreline');
+  const entries=rows(map);
+  const key=(wing,number)=>entries.find(r=>r.item.name==='Health Resort '+wing+' wing room '+number+' key').item.id;
+  const pairs=[['east',205,206],['east',306,308],['east',313,314],['east',222,226],['west',203,205]];
+  ctx.state.ownedKeys=pairs.map(([wing,first])=>key(wing,first));
+  const target=new Map(rows(map).map(r=>[r.item.id,r]));
+  for (const [wing,first,second] of pairs) assert.equal(target.get(key(wing,second)).room.coveredBy,key(wing,first));
+  assert.equal(target.get(key('west',219)).room.room.access,undefined);
+  assert.equal(target.get(key('west',220)).room.room.access,undefined);
+  const e328=key('east',328),utility=entries.find(r=>r.item.name==='Health Resort universal utility room key').item.id;
+  ctx.state.ownedKeys=[e328];
+  const html=keyComparison(ctx,{map,items},maps,{keysOpen:true,keyLimit:80,keyRow:utility});
+  assert.match(html,/Already accessible with Health Resort east wing room 328 key/);
+  assert.match(html,/also opens separate utility doors in the west wing/);
+  assert.ok(html.includes('also opens other doors'));
+  const allQuests=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/'+snapshotFile('regular'),import.meta.url)))).quests;
+  const q=allQuests.find(q=>q.name==='Wet Job - Part 5');
+  ctx.data.quests=[q]; ctx.availability.set(q.id,{status:'active'});
+  ctx.state.ownedKeys=[utility];
+  const room328=rows(map).find(r=>r.item.id===e328);
+  assert.equal(room328.now,0);
+  assert.ok(room328.uses.some(u=>u.category==='covered' && u.alternatives.includes(utility)));
+});

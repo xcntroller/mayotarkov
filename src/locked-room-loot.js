@@ -1,3 +1,4 @@
+import { resortSuites } from './resort-suites.js';
 import { additionalRoomTests } from './additional-room-tests.js';
 import { KORD_FINALE_START, KORD_SEASON_ID } from './modes.js';
 import { traderGates, validOffer } from './stonks-strategies.js';
@@ -23,6 +24,7 @@ const sample = (mode,date,mean,slug) => ({
 });
 
 export const lockedRooms = [
+  ...resortSuites,
   {map:'Customs', name:'Two-story dorms · 206', keys:['5938603e86f77435642354f4'],
     loot:'Drinking water, Aquamari bottles, water filters and purified water can appear between the boxes.', source:wiki('Dorm room 206 key')},
   {map:'Icebreaker', name:'Boreas crew cabins', keys:['69bb3ec9f609db77390b0e1a'],
@@ -166,7 +168,8 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       .map(f => findValue(ctx,market,items.get(f.id),f.source)).filter(Boolean);
     for (const id of room.keys) {
       const other = room.keys.filter(key => key !== id);
-      const covered = room.access === 'either' && other.some(key => owned.has(key));
+      const coveredBy = room.access === 'either' ? other.find(key => owned.has(key)) : null;
+      const covered = Boolean(coveredBy);
       const required = [...(room.access === 'all' ? other : []),...room.requires || []];
       const missing = required.filter(key => !owned.has(key));
       const charges = room.access === 'all' ? [...room.keys] : [id];
@@ -182,11 +185,12 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       const purchases = components.filter(c => !c.owned);
       const upfront = verifiedEntry ? total(purchases.map(c => datedKeyQuote(c.quote,market.now) ? c.quote.price : null)) : null;
       const quote = components[0].quote;
-      const cheaper = room.access === 'either' && cost && dated ? other.find(key => {
-        const alternative = quoteFor(key), unit = fullKeyOpening(alternative,items.get(key));
-        return unit && unit < cost && datedKeyQuote(alternative,market.now) && alternative.quality === quote.quality
-          && (!alternative.gates.length || alternative.gates.join('|') === quote.gates.join('|'));
-      }) : null;
+      const cheaper = room.access === 'either' && cost && dated ? other.map(key => {
+        const alternative = quoteFor(key);
+        return {key,quote:alternative,unit:fullKeyOpening(alternative,items.get(key))};
+      }).filter(a => a.unit && a.unit < components[0].unit && datedKeyQuote(a.quote,market.now) && a.quote.quality === quote.quality
+        && (!a.quote.gates.length || a.quote.gates.join('|') === quote.gates.join('|')))
+        .sort((a,b)=>a.unit-b.unit || a.key.localeCompare(b.key))[0]?.key : null;
       const gates = [...new Set(purchases.flatMap(c => c.quote?.gates || []))];
       // Recorded gross room values are the sole basis for a per-raid estimate.
       // Assign the whole entry charge to one room visit. Named rare finds have
@@ -194,7 +198,7 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       const afterCost = cost !== null && dated && test && !test.costCaveat && !covered && !cheaper ? test.mean - cost : null;
       const beforeFinale = Boolean(test && market.finaleFeed && Date.parse(test.date) < KORD_FINALE_START);
       if (values.has(id) && !test) continue;
-      values.set(id,{room,test,authored,examples,cost,upfront,components,covered,cheaper,missing,other,afterCost,gates,beforeFinale});
+      values.set(id,{room,test,authored,examples,cost,upfront,components,covered,coveredBy,cheaper,missing,other,afterCost,gates,beforeFinale});
     }
   }
   return values;

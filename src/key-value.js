@@ -162,7 +162,8 @@ function questPurchase(row,uses,quoteFor,now) {
 
 function purchaseGroup(row) {
   if (!row.locations.length && !row.uses.length && !row.room) return 4;
-  if (row.room?.covered || row.room?.cheaper || (!row.room && row.uses.length && row.uses.every(u => u.category === 'covered'))) return 3;
+  if ((row.room?.covered || row.room?.cheaper) && !row.room.room.extraAccess?.[row.item.id]) return 3;
+  if (!row.room && row.uses.length && row.uses.every(u => u.category === 'covered')) return 3;
   if (row.buyIn === null) return 2;
   if (row.gates.length || row.archived) return 1;
   return 0;

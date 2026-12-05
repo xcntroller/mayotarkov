@@ -65,6 +65,22 @@
 .qm-raid-key h4,.qm-raid-key p {margin:0 0 .4rem}
 .qm-raid-key p,.qm-key-dossier .qm-room-intel>ul:not(.qm-key-finds) {color:var(--muted);font-size:.875rem;line-height:1.55}
 .qm-key-dossier .qm-room-intel>ul:not(.qm-key-finds) {padding-left:1.1rem;margin:.3rem 0}
+.qm-loot-journal {margin-block:1rem;padding:.75rem 1rem;border:1px solid var(--line);border-left:3px solid #838e6c;background:var(--panel)}
+.qm-loot-journal h4,.qm-loot-journal p {margin:0 0 .45rem}
+.qm-loot-journal h4 {font:600 1rem var(--heading)}
+.qm-loot-journal p,.qm-loot-history {font-size:.875rem;line-height:1.55;color:var(--muted)}
+.qm-loot-journal p strong,.qm-key-stat .qm-personal-stat {color:var(--text)}
+.qm-loot-form {display:flex;gap:.45rem .8rem;align-items:end;flex-wrap:wrap;margin:.6rem 0}
+.qm-loot-form label {display:grid;gap:.2rem;color:var(--muted);font-size:.875rem}
+.qm-loot-form input {box-sizing:border-box;width:10rem;max-width:100%;height:2.2rem;background:var(--bg);color:var(--text);border:1px solid var(--line);font:inherit;padding:.35rem .5rem}
+.qm-loot-form input[name=openings] {width:6rem}
+.qm-loot-form button {min-height:2.2rem}
+.qm-loot-history {margin-top:.7rem}
+.qm-loot-history summary {cursor:pointer}
+.qm-loot-history ul {padding:0;margin:.35rem 0;list-style:none}
+.qm-loot-history li {padding:.3rem 0;border-top:1px solid var(--line)}
+.qm-loot-history li summary span {color:var(--accent);margin-left:.5rem}
+.qm-loot-feedback:empty {display:none}
 @media(max-width:850px) {
   .qm-key-comparison {--key-columns:minmax(11rem,1.8fr) minmax(6rem,.8fr) minmax(7.2rem,.9fr) minmax(4.5rem,.6fr) .8rem}
   .qm-key-columns,.qm-key-summary {column-gap:.6rem}

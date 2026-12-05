@@ -1,3 +1,4 @@
+import { keyLootHistory, personalLootOrder, personalRoomRows, roomJournals } from './key-loot-journal.js';
 import { datedKeyQuote, fullKeyOpening, roomComparisons } from './locked-room-loot.js';
 import { atlasMatches, mapKeyInventory } from './map-key-inventory.js';
 import { storyObjectiveRoute } from './story-choices.js';
@@ -41,6 +42,13 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
   const {data,state} = ctx, owned = new Set(state.ownedKeys || []);
   const market = marketState(ctx,now);
   if (market.modeMismatch) return [];
+  const history=keyLootHistory(state.keyLootRuns,ctx.mode || 'regular',data.source?.season?.id);
+  if (personalLootOrder(order) && !selected) {
+    // All-map reports need each recorded layout's own route costs.
+    const mapIds=new Set([...history.keys()].map(id=>id.split('/')[0]));
+    const relevant=maps.filter(m=>mapIds.has(m.id));
+    return personalRoomRows(relevant.flatMap(m=>mapKeyValues(ctx,maps,m,items,now)),order);
+  }
   const statuses = recordedQuestStates(state,data.quests);
   const quests = (data.quests || []).filter(q => currentQuest(q,data,now));
   const scopes = questScopes(quests,state,statuses,ctx.mode || 'regular',data.storySeasonVerified,ctx.availability);
@@ -128,15 +136,17 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
   const inventory=mapKeyInventory(maps,items,selected);
   const rooms = roomComparisons(ctx,maps.filter(m => atlasMatches(m,selected)),items,owned,quoteFor,market,inventory);
   for (const id of new Set([...rooms.keys(),...inventory.keys()])) if (!keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
-  return [...keys.values()].map(row => {
+  const rows=[...keys.values()].map(row => {
     const uses = [...row.uses.values()], quote = quoteFor(row.item.id);
     const count = category => uses.filter(u => u.category === category).length;
     const room = rooms.get(row.item.id);
     const purchase = room ? {cost:room.upfront,gates:room.gates} : questPurchase(row,uses,quoteFor,now);
     const {locations=[],reference=null}=inventory.get(row.item.id) || {};
-    return {...row,uses,locations,reference,now:count('now'),later:count('later'),room,quote,buyIn:purchase.cost,gates:purchase.gates,archived:market.closed,
+    const journals=roomJournals(row.item,locations,reference,room,history);
+    return {...row,uses,locations,reference,journals,now:count('now'),later:count('later'),room,quote,buyIn:purchase.cost,gates:purchase.gates,archived:market.closed,
       openingCost:fullKeyOpening(quote,row.item)};
-  }).sort((a,b) => compareKeys(a,b,order));
+  });
+  return personalLootOrder(order) ? personalRoomRows(rows,order) : rows.sort((a,b)=>compareKeys(a,b,order));
 }
 
 const cheapestRoute = (a,b) => Number(Boolean(a.gates.length)) - Number(Boolean(b.gates.length)) || a.cost-b.cost;

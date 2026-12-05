@@ -200,7 +200,11 @@ export function roomComparisons(ctx, maps, items, owned, quoteFor, market, inven
       const afterCost = cost !== null && dated && test && !test.costCaveat && !covered && !cheaper ? test.mean - cost : null;
       const beforeFinale = Boolean(test && market.finaleFeed && Date.parse(test.date) < KORD_FINALE_START);
       if (values.has(id) && !test) continue;
-      values.set(id,{room,test,authored,entryOnly,entry,examples,cost,upfront,components,covered,coveredBy,cheaper,missing,other,afterCost,gates,beforeFinale});
+      // A player's gross can stand alone even without a published test.
+      // Suppress net for routes with uncertain unlock counts or additional inner locks.
+      const personalCostCaveat=samples.find(s=>s.costCaveat)?.costCaveat;
+      const personalCost=personalCostCaveat ? null : cost;
+      values.set(id,{room,test,mapId:map.id,personalCost,personalCostCaveat,authored,entryOnly,entry,examples,cost,upfront,components,covered,coveredBy,cheaper,missing,other,afterCost,gates,beforeFinale});
     }
   }
   return values;

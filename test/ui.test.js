@@ -103,6 +103,53 @@ function browser(t, fetcher = fetchFixture, {deferSetup = true, configureWindow}
   };
 }
 
+test('key loot journal records zero and batch totals, reloads, corrects and deletes entries on the same character',async t=>{
+  const load=browser(t), route='quests/map?map=interchange';
+  let page=await load(route,{level:40,faction:'USEC',edition:'standard'});
+  const lookup=sel=>page.window.document.querySelector(sel);
+  const key='5e42c71586f7747f245e1343';
+  async function openKey() {
+    await waitForState(()=>lookup('.qm-key-comparison > summary'),'Map mounted');
+    if (!lookup('[data-qm-key-search-form]')) page.get('.qm-key-comparison > summary').click();
+    const search=page.get('[data-qm-key-search-form]');
+    search.elements.namedItem('q').value='ULTRA medical';
+    search.requestSubmit();
+    page.get('[data-qm-key-row="'+key+'"]').click();
+    assert.ok(lookup('form[data-loot-room]:not([data-loot-run])'));
+  }
+  async function record(amount,count) {
+    const form=page.get('form[data-loot-room]:not([data-loot-run])');
+    form.elements.namedItem('gross').value=String(amount);
+    form.elements.namedItem('openings').value=String(count);
+    form.requestSubmit();
+    await waitForState(()=>page.profile()?.keyLootRuns?.some(r=>r.gross===amount),'Opening saved');
+  }
+  await openKey();
+  await record(100000,4); await record(0,1);
+  page=await load(route,undefined,page.window.localStorage);
+  await openKey();
+  assert.match(page.get('.qm-loot-journal').textContent,/₽20,000 gross per opening · 5 recorded/);
+  const id=page.profile().keyLootRuns.find(r=>r.gross===100000).id;
+  let form=page.get('[data-loot-run="'+id+'"]');
+  form.elements.namedItem('gross').value='40000'; form.elements.namedItem('openings').value='1';
+  form.requestSubmit(form.querySelector('[value="edit"]'));
+  await waitForState(()=>page.profile().keyLootRuns.some(r=>r.gross===40000),'Correction persisted');
+  form=page.get('[data-loot-run="'+id+'"]');
+  form.requestSubmit(form.querySelector('[value="delete"]'));
+  await waitForState(()=>page.profile().keyLootRuns.length===1,'Entry deleted');
+  const sort=page.get('[data-qm-key-order]');
+  sort.value='personal'; sort.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  assert.match(page.get('[data-qm-key-row]').textContent,/₽0 gross[\s\S]*Your journal · 1 opening/);
+  selectMode(page,'pve');
+  await waitForState(()=>page.get('[data-mode-select]').value==='pve' && !page.get('[data-mode-select]').disabled,'PvE selected');
+  await waitForState(()=>lookup('.qm-key-comparison > summary'),'PvE map loaded');
+  if (!lookup('[data-qm-key-order]')) page.get('.qm-key-comparison > summary').click();
+  const otherSort=page.get('[data-qm-key-order]');
+  otherSort.value='personal'; otherSort.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  assert.equal(lookup('[data-qm-key-row]'),null);
+  assert.equal(page.profile().keyLootRuns.length,1);
+});
+
 const sideTasks = data => data.quests.filter(q => q.kind === 'side');
 
 function setQuestFilter(page, key, value) {

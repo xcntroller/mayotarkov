@@ -1,0 +1,81 @@
+"""Download public Tarkov.dev inventory artwork for the item IDs in a Buddy reference pack."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import io
+import json
+from pathlib import Path
+import re
+from urllib.request import Request, urlopen
+
+from PIL import Image
+
+FEEDS = {
+    "regular": "https://json.tarkov.dev/regular/items",
+    "pve": "https://json.tarkov.dev/pve/items",
+    "seasonal": "https://json.tarkov.dev/pvp-season/items",
+}
+STARTER = Path(__file__).with_name("starter-items.txt")
+
+
+def retrieve(url):
+    with urlopen(Request(url, headers={"User-Agent": "TarkovBuddy/1.0 (local inventory templates)"}), timeout=35) as response:
+        return response.read()
+
+
+def prepare(output, pack=None):
+    document = json.loads(Path(pack).read_text(encoding="utf-8-sig")) if pack else None
+    mode = document.get("profile", {}).get("mode", "regular") if document is not None else "regular"
+    if not isinstance(mode, str) or mode not in FEEDS:
+        raise ValueError("Unknown character mode in the Buddy export.")
+    feed = FEEDS[mode]
+    raw = json.loads(retrieve(feed))["data"]["items"]
+    if document is not None:
+        ids = {row["id"] for row in document["items"]}
+    else:
+        slugs = set(STARTER.read_text().split())
+        ids = {row["id"] for row in raw.values() if row["normalizedName"] in slugs}
+    output.mkdir(parents=True, exist_ok=True)
+
+    def download(item_id):
+        row = raw.get(item_id)
+        if not row or not re.fullmatch(r"[a-f0-9]{24}", item_id):
+            return None
+        name = item_id + "-grid-image.webp"
+        url = "https://assets.tarkov.dev/" + name
+        if row.get("gridImageLink") != url or not row.get("width") or not row.get("height"):
+            return None
+        try:
+            path = output / name
+            image_bytes = path.read_bytes() if path.exists() else retrieve(url)
+            with Image.open(io.BytesIO(image_bytes)) as image:
+                image.verify()
+            if not path.exists():
+                tmp = path.with_suffix(".tmp")
+                tmp.write_bytes(image_bytes)
+                tmp.replace(path)
+        except (OSError, ValueError):
+            return None
+        risky = bool(set(row.get("types", [])) & {"ammo", "ammoBox", "keys", "gun", "preset"})
+        return {"id": item_id, "slug": row["normalizedName"], "width": row["width"], "height": row["height"],
+                "stackMaxSize": row.get("stackMaxSize"), **({"labelRequired": True} if risky else {}), "file": name,
+                "sha256": hashlib.sha256(image_bytes).hexdigest()}
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        items = [row for row in pool.map(download, sorted(ids)) if row]
+    if not items:
+        raise SystemExit("No inventory artwork was available. Existing template index kept.")
+    index = {"source": feed, "assetBase": "https://assets.tarkov.dev/", "items": items}
+    target = output / "manifest.json"
+    temp = target.with_suffix(".tmp")
+    temp.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temp.replace(target)
+    print(f"Prepared {len(items)} of {len(ids)} requested inventory templates.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pack", type=Path, help="Local Buddy reference pack JSON (default: starter item list)")
+    parser.add_argument("--output", type=Path, default=Path(__file__).with_name("item-templates"))
+    args = parser.parse_args()
+    prepare(args.output, args.pack)

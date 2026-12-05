@@ -4,14 +4,15 @@ A personal Escape from Tarkov journal for PvP, PvE and Seasonal. Track quests, t
 
 ## Host on a Raspberry Pi 5
 
-On 64-bit Raspberry Pi OS with Docker Compose, check out a [release](https://github.com/xcntroller/mayotarkov/releases) and run the following in the repository directory.
+On 64-bit Raspberry Pi OS with Docker Compose, download `compose.yaml` and `mayotarkov-linux-arm64.tar.gz` from the same release into a directory on the Pi. [Releases](https://github.com/xcntroller/mayotarkov/releases)
 
 ```sh
-docker compose up -d --build
+docker load -i mayotarkov-linux-arm64.tar.gz
+docker compose up -d --no-build --pull never
 docker compose exec journal python -m server.app owner-key
 ```
 
-Point a local hostname at the Pi, trust its public HTTPS certificate authority on your devices, and sign in to the journal with the owner key. The server stores profile history in a persistent volume. The hosting guide covers the hostname, certificate, backups and recovery. [Pi setup and recovery](docs/hosting.md)
+Point a local hostname at the Pi, trust its public HTTPS certificate authority on your devices, and sign in to the journal with the owner key. The server stores profile history in a persistent volume. The hosting guide covers building from source, certificates, backups and recovery. [Pi setup and recovery](docs/hosting.md)
 
 ## Bring your character
 

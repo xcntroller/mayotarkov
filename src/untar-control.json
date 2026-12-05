@@ -1,0 +1,383 @@
+{
+  "season": "UNTAR Control",
+  "source": "https://t.me/escapefromtarkovEN/7003",
+  "status": "Pre-launch values",
+  "global": [
+    {
+      "id": "untar-control",
+      "name": "UNTAR Control",
+      "points": 0,
+      "effect": "UN troops control areas in multiple locations. They are hostile to Scavs and to PMCs who break their rules."
+    },
+    {
+      "id": "tough-times",
+      "name": "Tough Times",
+      "points": 0,
+      "effect": "Extract access is limited. Player Scav respawns take significantly longer at the start of the season."
+    },
+    {
+      "id": "peace-market",
+      "name": "Peace Market",
+      "points": 0,
+      "effect": "All players gain flea access after the new global task is complete. Item listing restrictions are minimal."
+    },
+    {
+      "id": "no-insurance",
+      "name": "No Insurance",
+      "points": 0,
+      "effect": "Gear insurance is unavailable."
+    },
+    {
+      "id": "supply-shortage",
+      "name": "Supply Shortage",
+      "points": 0,
+      "effect": "Food, medical supplies, large backpacks and explosives are scarce."
+    },
+    {
+      "id": "smart-pmcs",
+      "name": "Smart PMCs",
+      "points": 0,
+      "effect": "Skill progression is 25% faster."
+    }
+  ],
+  "positive": [
+    {
+      "id": "lockpicker",
+      "name": "Lockpicker",
+      "points": -1,
+      "effect": "A multitool can pick padlocks on doors and containers."
+    },
+    {
+      "id": "introvert",
+      "name": "Introvert",
+      "points": -1,
+      "effect": "Skills progress 30% faster when playing solo."
+    },
+    {
+      "id": "tap-rack-roll",
+      "name": "Tap, Rack, Roll",
+      "points": -1,
+      "effect": "Start at Troubleshooting 40. Malfunctions can be cleared without inspection."
+    },
+    {
+      "id": "enhanced-secure-container",
+      "name": "Enhanced Secure Container",
+      "points": -2,
+      "effect": "Start with an Epsilon X. Items inside keep their found-in-raid status after death."
+    },
+    {
+      "id": "fast-crafting",
+      "name": "Fast Crafting",
+      "points": -2,
+      "effect": "Start at Crafting 40. Crafting skill progression is 100% faster."
+    },
+    {
+      "id": "refs-builders",
+      "name": "Ref's Builders",
+      "points": -2,
+      "effect": "Use GP coins and Lega Medals to build hideout zones."
+    },
+    {
+      "id": "kleptomaniac",
+      "name": "Kleptomaniac",
+      "points": -2,
+      "effect": "Start at Search 40. Search skill progression is 100% faster."
+    },
+    {
+      "id": "friends-extract",
+      "name": "Friend's Extract",
+      "points": -2,
+      "effect": "One additional Scav extract opens to your PMC on maps with Scav extracts."
+    },
+    {
+      "id": "heavyweight",
+      "name": "Heavyweight",
+      "points": -2,
+      "effect": "Move 5% slower. Maximum carry weight rises by 30 kg and the overweight threshold by 5 kg."
+    },
+    {
+      "id": "cold-blooded",
+      "name": "Cold-Blooded",
+      "points": -4,
+      "effect": "Lower body temperature makes you harder to spot through thermal optics."
+    },
+    {
+      "id": "advanced-hideout",
+      "name": "Advanced Hideout",
+      "points": -4,
+      "effect": "Start with several hideout zones built, including the Bitcoin Farm, Gym and Scav Case."
+    },
+    {
+      "id": "peacekeepers-insurance",
+      "name": "Peacekeeper's Insurance",
+      "points": -4,
+      "effect": "Peacekeeper will insure gear for euros."
+    },
+    {
+      "id": "marathon-runner",
+      "name": "Marathon Runner",
+      "points": -5,
+      "effect": "Arm and leg stamina drain 25% slower."
+    },
+    {
+      "id": "safecracker",
+      "name": "Safecracker",
+      "points": -4,
+      "effect": "Mechanical keys and keycards have a 50% chance to retain durability on use."
+    },
+    {
+      "id": "bushborne",
+      "name": "Bushborne",
+      "points": -4,
+      "effect": "Walking through vegetation makes 75% less noise and does not slow movement."
+    },
+    {
+      "id": "juice-time",
+      "name": "Juice Time",
+      "points": -1,
+      "effect": "Drinking juice grants the Painkiller effect for 240 seconds."
+    },
+    {
+      "id": "sailors-nostalgia",
+      "name": "Sailor's Nostalgia",
+      "points": -2,
+      "effect": "Eating canned fish grants Health Regeneration (+1) for 600 seconds."
+    },
+    {
+      "id": "youth",
+      "name": "Youth",
+      "points": -6,
+      "effect": "Energy drains 20% slower. Arm and leg stamina increase by 25 points."
+    },
+    {
+      "id": "street-tax",
+      "name": "Street Tax",
+      "points": -2,
+      "effect": "Some Scavs pay you protection money once a week."
+    },
+    {
+      "id": "the-tarkov-shooter",
+      "name": "The Tarkov Shooter",
+      "points": -2,
+      "effect": "Start at Bolt-action Rifles 51."
+    },
+    {
+      "id": "diet",
+      "name": "Diet",
+      "points": -1,
+      "effect": "Provisions consume 50% less resource per use."
+    },
+    {
+      "id": "hercules",
+      "name": "Hercules",
+      "points": -6,
+      "effect": "Start at Strength 20 and Endurance 20."
+    },
+    {
+      "id": "sprinter",
+      "name": "Sprinter",
+      "points": -4,
+      "effect": "Run 15% faster."
+    },
+    {
+      "id": "thrombophilia",
+      "name": "Thrombophilia",
+      "points": -6,
+      "effect": "Bleeding chance falls by 100%."
+    },
+    {
+      "id": "prodigy",
+      "name": "Prodigy",
+      "points": -4,
+      "effect": "Skill progression is 20% faster."
+    },
+    {
+      "id": "hypodipsia",
+      "name": "Hypodipsia",
+      "points": -2,
+      "effect": "Hydration drains 50% slower."
+    },
+    {
+      "id": "polyphagia",
+      "name": "Polyphagia",
+      "points": -2,
+      "effect": "Energy drains 45% slower."
+    },
+    {
+      "id": "sturdy-bones",
+      "name": "Sturdy Bones",
+      "points": -2,
+      "effect": "Limb fractures are 50% less likely. Falls deal 30% less damage."
+    },
+    {
+      "id": "average",
+      "name": "Average",
+      "points": -8,
+      "effect": "All character skills are set to level 30 and cannot be raised."
+    },
+    {
+      "id": "kappa-protocol",
+      "name": "Kappa Protocol",
+      "points": -8,
+      "effect": "Start with a Kappa secure container."
+    },
+    {
+      "id": "lucky",
+      "name": "Lucky",
+      "points": -1,
+      "effect": "Audentes fortuna iuvat!"
+    }
+  ],
+  "negative": [
+    {
+      "id": "extrovert",
+      "name": "Extrovert",
+      "points": 3,
+      "effect": "Skills progress 30% slower when playing solo."
+    },
+    {
+      "id": "schizo",
+      "name": "Schizo",
+      "points": 2,
+      "effect": "Occasionally hear phantom sounds."
+    },
+    {
+      "id": "no-repairs",
+      "name": "No Repairs",
+      "points": 2,
+      "effect": "Traders cannot repair your items."
+    },
+    {
+      "id": "loose-tongue",
+      "name": "Loose Tongue",
+      "points": 2,
+      "effect": "Your PMC sometimes speaks after performing an action."
+    },
+    {
+      "id": "three-fingered",
+      "name": "Three-Fingered",
+      "points": 2,
+      "effect": "There is a 15% chance to drop a magazine when reloading."
+    },
+    {
+      "id": "no-love-from-fence",
+      "name": "No Love from Fence",
+      "points": 2,
+      "effect": "Start with Fence reputation at −7.0."
+    },
+    {
+      "id": "zero-to-hero",
+      "name": "Zero to Hero",
+      "points": 2,
+      "effect": "Start with an empty character and no bonus items."
+    },
+    {
+      "id": "shaky-aim",
+      "name": "Shaky Aim",
+      "points": 3,
+      "effect": "Aiming longer than three seconds causes hand tremors, pain and tunnel vision."
+    },
+    {
+      "id": "no-scav-runs",
+      "name": "No Scav Runs",
+      "points": 3,
+      "effect": "You cannot play as a Scav."
+    },
+    {
+      "id": "deadline",
+      "name": "Deadline",
+      "points": 4,
+      "effect": "Reach any ending within 30 days or your seasonal character is wiped."
+    },
+    {
+      "id": "coagulopathy",
+      "name": "Coagulopathy",
+      "points": 3,
+      "effect": "Any bleeding immediately becomes heavy bleeding."
+    },
+    {
+      "id": "hemophilia",
+      "name": "Hemophilia",
+      "points": 2,
+      "effect": "Bleeding chance rises by 70%."
+    },
+    {
+      "id": "osteoporosis",
+      "name": "Osteoporosis",
+      "points": 2,
+      "effect": "Limb fractures are 50% more likely. Falls deal 50% more damage."
+    },
+    {
+      "id": "exhaustion",
+      "name": "Exhaustion",
+      "points": 5,
+      "effect": "Arm and leg stamina decrease by 20 points."
+    },
+    {
+      "id": "well-that-hurt",
+      "name": "Well That Hurt!",
+      "points": 1,
+      "effect": "Medkits consume 33% more resource per use."
+    },
+    {
+      "id": "incompetent",
+      "name": "Incompetent",
+      "points": 8,
+      "effect": "Skill progression speed falls by 100%."
+    },
+    {
+      "id": "polydipsia",
+      "name": "Polydipsia",
+      "points": 1,
+      "effect": "Hydration drains 25% faster."
+    },
+    {
+      "id": "chronic-fatigue-syndrome",
+      "name": "Chronic Fatigue Syndrome",
+      "points": 1,
+      "effect": "Energy drains 20% faster."
+    },
+    {
+      "id": "personality-vacuum",
+      "name": "Personality Vacuum",
+      "points": 6,
+      "effect": "Charisma cannot increase. All trader items and services cost 50% more."
+    },
+    {
+      "id": "dr-jekyll",
+      "name": "Dr. Jekyll",
+      "points": 2,
+      "effect": "Fresh Wound lasts until the end of the raid once acquired."
+    },
+    {
+      "id": "allergic",
+      "name": "Allergic",
+      "points": 2,
+      "effect": "Become allergic to four random provisions or medications."
+    },
+    {
+      "id": "broken-secure-container",
+      "name": "Broken Secure Container",
+      "points": 6,
+      "effect": "Only cash, keys, dogtags, stimulants, special equipment, certain containers and Battle Pass documents can go in the secure container."
+    },
+    {
+      "id": "no-flea-market",
+      "name": "No Flea Market",
+      "points": 8,
+      "effect": "You cannot trade with players on the flea market."
+    },
+    {
+      "id": "third-leg",
+      "name": "Third Leg",
+      "points": 1,
+      "effect": "Move 2% slower. Item purchases from Therapist cost 5% less."
+    },
+    {
+      "id": "unlucky",
+      "name": "Unlucky",
+      "points": 1,
+      "effect": "Bad luck can sometimes have dire consequences."
+    }
+  ]
+}

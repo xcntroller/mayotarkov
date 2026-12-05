@@ -199,3 +199,19 @@ test('named extract objectives choose the required eligible destination and are 
     assert.equal(noMatch.unplaced.length,0);
   }
 });
+
+test('UNTAR only routes to the personal Scav exit once the player confirms it in raid', () => {
+  const map = atlases.seasonal.get('streets-of-tarkov');
+  const start = spawnPoints(map,'seasonal')[0];
+  const scav = map.extracts.find(row => row.faction === 'scav' && positioned(row));
+  assert.ok(scav);
+  const options = {mode:'seasonal',spawnId:start.id,seasonModifiers:new Set(['friends-extract'])};
+  const unknown = raidRoute(map,options);
+  assert.equal(unknown.primary,null);
+  assert.ok(unknown.alternatives.length);
+  assert.ok(all(unknown).every(row => row.status === 'unverified' && row.exit.faction !== 'scav'));
+  const listed = {...options,confirmedExitIds:[scav.id],preferredExitId:scav.id};
+  assert.equal(raidRoute(map,listed).primary.exit.id,scav.id);
+  assert.ok(all(raidRoute(map,{...listed,seasonModifiers:new Set()})).every(row => row.exit.faction !== 'scav'));
+  assert.ok(all(raidRoute(map,{...listed,unavailableExitIds:[scav.id]})).every(row => row.exit.id !== scav.id));
+});

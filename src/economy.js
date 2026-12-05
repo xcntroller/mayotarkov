@@ -4,6 +4,8 @@ import { KORD_FINALE_START, KORD_FINALE_END, KORD_SEASON_ID } from './modes.js';
 import { craftAccess } from './craft-access.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { bindKeepSell, renderKeepSell } from './keep-sell-view.js';
+import { activeSeasonModifiers } from './season-modifiers.js';
+import { characterBuyPrice, peaceMarketNote, seasonCraftQuotes, seasonalTraderOffer } from './season-market.js';
 
 const PAGE_SIZE = 24;
 const filters = {
@@ -139,7 +141,8 @@ function catalog(ctx) {
   const f = filters[ctx.route];
   const market = ctx.route === 'market';
   const categories = [...new Set(ctx.data.items.filter(i => !market || fleaAllowed(i)).map(i => i.category).filter(Boolean))].sort();
-  return `${pageHeader(market ? 'Flea market' : 'Item database')}
+  const notice = market && peaceMarketNote(activeSeasonModifiers(ctx),ctx.data.fleaMarket);
+  return `${pageHeader(market ? 'Flea market' : 'Item database')}${notice ? '<p class="ec-note">'+ctx.esc(notice)+'</p>' : ''}
     <div class="ec-index">
       <div class="ec-toolbar"><div class="ec-query-line">${search(ctx, 'Search items…')}
         <button type="button" class="ec-chip ${f.watched ? 'is-on' : ''}" data-ec-toggle="watched" aria-pressed="${f.watched}">${ctx.icon('star', 15)}Watchlist</button></div>
@@ -162,17 +165,19 @@ export function renderItem(ctx, id) {
   const feedTime = Date.parse(ctx.data.source?.updatedAt);
   const finaleQuote = ctx.data.source?.mode === 'seasonal' && ctx.data.source.season?.id === KORD_SEASON_ID &&
     feedTime >= KORD_FINALE_START && feedTime < KORD_FINALE_END;
+  const modifiers = activeSeasonModifiers(ctx);
   const offers = (list, title, buying = false) => {
     const rows = (list || []).filter(o => !/flea/i.test(o.vendor) && positive(o.price));
     return `
-      <section class="ec-offers"><h3>${title}</h3>${rows.length ? rows.map(o => {
+      <section class="ec-offers"><h3>${title}</h3>${rows.length ? rows.map(offer => {
+        const o = buying ? seasonalTraderOffer(modifiers,offer) : offer;
         const reward = buying && cashShopReward(item.id,o,ctx.mode || ctx.data.source?.mode);
         let account = '';
         if (reward) {
           const status = ctx.shopRewards?.has(reward.id) ? 'Recorded as unlocked' : 'Permanent account unlock unconfirmed';
           account = `<small class="ec-unlock"><a href="${ctx.esc(reward.source)}" target="_blank" rel="noopener noreferrer">${ctx.esc(reward.label)}</a> · ${status}${finaleQuote ? ' · Temporarily open in this finale quote' : ''}</small>`;
         }
-        return `<div><span>${ctx.esc(o.vendor)}${o.level ? ` <small>LL${ctx.esc(String(o.level))}</small>` : ''}${o.taskUnlock || o.unlockUnverified ? `<small class="ec-unlock">${purchaseRequirement(o)}</small>` : ''}${account}</span><b class="mono">${money(ctx,o.price)}</b></div>`;
+        return `<div><span>${ctx.esc(o.vendor)}${o.level ? ` <small>LL${ctx.esc(String(o.level))}</small>` : ''}${o.taskUnlock || o.unlockUnverified ? `<small class="ec-unlock">${purchaseRequirement(o)}</small>` : ''}${account}${o.adjustment ? '<small class="ec-unlock">'+ctx.esc(o.adjustment)+'</small>' : ''}</span><b class="mono">${money(ctx,o.price)}</b></div>`;
       }).join('') : '<p>No trader quotes available.</p>'}</section>`;
   };
   const url = `https://tarkov.dev/item/${encodeURIComponent(item.slug)}`;
@@ -252,7 +257,7 @@ function craftDetail(ctx, c, gates) {
 const craftPercent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 function craftResults(ctx) {
   const access = craftAccess(ctx);
-  const rows = craftRows(ctx.data.crafts, access, filters.crafts);
+  const rows = craftRows(seasonCraftQuotes(ctx.data,activeSeasonModifiers(ctx)), access, filters.crafts);
   if (!rows.length) return filters.crafts.access === 'character'
     ? empty('No matching crafts in your hideout', 'Record your station levels and quest progress, adjust your filters, or browse all recipes.') +
       '<button class="btn" type="button" data-ec-all-crafts>Browse all recipes</button>'
@@ -328,10 +333,6 @@ function bindCrafts(ctx, container, opts) {
   }, opts);
 }
 
-function purchase(item) {
-  const quotes = [fleaPrice(item), ...(item.buyOffers || []).filter(o => !/flea/i.test(o.vendor)).map(o => o.price)].filter(positive);
-  return quotes.length ? Math.min(...quotes) : null;
-}
 function traderReturn(item) {
   const quotes = (item.sellOffers || []).filter(o => positive(o.price) && !/flea/i.test(o.vendor));
   return quotes.length ? Math.max(...quotes.map(o => o.price)) : null;
@@ -367,6 +368,8 @@ function offeringSlot(ctx, item, index, next) {
   return `<div class="ec-slot vacant" aria-label="Slot ${index + 1} is empty">${marker}<span aria-hidden="true">·</span><b>Empty</b></div>`;
 }
 function cultist(ctx) {
+  const modifiers = activeSeasonModifiers(ctx);
+  const purchase = item => characterBuyPrice(item,modifiers,ctx.data.fleaMarket);
   const target = filters.cultist.target;
   const bySlug = new Map(ctx.data.items.map(i => [i.slug, i]));
   const candidates = plannerCandidates(ctx);

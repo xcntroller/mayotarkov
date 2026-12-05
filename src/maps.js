@@ -1,3 +1,4 @@
+import { activeSeasonModifiers } from './season-modifiers.js';
 import { emptyMapRoute, mapRouteModel, routeExtractRows, routePanel, waypointOverlay } from './map-route-view.js';
 import { bindKeyLootJournal } from './key-loot-journal-ui.js';
 import { arrangeObjectiveStacks, arrangeSpawnGroups } from './map-stacks.js';
@@ -266,7 +267,7 @@ function syncUrl(ctx, map, push = false) {
 function mapRecords(ctx) {
   const map = chooseMap(ctx);
   const items = mapItems(ctx.data.items);
-  const extracts = routeExtractRows(map,view.faction,routeState,ctx.mode || 'regular');
+  const extracts = routeExtractRows(map,view.faction,routeState,ctx.mode || 'regular',activeSeasonModifiers(ctx));
   const extract = extracts.find(row => row.id === view.extractId);
   if (!extract) view.extractId = '';
   const extractMarkers = new Map();
@@ -823,6 +824,11 @@ export function bindMaps(ctx, container) {
   surface.addEventListener('change', event => {
     if (event.target.matches('[data-qm-route-listed]') && event.target.value) {
       const id = event.target.value;
+      const exits = activeMap()?.extracts || [];
+      if (exits.some(exit => exit.id === id && exit.faction === 'scav')) {
+        if (!activeSeasonModifiers(ctx)?.has('friends-extract')) return;
+        for (const exit of exits) if (exit.faction === 'scav') routeState.confirmed.delete(exit.id);
+      }
       routeState.confirmed.add(id); routeState.unavailable.delete(id); routeState.preferred = id;
       draw('[data-qm-route-listed]');
       return;

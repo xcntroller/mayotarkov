@@ -1,3 +1,6 @@
+import { seasonSkillLevel } from './skill-effects.js';
+import { activeSeasonModifiers } from './season-modifiers.js';
+import { seasonalTraderOffer } from './season-market.js';
 import { cashShopReward } from './shop-rewards.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { recordedQuestStates } from './quest-milestones.js';
@@ -44,7 +47,7 @@ function feeReduction(ctx) {
   const station = ctx.data.hideoutStations?.find(row => row.slug === 'intelligence-center');
   const level = station && ctx.hideoutProgress?.get(station.id)?.level;
   if (!(level >= 3)) return 0;
-  const recorded = ctx.state.skillLevels?.HideoutManagement;
+  const recorded = seasonSkillLevel(activeSeasonModifiers(ctx),ctx.state.skillLevels,'HideoutManagement');
   const skill = Number.isInteger(recorded) && recorded >= 0 && recorded <= 51 ? recorded : 0;
   return .3 * (1 + Math.min(skill,50) * .01);
 }
@@ -63,7 +66,7 @@ export function marketState(ctx, now) {
   const finaleFeed = kord && inKordFinale(feedTime);
   const closed = Boolean(ctx.readOnly) || (ctx.mode === 'seasonal' && (!season ||
     now < season.start || now >= season.end || (kord && now >= KORD_FINALE_END)));
-  return { source, rules, now, kord, finaleActive, finaleFeed, closed, feedTime, reduction:feeReduction(ctx),
+  return { source, rules, now, untar:activeSeasonModifiers(ctx), kord, finaleActive, finaleFeed, closed, feedTime, reduction:feeReduction(ctx),
     modeMismatch:source.mode !== ctx.mode, seasonalNoFlea:ctx.state.seasonalNoFlea };
 }
 
@@ -87,6 +90,14 @@ export function fleaGates(ctx, market, item) {
   const gates = [];
   if (market.kord && market.seasonalNoFlea !== false) {
     gates.push(market.seasonalNoFlea === true ? 'No Flea Market modifier' : 'Confirm seasonal flea access');
+  }
+  if (market.untar) {
+    if (market.untar.has('no-flea-market')) gates.push('No Flea Market modifier');
+    if (market.rules.enabled !== true) gates.push('Peace Market global unlock unconfirmed');
+    // Peace Market removes the common character-level gate; the feed can still restrict individual items.
+    if (!Number.isInteger(item.minFleaLevel) || !Number.isInteger(market.rules.minPlayerLevel)) gates.push('Item flea requirement unverified');
+    else if (item.minFleaLevel > market.rules.minPlayerLevel && (ctx.state.level || 1) < item.minFleaLevel) gates.push('PMC level ' + item.minFleaLevel);
+    return gates;
   }
   if (market.finaleFeed) return gates;
   const level = market.rules.minPlayerLevel, itemLevel = item.minFleaLevel;
@@ -145,7 +156,8 @@ function comparison(strategy, item, buy, sell, fee, gates, shared, offer) {
 function bestOffer(item, selling, env, create) {
   const offers = selling ? item.sellOffers : item.buyOffers;
   const choices = [];
-  for (const offer of offers || []) {
+  for (const baseOffer of offers || []) {
+    const offer = selling ? baseOffer : seasonalTraderOffer(env.market.untar,baseOffer);
     if (!validOffer(offer,selling)) continue;
     const gates = traderGates(offer,selling,env,item.id);
     const candidate = create(offer,gates);

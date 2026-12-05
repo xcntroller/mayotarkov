@@ -1,3 +1,4 @@
+import { activeSeasonModifiers } from './season-modifiers.js';
 import { referenceUrl } from './source-links.js';
 import { extractIntel } from './map-intel.js';
 import { objectiveKeyEvidence } from './quest-access.js';
@@ -88,6 +89,16 @@ export function extractFacts(ctx, items, map, row, intel = extractIntel(map,row)
   return `<ul class="qm-facts">${lines.map(text => `<li>${text}</li>`).join('')}</ul>`;
 }
 
+export function extractReminder(ctx,map) {
+  const modifiers = activeSeasonModifiers(ctx);
+  if (!modifiers) return 'Your in-raid extract list determines which exits you can use.';
+  const lines = ['Tough Times limits extracts. Check your in-raid list.'];
+  if (modifiers.has('friends-extract') && map.extracts?.some(exit => exit.faction === 'scav')) {
+    lines.push('Friend’s Extract adds one Scav exit for your PMC. Select the one listed in your raid.');
+  }
+  return lines.join(' ');
+}
+
 export function extractList(ctx, model, view, floorLabel) {
   const {map, items, extracts} = model;
   const intelByExit = extracts.map(row => extractIntel(map,row));
@@ -117,7 +128,7 @@ export function extractList(ctx, model, view, floorLabel) {
     ? `No exits confirmed for ${operatorNames[view.faction]} on this map.` : 'No extracts listed on this map.';
   const open = view.extractsOpen ?? !model.visible.length;
   return `<details class="qm-extract-directory"${open ? ' open' : ''}><summary>${ctx.icon('arrow-up-right',17)}<strong>Extracts</strong><span>${extracts.length}</span>${ctx.icon('chevron-down',14)}</summary>
-    ${extracts.length ? '<p class="qm-off-floor">Your in-raid extract list determines which exits you can use.</p>' : ''}
+    ${extracts.length ? '<p class="qm-off-floor">' + ctx.esc(extractReminder(ctx,map)) + '</p>' : ''}
     ${hiddenNote}<div class="qm-reference-list">${rows || `<div class="qm-empty"><p>${ctx.esc(empty)}</p></div>`}</div>${common.length ? '<p class="qm-off-floor">' + common.join(' · ') + '</p>' : ''}</details>`;
 }
 

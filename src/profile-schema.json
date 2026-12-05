@@ -5,6 +5,8 @@
   "edition": { "enum": ["", "standard", "left-behind", "prepare-for-escape", "edge-of-darkness", "unheard"] },
   "prestige": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] },
   "hideoutBudget": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] },
+  "untarPlan": { "type": "array", "maxItems": 56, "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" } },
+  "seasonModifiers": { "type": "array", "maxItems": 56, "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" } },
   "seasonalNoFlea": { "anyOf": [{ "type": "null" }, { "type": "boolean" }] },
   "eodEntitlement": { "anyOf": [{ "type": "null" }, { "type": "boolean" }] },
   "activeQuests": { "type": "array", "items": { "type": "string", "minLength": 1 } },

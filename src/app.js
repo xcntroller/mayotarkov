@@ -24,6 +24,8 @@ import { renderSweep, bindSweep } from './sweep.js';
 import { hideoutProgress } from './hideout-progress.js';
 import { renderHideout, bindHideout } from './hideout.js';
 import { renderNeededItems, bindNeededItems } from './needed-items.js';
+import { modifierView, normalizeSeasonModifiers } from './season-modifiers.js';
+import { renderSeasonModifiers, bindSeasonModifiers } from './season-modifier-view.js';
 import { renderOverview } from './overview.js';
 import { bindDebrief, normalizeRaidPlan, normalizeRaidReport, saveSweep, updateRaidReport } from './raid-debrief.js';
 import { bindUnlockPlan, normalizeUnlockGoal, renderUnlockPlan } from './unlock-plan.js';
@@ -137,6 +139,14 @@ function context(journal = state) {
   return {route: currentRoute, mode, data, state:journal, esc, icon, formatMoney, go, update, rerender: renderPage, openItem, refreshMarket:() => sync(true),
     characterKey:key,companionBridge,companionApi,hostedProfile,hostedCompanion,openVault:()=>showOverlay('vault'),ensureCompanionStream:() => ensureCompanionStream(key),
     bindCompanionReview:container => bindDeliveryReview(context(),container,deliveryJournal.resolve),unlockParams:params,recordShoppingBuild,
+    get untarDraft() {
+      if (modifierView(mode,data.source.season) !== 'character') return [];
+      const draftKey = storedCharacterKey('seasonal.' + KORD_SEASON_ID);
+      try {
+        const saved = unsavedProfiles.get(draftKey) || JSON.parse(localStorage.getItem(draftKey));
+        return normalizeSeasonModifiers(saved?.untarPlan);
+      } catch { return []; }
+    },
     get shopRewards() { return claimedShopRewards ??= readShopRewards(); },
     setShopReward(id,claimed) {
       if (!recordShopReward(id,claimed)) return false;
@@ -364,6 +374,9 @@ function readProfile(fallback) {
     if (Number.isSafeInteger(saved.prestige) && saved.prestige >= 0) initial.prestige = saved.prestige;
     if (isEdition(saved.edition)) initial.edition = saved.edition;
     if (typeof saved.eodEntitlement === 'boolean') initial.eodEntitlement = saved.eodEntitlement;
+    const seasonView = modifierView(mode,data.source?.season);
+    if (seasonView === 'draft' && Array.isArray(saved.untarPlan)) initial.untarPlan = normalizeSeasonModifiers(saved.untarPlan);
+    if (seasonView === 'character' && Array.isArray(saved.seasonModifiers)) initial.seasonModifiers = normalizeSeasonModifiers(saved.seasonModifiers);
     if (mode === 'seasonal' && typeof saved.seasonalNoFlea === 'boolean') initial.seasonalNoFlea = saved.seasonalNoFlea;
     if (['USEC', 'BEAR'].includes(saved.faction)) initial.faction = saved.faction;
     if (Array.isArray(saved.cultistSlots)) initial.cultistSlots = saved.cultistSlots.filter(id => typeof id === 'string').slice(0,5);
@@ -577,6 +590,15 @@ function renderPage() {
   const displayedMode = pendingMode || (data ? mode : failedMode);
   const selector = shell.querySelector('[data-mode-select]');
   selector.value = displayedMode || 'regular';
+  const showModifiers = !pendingMode && Boolean(modifierView(mode,data?.source.season));
+  const modifiersNav = shell.querySelector('[data-nav="modifiers"]');
+  if (showModifiers && !modifiersNav) {
+    shell.querySelector('.nav-inner').insertAdjacentHTML('beforeend','<a data-nav="modifiers" href="#modifiers">Season modifiers</a>');
+  } else if (!showModifiers) modifiersNav?.remove();
+  if (data && !pendingMode && !showModifiers && currentRoute === 'modifiers') {
+    window.history.replaceState(window.history.state,'','#dashboard');
+    readRoute();
+  }
   document.title = (currentRoute === 'quests' ? questTabs[questTab] + ' · Quests' : routes[currentRoute]) + ' · ' + MODES[selector.value] + ' · Mayotarkov';
   const unavailable = Boolean(pendingMode || !data);
   for (const button of shell.querySelectorAll('[data-overlay]')) button.disabled = unavailable;
@@ -600,7 +622,7 @@ function renderPage() {
   }
   displayedReadOnly = ctx.readOnly;
   const views = {
-    hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
+    modifiers: [renderSeasonModifiers,bindSeasonModifiers], hideout: [renderHideout,bindHideout], 'needed-items': [renderNeededItems,bindNeededItems],
     dashboard: [renderOverview,bindDebrief], companion:[renderCompanion,bindCompanion], skills: [renderProgress,bindProgress],
     market: [renderEconomy,bindEconomy], stonks: [renderStonks,bindStonks], items: [renderEconomy,bindEconomy], crafts: [renderEconomy,bindEconomy], cultist: [renderEconomy,bindEconomy],
   };
@@ -650,7 +672,7 @@ function fillItem() {
 }
 function resultList(query) {
   const q = query.trim().toLowerCase();
-  const toolPages = Object.entries(routes).filter(([id]) => id !== 'maps').map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
+  const toolPages = Object.entries(routes).filter(([id]) => id !== 'maps' && (id !== 'modifiers' || modifierView(mode,data.source.season))).map(([id,name]) => ({id,name,kind:'Tool',glyph:id}));
   const questPages = Object.entries(questTabs).map(([tab,name]) => ({id:questLink(tab).slice(1),name,kind:'Tool',glyph:tab === 'map' ? 'map' : 'quests'}));
   const button = (r,label) => `<button class="search-result" data-result="${esc(r.id)}" data-kind="${r.kind}">${icon(r.glyph,18)}<span>${esc(r.name)}</span>${label ? '<small>' + esc(label) + '</small>' : ''}</button>`;
   if (!q) {
@@ -749,7 +771,7 @@ function showOverlay(kind, traderId, traderMetric) {
       const id = esc(record.id);
       const name = esc(record.name);
       const progress = traders.get(record.id);
-      const standing = progress?.standing ?? traderStanding(original,record.id,mode,totals.get(record.id) || 0);
+      const standing = progress?.standing ?? traderStanding(original,record.id,mode,totals.get(record.id) || 0,data);
       const automatic = progress?.automaticLevel ?? 0;
       const evidence = progress?.evidenceLabel || '';
       const next = progress?.nextTier;
@@ -784,11 +806,11 @@ function showOverlay(kind, traderId, traderMetric) {
     const traderFields = dialog.querySelectorAll('[data-trader-level], [data-trader-standing]');
     const profileForm = dialog.querySelector('#profile-form');
     bindCharacterFields(profileForm,original,() => {
-      const identity = readCharacterFields(profileForm);
+      const identity = {...original, ...readCharacterFields(profileForm)};
       for (const input of profileForm.querySelectorAll('[data-trader-standing]')) {
         const id = input.dataset.traderStanding;
         const automatic = original.traderStanding[id] == null && usesDefaultStanding(input);
-        const baseline = traderStanding(identity,id,mode,totals.get(id) || 0).automatic;
+        const baseline = traderStanding(identity,id,mode,totals.get(id) || 0,data).automatic;
         input.dataset.baseline = String(baseline ?? '');
         if (automatic) input.value = input.dataset.baseline;
       }

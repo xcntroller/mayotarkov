@@ -10,3 +10,9 @@ The browser reads the seasonal identity before and after the provider feeds. A c
 4. Run `node scripts/audit-requirements.mjs`, `npm test` and `npm run build`. Keep a copy of the Pi data volume. Sign in, switch to Seasonal and verify a fresh character, then check that the permanent characters still have their progress. Pair the new seasonal character in the companion. Previous-season log receipts remain scoped to their original character.
 
 The current Kord Breach schedule uses the publisher's announced shutdown for its two known timestamp revisions. Remove or extend a dated override only with evidence for its season. [Battlestate announcement](https://t.me/escapefromtarkovEN/7033)
+
+## UNTAR Control
+
+Season 2's six global rules and 56 personal modifiers come from the publisher’s pre-launch announcement. The Seasonal journal offers a draft while Kord Breach is selected. The draft stays with the Kord save and is included in a full profile backup. When the feed opens an UNTAR Control character, **Season modifiers → Use my draft** copies those choices into that character. An archived character is read-only. [Published modifier card](https://t.me/escapefromtarkovEN/7003)
+
+At launch, confirm the official season ID and localized name, compare the live values against the card in `src/untar-control.json`, and update the identity check if needed. Mayotarkov currently requires the exact English season name and a different ID from Kord; unidentified seasons receive no UNTAR rules. The selector counts the signed points printed on the card. Starting skills, market access, and extract information depend on the rules and observations available for that character.

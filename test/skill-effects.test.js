@@ -69,3 +69,27 @@ test('the skill dossier distinguishes listed effects, actual boosts and elite-on
   assert.match(main.querySelector('.page-heading').textContent,/Seasonal modifiers/);
   window.happyDOM.abort();
 });
+
+test('UNTAR separates starting levels from observations and shows each training rule', () => {
+  const state = {skillLevels:{Crafting:41},seasonModifiers:['fast-crafting','introvert','prodigy','hercules']};
+  const ctx = {route:'skills',mode:'seasonal',characterKey:'s2',esc:String,icon:()=>'',
+    data:{source:{mode:'seasonal',season:{id:'s2',name:'UNTAR Control'}},skills:skills('seasonal')}, state};
+  const window = new Window(), main = window.document.createElement('main');
+  const paint = id => {focusSkill(id);main.innerHTML = renderProgress(ctx);return main.querySelector('.progress-detail');};
+  assert.equal(paint('Strength').querySelector('input').value,'20');
+  const crafting = paint('Crafting');
+  assert.equal(crafting.querySelector('input').value,'41');
+  assert.match(crafting.textContent,/Fast Crafting gives \+100%/);
+  assert.match(main.querySelector('header').textContent,/Smart PMCs \+25%.*Prodigy \+20%.*Introvert \+30% solo/);
+  state.seasonModifiers.push('average');
+  assert.equal(paint('Health').querySelector('input').disabled,true);
+  assert.equal(paint('Health').querySelector('input').value,'30');
+  assert.equal(paint('Strength').querySelector('input').value,'');
+  assert.match(paint('Strength').textContent,/starting levels conflict/);
+  assert.equal(paint('Crafting').querySelector('input').value,'41');
+  assert.deepEqual(state.skillLevels,{Crafting:41});
+  ctx.data.source.season.name = 'Kord Breach';
+  assert.equal(paint('Strength').querySelector('input').value,'0');
+  assert.doesNotMatch(main.textContent,/Smart PMCs|Hercules/);
+  window.happyDOM.abort();
+});

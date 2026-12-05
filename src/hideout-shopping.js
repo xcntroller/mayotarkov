@@ -1,3 +1,4 @@
+import { seasonalTraderOffer } from './season-market.js';
 import { normalizeMaterialStock } from './material-stock.js';
 import { hideoutProgress } from './hideout-progress.js';
 import { KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
@@ -27,7 +28,11 @@ function purchaseOffers(ctx,item,env) {
   if (!item) return {reason:'Item price unavailable'};
   if (market.kord && market.finaleActive !== market.finaleFeed) return {reason:'Quotes from a different event period'};
   const choices = [], gated = [];
-  for (const offer of item.buyOffers || []) {
+  const listed = item.buyOffers || [];
+  const offers = market.untar && item.price > 0 && !listed.some(offer => offer.vendor === 'Flea market')
+    ? [...listed,{vendor:'Flea market',price:item.price}] : listed;
+  for (const listedOffer of offers) {
+    const offer = seasonalTraderOffer(market.untar,listedOffer);
     if (!Number.isSafeInteger(offer.price) || offer.price < 1) continue;
     let gates;
     if (offer.vendor === 'Flea market') {
@@ -64,6 +69,13 @@ function allocate(lines) {
   }
 }
 
+export function shoppingQuoteFor(ctx, now = Date.now(), progress = ctx.hideoutProgress) {
+  const env = { shopRewards:ctx.shopRewards, market:marketState({data:ctx.data,state:ctx.state,mode:ctx.mode || ctx.data.source?.mode,readOnly:ctx.readOnly,hideoutProgress:progress},now), traders:ctx.traderProgress,
+    recorded:recordedQuestStates(ctx.state,ctx.data.quests),
+    quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
+  return item => purchaseOffers(ctx,item,env);
+}
+
 export function hideoutShopping(ctx, now = Date.now()) {
   const {hideoutPins,materialStock,hideoutBudget} = normalizeHideoutShopping(ctx.state);
   const progress = ctx.hideoutProgress || hideoutProgress(ctx.data,ctx.state,ctx.traderProgress);
@@ -73,9 +85,7 @@ export function hideoutShopping(ctx, now = Date.now()) {
   const matchingMode = !ctx.data.source?.mode || ctx.data.source.mode === mode;
   const usable = matchingMode && (!source || (source.status !== 'unavailable' && (!source.mode || source.mode === mode)
     && (!source.seasonId || source.seasonId === ctx.data.source?.season?.id)));
-  const env = { shopRewards:ctx.shopRewards, market:marketState({data:ctx.data,state:ctx.state,mode,readOnly:ctx.readOnly,hideoutProgress:progress},now), traders:ctx.traderProgress,
-    recorded:recordedQuestStates(ctx.state,ctx.data.quests),
-    quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
+  const quoteFor = shoppingQuoteFor(ctx,now,progress);
   const items = new Map(), targets = [], lines = [];
   let quoted = 0, budgetLeft = hideoutBudget;
   for (const key of hideoutPins) {
@@ -94,7 +104,7 @@ export function hideoutShopping(ctx, now = Date.now()) {
         const item = catalog.get(id);
         items.set(id,{id,item,name:item?.name || 'Unlisted item',recorded, targets:[], required:0,requiredFir:0,allocated:0,
           ordinaryLeft:recorded.total-recorded.fir,firLeft:recorded.fir,missing:0,missingFir:0,missingUnknown:0, cost:0,
-          quote:purchaseOffers(ctx,item,env)});
+          quote:quoteFor(item)});
       }
       const stock = items.get(id), fir = material.foundInRaid;
       const line = {stock, count:material.count, fir:typeof fir === 'boolean' ? fir : null, consumed:material.consumed !== false};

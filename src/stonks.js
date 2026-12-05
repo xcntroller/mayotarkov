@@ -1,3 +1,4 @@
+import { peaceMarketNote } from './season-market.js';
 import { cashShopReward, shopRewards, transferSource } from './shop-rewards.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { questLink } from './quest-workspace.js';
@@ -44,6 +45,7 @@ function quoteEvidence(row, ctx, market) {
   } else {
     explanation = 'Look for an ask at ' + money(row.buy) + ' or less. ' + offer.vendor + ' quotes ' + money(row.sell) + ' in roubles per unit.';
   }
+  if (offer?.adjustment) explanation += ' ' + offer.adjustment + ' applied to the purchase estimate.';
   const access = row.gates.length ? row.gates.join(' · ') :
     market.closed ? 'Season closed. Your character meets the quoted requirements' : 'Character meets recorded requirements';
   const cap = row.strategy === 'trader' ? (row.finaleQuote ? 'No purchase cap during the finale.' :
@@ -135,6 +137,7 @@ function choices(values,selected) {
 }
 
 function marketControls(ctx, market) {
+  if (market.untar) return '<p class="st-notice">' + esc(peaceMarketNote(market.untar,market.rules)) + ' <a href="#modifiers">Season modifiers</a></p>';
   if (!market.kord) return '';
   const current = market.seasonalNoFlea === true ? 'on' : market.seasonalNoFlea === false ? 'off' : 'unknown';
   return `<div class="st-season"><label>Seasonal modifier <select data-st-modifier ${market.closed ? 'disabled' : ''}>
@@ -183,7 +186,7 @@ export function renderStonks(ctx) {
   return `<section class="st-workspace" aria-labelledby="st-name"><header class="st-header"><div><h1 id="st-name">Stonks</h1>
     </div>
     <div class="st-source">${icon('radio',16)}<div><strong>${esc(modeName)}</strong><span>tarkov.dev · ${sourceName(market.source.status)}</span><small>${date(market.feedTime)}</small><button type="button" class="st-refresh" data-st-refresh>${icon('refresh-cw',12)} Refresh prices</button></div></div></header>
-    ${closed}${!market.closed && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. Record your current level to check access. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
+    ${closed}${!market.closed && !market.untar && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. Record your current level to check access. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
     ${marketControls(ctx,market)}${rewardControls(ctx)}
     <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(counts.all)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>

@@ -1,4 +1,5 @@
-import { hideoutShopping, shoppingBuildPatch, upgradeKey } from './hideout-shopping.js';
+import { activeSeasonModifiers } from './season-modifiers.js';
+import { hideoutShopping, shoppingBuildPatch, shoppingQuoteFor, upgradeKey } from './hideout-shopping.js';
 import { renderHideoutShopping, bindHideoutShopping, shoppingLink } from './hideout-shopping-view.js';
 import { materialStockFor } from './material-stock.js';
 import { hideoutProgress } from './hideout-progress.js';
@@ -100,9 +101,13 @@ function duration(seconds) {
   return parts.join(' ');
 }
 
-function offerFor(item, material) {
+function offerFor(item, material, characterQuote) {
   if (material.foundInRaid !== false || !item) return null;
   if (item.id === roubles) return { price:1, vendor:'Cash' };
+  if (characterQuote) {
+    const quote = characterQuote(item);
+    return quote.price ? quote : null;
+  }
   const offers = (item.buyOffers || []).filter(o => Number.isFinite(o.price) && o.price > 0);
   return offers.reduce((lowest,o) => !lowest || o.price < lowest.price ? o : lowest,null)
     || (Number.isFinite(item.price) && item.price > 0 ? {price:item.price,vendor:'Flea market'} : null);
@@ -124,9 +129,10 @@ function materials(ctx, tier, items, target) {
   const { esc } = ctx;
   const money = ctx.formatMoney || formatMoney;
   const allocations = [...(target?.lines || [])];
+  const characterQuote = activeSeasonModifiers(ctx) ? shoppingQuoteFor(ctx) : null;
   const rows = tier.materials.map(m => {
     const item = items.get(m.itemId);
-    const offer = offerFor(item,m);
+    const offer = offerFor(item,m,characterQuote);
     const total = offer && Number.isFinite(m.count) && m.count > 0 ? offer.price * m.count : null;
     const match = allocations.findIndex(l => l.stock.id === m.itemId && l.count === m.count && l.fir === (m.foundInRaid ?? null));
     const line = match === -1 ? null : allocations.splice(match,1)[0];
@@ -207,7 +213,7 @@ function dossier(ctx, row, tier, stations) {
     <div><h2 tabindex="-1">${esc(station.name)}</h2><p>${row.level ? (row.editionStash ? 'Construction level ' : 'Built level ') + row.level + ' of ' + row.maxLevel : 'Unbuilt'}${row.level === row.maxLevel && row.maxLevel ? ' · Maximum ' + (row.editionStash ? 'buildable level' : 'level') : ''}</p></div></div>
     <label class="ho-record">Recorded level<select data-ho-level="${esc(station.id)}" aria-label="Recorded level for ${esc(station.name)}"${ctx.readOnly ? ' disabled' : ''}>
       <option value=""${!manual ? ' selected' : ''}>Auto · Lv. ${row.automaticLevel}</option>${options.map(n => `<option value="${n}"${manual && n === row.manualLevel ? ' selected' : ''}>${n ? 'Level ' + n : 'Unbuilt'}</option>`).join('')}</select></label>
-    </header>${row.evidenceLabel && (!row.editionStash || manual) ? `<p class="ho-evidence">${esc(row.evidenceLabel)} ${!manual && row.source ? sourceLink(ctx,row.source,'Edition source') : ''}</p>` : ''}
+    </header>${row.evidenceLabel && (!row.editionStash || manual) ? `<p class="ho-evidence">${esc(row.evidenceLabel)} ${!manual && row.source ? sourceLink(ctx,row.source,'Starting level source') : ''}</p>` : ''}
     ${row.editionStash ? `<p class="ho-evidence">Unheard starting stash · ${row.editionStash.columns} × ${row.editionStash.rows} slots (edition level ${row.editionStash.level}) ${sourceLink(ctx,row.editionStash.source,'Edition capacity')}</p>` : ''}
     ${tier ? `<nav class="ho-tiers" aria-label="Upgrade levels">${row.levels.map(l => `<a href="${esc(stationLink(station.id,l.level))}"${l.level === tier.level ? ' aria-current="true"' : ''}>Level ${l.level} ${buildIndicator(ctx,l.status)}</a>`).join('')}</nav>
       <div class="ho-upgrade-head"><div><h3>Level ${tier.level}</h3>${buildIndicator(ctx,tier.status,buildStates[tier.status].detail)}</div>
@@ -218,6 +224,7 @@ function dossier(ctx, row, tier, stations) {
       ${tier.status !== 'built' || pinned ? `<button class="btn" type="button" data-ho-pin="${esc(pin)}" aria-pressed="${Boolean(pinned)}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('pin',15)} ${pinned ? 'Pinned to shopping list' : 'Pin to shopping list'}</button>` : ''}
       ${row.next?.level === tier.level && tier.status === 'eligible' && (!pinned || readyStock) ? `<button type="button" class="btn primary ho-mark" data-ho-build="${esc(station.id)}" data-ho-tier="${tier.level}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('check',15)} ${appearance ? 'Record wall appearance' : readyStock ? 'Record built &amp; use stock' : `Mark level ${tier.level} built`}</button>` : ''}
       </div>
+      ${tier.status !== 'built' && activeSeasonModifiers(ctx)?.has('refs-builders') ? '<p class="ho-timing-note">Ref’s Builders offers a construction option using GP coins and Lega Medals. Check the in-game cost for this upgrade.</p>' : ''}
       ${upgradeRequirements(ctx,row,tier,stations,items,target)}`
       : '<p class="ho-muted">No upgrade levels are listed for this station.</p>'}
     <footer><a class="ho-source" data-ho-needed href="#needed-items?${esc(params.toString())}">${ctx.icon('list-checks',15)} Open station materials in Needed items ${ctx.icon('arrow-right',13)}</a></footer></article>`;

@@ -1,6 +1,7 @@
+import { activeSeasonModifiers } from './season-modifiers.js';
 import { storyStepAvailability } from './story-steps.js';
 import { raidRoute, spawnPoints } from './raid-route.js';
-import { extractName, extractRows, validPoint } from './map-reference.js';
+import { extractName, extractReminder, extractRows, validPoint } from './map-reference.js';
 
 export function emptyMapRoute(spawnId = '') {
   return {spawnId,picking:false,manualStops:null,confirmed:new Set(),unavailable:new Set(),preferred:'',alternatives:false};
@@ -10,7 +11,7 @@ const pair = (q,o) => q + '/' + o;
 
 // A quest-item stash consumes a specific journal item. Its matching pickup
 // may have taken place on another map or may still lack an exact position.
-function withRouteRequirements(stops,entries,completed,map) {
+function withRouteRequirements(stops,entries,completed,map,scavAccess) {
   const selected = new Map();
   for (const stop of stops) {
     if (validPoint(stop) && !selected.has(stop.key)) selected.set(stop.key,stop);
@@ -20,7 +21,7 @@ function withRouteRequirements(stops,entries,completed,map) {
     if (objective.type === 'extract' && objective.raid?.exitName?.trim()) {
       // The publisher's internal exit key is scoped to the current map variant.
       const key = objective.raid.exitName.trim();
-      const matched = (map.extracts || []).filter(e => e.faction !== 'scav' && e.nameKey?.trim() === key);
+      const matched = (map.extracts || []).filter(e => (e.faction !== 'scav' || scavAccess?.has(e.id)) && e.nameKey?.trim() === key);
       const transit = objective.raid.exitStatuses?.includes('Transition');
       const reason = transit ? 'This objective requires a transit between raids.' : 'The named exit is missing from this map’s published extraction list.';
       return {...stop,requiredExitIds:matched.map(e => e.id),...(!matched.length ? {reason} : {})};
@@ -40,10 +41,10 @@ function withRouteRequirements(stops,entries,completed,map) {
   });
 }
 
-export function routeExtractRows(map,faction,state,mode) {
+export function routeExtractRows(map,faction,state,mode,seasonModifiers = null) {
   const rows = extractRows(map,faction);
-  if (faction !== 'pmc' || !state.spawnId || !(map.extracts || []).some(e => !['pmc','scav','shared'].includes(e.faction))) return rows;
-  const route = raidRoute(map,{mode,spawnId:state.spawnId,confirmedExitIds:[...state.confirmed],unavailableExitIds:[...state.unavailable]});
+  if (faction !== 'pmc' || !state.spawnId || !(map.extracts || []).some(e => !['pmc','scav','shared'].includes(e.faction) || e.faction === 'scav' && state.confirmed.has(e.id) && seasonModifiers?.has('friends-extract'))) return rows;
+  const route = raidRoute(map,{mode,seasonModifiers,spawnId:state.spawnId,confirmedExitIds:[...state.confirmed],unavailableExitIds:[...state.unavailable]});
   const eligible = new Set([route.primary,...route.alternatives].filter(Boolean).map(r => r.exit.id));
   return extractRows(map,'all').filter(e => e.faction === 'pmc' || e.faction === 'shared' || eligible.has(e.id));
 }
@@ -113,8 +114,10 @@ export function mapRouteModel(ctx,model,state) {
   }
   const objectives = state.manualStops ? state.manualStops.map(row => options.get(row.id) || defaultStop(row.key)).filter(Boolean)
     : [...(saved.size ? saved.keys() : pending)].map(defaultStop).filter(Boolean);
-  const constrained = withRouteRequirements(objectives,entries,ctx.state.completedObjectives || {},map);
-  const result = spawn ? raidRoute(map,{mode,spawnId:spawn.id,objectives:constrained,confirmedExitIds:[...state.confirmed],
+  const modifiers = activeSeasonModifiers(ctx);
+  const scavAccess = modifiers?.has('friends-extract') ? state.confirmed : null;
+  const constrained = withRouteRequirements(objectives,entries,ctx.state.completedObjectives || {},map,scavAccess);
+  const result = spawn ? raidRoute(map,{mode,seasonModifiers:modifiers,spawnId:spawn.id,objectives:constrained,confirmedExitIds:[...state.confirmed],
     unavailableExitIds:[...state.unavailable],preferredExitId:state.preferred || null}) : null;
   return {spawns,spawn,options,objectives,result,hasSaved:saved.size > 0,hasActive:pending.size > 0};
 }
@@ -158,7 +161,8 @@ export function routePanel(ctx,model,route,state,open,floorName,faction) {
   }).join('');
   const add = stopOptions.length ? `<label class="qm-route-field">Add an objective location<select data-qm-route-add><option value="">Choose an objective</option>
     ${stopOptions.map(o => `<option value="${ctx.esc(o.id)}">${ctx.esc(o.name)} · ${o.namedExit ? 'Quest exit · ' + ctx.esc(o.namedExit) : o.index < 0 ? 'Position unpublished' : ctx.esc(floorName(map,o))}${o.points > 1 ? ' · Location ' + o.ordinal : ''}${o.status === 'available' ? ' · Accept before entry' : ''}</option>`).join('')}</select></label>` : '';
-  const reportable = (map.extracts || []).filter(e => e.faction !== 'scav');
+  const modifiers = activeSeasonModifiers(ctx);
+  const reportable = (map.extracts || []).filter(e => e.faction !== 'scav' || modifiers?.has('friends-extract'));
   const selected = route.objectives.map(o => `<li><span>${ctx.esc(o.name)}</span><button type="button" data-qm-route-remove="${ctx.esc(o.id)}" aria-label="Remove ${ctx.esc(o.name)}">Remove</button></li>`).join('');
   const alternativeRows = result?.alternatives || [];
   const unplaced = result?.unplaced || [];
@@ -166,7 +170,7 @@ export function routePanel(ctx,model,route,state,open,floorName,faction) {
   const offers = [...new Set(route.objectives.filter(o => o.status === 'available').map(o => o.quest))];
   const unavailable = (map.extracts || []).filter(e => state.unavailable.has(e.id));
   return `<aside id="qm-route" class="qm-inspector qm-route-panel" aria-label="Raid route"${open ? '' : ' hidden'}>${start}
-    <div class="qm-route-body"><label class="qm-route-field">PMC spawn<select data-qm-route-spawn><option value="">Choose your spawn</option>${options}</select></label>
+    <div class="qm-route-body">${modifiers ? '<p>' + ctx.esc(extractReminder(ctx,map)) + '</p>' : ''}<label class="qm-route-field">PMC spawn<select data-qm-route-spawn><option value="">Choose your spawn</option>${options}</select></label>
     <div class="qm-route-actions"><button type="button" data-qm-spawn-pick${spawns.some(validPoint) ? '' : ' disabled'}>${ctx.icon('crosshair',14)} Choose on map</button>${spawn ? guide(ctx,spawn.sourceUrl,'Spawn source') + '<button type="button" data-qm-route-reset>Reset raid</button>' : ''}</div>
     ${spawn && faction === 'scav' ? '<p>Scav exits are shown on the map. <button type="button" data-qm-route-pmc>Show my PMC route</button></p>' : ''}
     ${result?.orderWarning ? '<p>' + ctx.esc(result.orderWarning) + '</p>' : ''}
@@ -182,7 +186,7 @@ export function routePanel(ctx,model,route,state,open,floorName,faction) {
     ${deferred.length ? '<section><h3>Exit objectives outside this route</h3><ul>' + deferred.map(o => '<li>' + ctx.esc(o.name) + ' · ' + ctx.esc(o.reason || 'Requires a different destination or raid.') + '</li>').join('') + '</ul></section>' : ''}
     ${alternativeRows.length ? `<section class="qm-route-alternatives"><button type="button" data-qm-route-fallbacks aria-controls="qm-fallbacks" aria-expanded="${state.alternatives}">${state.alternatives ? 'Hide' : 'Show'} fallback exits · ${alternativeRows.length}</button>
     <div id="qm-fallbacks"${state.alternatives ? '' : ' hidden'}>${state.alternatives ? alternativeRows.map(r => exitCard(ctx,r,false)).join('') : ''}</div></section>` : ''}
-    ${spawn && reportable.length ? `<label class="qm-route-field">Use an exit listed in my raid<select data-qm-route-listed><option value="">Choose an in-game exit</option>${reportable.map(e => '<option value="' + ctx.esc(e.id) + '">' + ctx.esc(extractName(e)) + '</option>').join('')}</select></label>` : ''}
+    ${spawn && reportable.length ? `<label class="qm-route-field">Use an exit listed in my raid<select data-qm-route-listed><option value="">Choose an in-game exit</option>${reportable.map(e => '<option value="' + ctx.esc(e.id) + '">' + ctx.esc(extractName(e)) + (e.faction === 'scav' ? ' · Friend’s Extract' : '') + '</option>').join('')}</select></label>` : ''}
     ${unavailable.length ? `<details><summary>Marked unavailable · ${unavailable.length}</summary>${unavailable.map(e => `<button type="button" data-qm-route-restore="${ctx.esc(e.id)}">Restore ${ctx.esc(extractName(e))}</button>`).join('')}</details>` : ''}
     </div></aside>`;
 }

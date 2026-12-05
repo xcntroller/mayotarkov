@@ -22,6 +22,9 @@ jobs:
       - run: npm ci --ignore-scripts --no-fund
       - run: npm audit --audit-level=high
       - run: npm test
+        env:
+          # The browser fixtures hold multiple full game catalogues in memory.
+          NODE_OPTIONS: --max-old-space-size=4096
       - run: npm run build
       - run: python3 -m unittest discover -s server/tests
 

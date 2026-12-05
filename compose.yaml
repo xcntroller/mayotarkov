@@ -1,6 +1,7 @@
 services:
   journal:
     image: mayotarkov/journal:1.0.0-rc.1
+    pull_policy: never
     build:
       context: .
       target: journal
@@ -18,6 +19,7 @@ services:
       options: {max-size: 4m, max-file: '2'}
   certificates:
     image: mayotarkov/https:1.0.0-rc.1
+    pull_policy: never
     build: &tls-build
       context: .
       target: https
@@ -42,6 +44,7 @@ services:
     logging: *logs
   https:
     image: mayotarkov/https:1.0.0-rc.1
+    pull_policy: never
     build: *tls-build
     restart: unless-stopped
     depends_on:

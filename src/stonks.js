@@ -145,6 +145,37 @@ function marketControls(ctx, market) {
     ${market.finaleActive ? '<span>Finale shop prices and LL4 access through 7 Dec, 12:00 UTC. Personality Vacuum lists a 20% trader surcharge. Check your shop price. <a href="'+KORD_FINALE_URL+'" target="_blank" rel="noopener noreferrer">Event details</a></span>' : ''}</div>`;
 }
 
+// This is a display preference on this browser, independent of character progress.
+const noticePreference = 'mayotarkov.stonks.hide-season-notice';
+let sessionNoticeHidden;
+
+function bindSeasonNotice(root) {
+  const button = root.querySelector('[data-st-toggle-notice]');
+  if (!button) return;
+  const notice = root.querySelector('#st-season-notice');
+  const view = root.ownerDocument.defaultView;
+  function show(hidden) {
+    notice.hidden = hidden;
+    button.textContent = hidden ? 'Show seasonal notice' : 'Hide seasonal notice';
+    button.setAttribute('aria-expanded', String(!hidden));
+  }
+  let hidden = sessionNoticeHidden;
+  if (hidden === undefined) {
+    try { hidden = view.localStorage.getItem(noticePreference) === '1'; }
+    catch { hidden = false; }
+  }
+  show(hidden);
+  button.addEventListener('click', () => {
+    const next = !notice.hidden;
+    show(next);
+    try {
+      if (next) view.localStorage.setItem(noticePreference, '1');
+      else view.localStorage.removeItem(noticePreference);
+      sessionNoticeHidden = undefined;
+    } catch { sessionNoticeHidden = next; }
+  });
+}
+
 function analyze(ctx) {
   const extra = histories.get(ctx.data);
   if (!extra) return stonksAnalysis(ctx);
@@ -181,13 +212,15 @@ export function renderStonks(ctx) {
   const counts = strategyCounts(analysis.rows,filters);
   const buttons = Object.entries(strategies).map(([id,strategy]) => `<button data-st-strategy="${id}" type="button" aria-pressed="${filters.strategy === id}">
     ${icon(strategy.icon,18)}<span>${strategy.name}<small>${strategy.route}</small></span><b>${whole.format(counts[id])}</b></button>`).join('');
+  const notice = marketControls(ctx,market);
   const modeName = market.source.season?.name ? label + ' · ' + market.source.season.name : label;
   const closed = market.closed ? '<p class="st-notice">Season archive. These dated comparisons are available for reference.</p>' : '';
   return `<section class="st-workspace" aria-labelledby="st-name"><header class="st-header"><div><h1 id="st-name">Stonks</h1>
+    ${notice ? '<button type="button" class="st-refresh st-notice-toggle" id="st-toggle-season-notice" data-st-toggle-notice aria-controls="st-season-notice" aria-expanded="true">Hide seasonal notice</button>' : ''}
     </div>
     <div class="st-source">${icon('radio',16)}<div><strong>${esc(modeName)}</strong><span>tarkov.dev · ${sourceName(market.source.status)}</span><small>${date(market.feedTime)}</small><button type="button" class="st-refresh" data-st-refresh>${icon('refresh-cw',12)} Refresh prices</button></div></div></header>
     ${closed}${!market.closed && !market.untar && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. Record your current level to check access. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
-    ${marketControls(ctx,market)}${rewardControls(ctx)}
+    ${notice ? `<div id="st-season-notice">${notice}</div>` : ''}${rewardControls(ctx)}
     <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(counts.all)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>
     <label>Access<select data-st-select="access">${choices({character:'My character',unlocked:'Unlocked only',actionable:'Recent + unlocked',locked:'Locked or unverified',all:'All'},filters.access)}</select></label>
@@ -227,6 +260,7 @@ export function preserveStonksResults(container, render, preserveFocus = true) {
 export function bindStonks(ctx, container) {
   const root = container.querySelector('.st-workspace');
   if (!root) return;
+  bindSeasonNotice(root);
   const filters = filtersFor(ctx);
   let analysis = calculations.get(ctx) || analyze(ctx);
   for (const select of root.querySelectorAll('[data-st-select]')) select.value = filters[select.dataset.stSelect];

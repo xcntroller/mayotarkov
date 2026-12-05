@@ -168,6 +168,45 @@ test('seasonal modifier can be confirmed, blocked and cleared; archives keep the
   ctx.readOnly=true;assert.ok(mount().disabled);
   await win.happyDOM.abort();
 });
+test('Stonks remembers the seasonal notice display separately from character and market rules',async t=>{
+  t.mock.method(Date,'now',()=>now);
+  const win=new Window(),root=win.document.body;
+  t.after(()=>win.happyDOM.abort());
+  const season={id:'69e232a764dfe95549003f0f',name:'Kord Breach',start:now-day,end:now+day};
+  const ctx=character({mode:'seasonal',source:{season,status:'snapshot'},state:{seasonalNoFlea:true}});
+  const profile=structuredClone(ctx.state);
+  function mount(character) {
+    root.innerHTML=renderStonks(character);
+    bindStonks(character,root);
+    return root.querySelector('[data-st-toggle-notice]');
+  }
+  let toggle=mount(ctx);
+  const notice=()=>root.querySelector('#st-season-notice');
+  assert.equal(toggle.getAttribute('aria-controls'),notice().id);
+  assert.equal(notice().hidden,false);
+  toggle.click();
+  assert.equal(notice().hidden,true);
+  assert.equal(toggle.textContent,'Show seasonal notice');
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(ctx.state,profile);
+  assert.equal(mount(character()),null);
+  assert.equal(mount(character({mode:'pve'})),null);
+  ctx.readOnly=true;
+  toggle=mount(ctx);
+  assert.equal(notice().hidden,true);
+  toggle.click();
+  assert.equal(root.querySelector('[data-st-modifier]').value,'on');
+  assert.equal(root.querySelector('[data-st-modifier]').disabled,true);
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  ctx.data.source.season={...season,id:'next',name:'UNTAR Control'};
+  toggle=mount(ctx);
+  assert.equal(notice().hidden,false);
+  assert.ok(notice().querySelector('a[href="#modifiers"]'));
+  toggle.click();
+  mount(ctx);
+  assert.equal(notice().hidden,true);
+  assert.match(root.textContent,/Season archive/);
+});
 test('candidate history enriches an open desk without blocking initial results or mutating the source dataset',async t=>{
   t.mock.method(Date,'now',()=>now);
   const win=new Window(),root=win.document.body, id='123456789012345678901234';

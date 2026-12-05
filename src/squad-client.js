@@ -38,7 +38,7 @@ export function createSquadClient({
 }={}) {
   let local={members:[],selection:{}}, share=null;
   let hostedMembers=[], ownerMessage='', shareMessage='', notice='', roomName=null, roomRevision=null, roomLink='', pendingInvite='';
-  let reading=null, sending=null, lastFetch=-Infinity, lastSend=-Infinity, ownerEpoch=0;
+  let roomChanging=false, reading=null, sending=null, lastFetch=-Infinity, lastSend=-Infinity, ownerEpoch=0;
   let inviteCode='', lastPublished='', lastReceipt=0, lastSuccess=0, forcedPause='';
   let cache;
   const atlasAttempted=new Set();
@@ -227,6 +227,7 @@ export function createSquadClient({
   }
   async function refresh(ctx, force=false) {
     if (!hostStatus(ctx).authenticated) { forgetOwner(); return; }
+    if (roomChanging) return;
     if (reading) return reading;
     if (!force && now()-lastFetch<15_000) return;
     lastFetch=now();
@@ -264,23 +265,37 @@ export function createSquadClient({
   async function createRoom(ctx,name) {
     if (!hostStatus(ctx).authenticated) throw new Error('Sign in as the host owner to create a squad.');
     if (!cleanName(name,60)) throw new Error('Enter a squad name.');
-    const epoch=ownerEpoch;
-    const result=await api('/squad/room','POST',{name:name.trim()});
-    if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
-    if (!invitePattern.test(result.token) || !cleanName(result.name,60)) throw new Error('The host returned an invalid invitation.');
-    roomName=result.name;
-    roomRevision=result.revision;
-    roomLink=globalThis.location.origin+'/#squad?join='+result.token;
-    notice='Invitation link created. Send it privately to your friends.';
-    changed();
+    if (roomChanging) return;
+    roomChanging=true;
+    try {
+      if (reading) await reading;
+      const epoch=ownerEpoch;
+      if (!hostStatus(current() || ctx).authenticated) return;
+      const result=await api('/squad/room','POST',{name:name.trim()});
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
+      if (!invitePattern.test(result.token) || !cleanName(result.name,60) || !memberPattern.test(result.revision)) throw new Error('The host returned an invalid invitation.');
+      roomName=result.name;
+      roomRevision=result.revision;
+      roomLink=globalThis.location.origin+'/#squad?join='+result.token;
+      notice='Invitation link created. Send it privately to your friends.';
+      changed();
+    } finally { roomChanging=false; }
     await refresh(ctx,true);
   }
   async function revokeRoomInvite(ctx) {
-    if (!hostStatus(ctx).authenticated) return;
-    await api('/squad/room/invite','DELETE');
-    roomLink=''; roomRevision=null;
-    notice='Invitation link revoked. Existing squad members remain.';
-    changed();
+    if (!hostStatus(ctx).authenticated || roomChanging) return;
+    roomChanging=true;
+    try {
+      if (reading) await reading;
+      const epoch=ownerEpoch;
+      if (!hostStatus(current() || ctx).authenticated) return;
+      await api('/squad/room/invite','DELETE');
+      if (epoch!==ownerEpoch || !hostStatus(current() || ctx).authenticated) return;
+      roomLink=''; roomRevision=null;
+      notice='Invitation link revoked. Existing squad members remain.';
+      changed();
+    } finally { roomChanging=false; }
+    await refresh(ctx,true);
   }
   async function invite(ctx,name) {
     if (!hostStatus(ctx).authenticated) throw new Error('Sign in as host owner to invite friends.');

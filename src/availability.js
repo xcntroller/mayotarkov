@@ -1,3 +1,4 @@
+import { allowsFailedAcceptance, choiceOutcome, matchesQuestRequirement, matchesQuestExclusion } from './quest-outcomes.js';
 import { retiredQuestIds } from './quest-retirements.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { eventStatus, nextEventBoundary } from './event-catalog.js';
@@ -51,6 +52,7 @@ function availabilityResult(recordedState, reasons) {
   for (const reason of reasons) {
     if (reason.state === 'unknown') reason.unknownKind ??= 'character';
   }
+  if (reasons.some(reason => reason.permanent)) return { status: 'unavailable', reasons };
   if (recordedState) return { status: taskStates[recordedState], reasons };
   if (reasons.some(reason => reason.state === 'unmet')) return { status: 'blocked', reasons };
   if (reasons.some(reason => reason.state === 'unknown')) return { status: 'needs-confirmation', reasons };
@@ -171,6 +173,11 @@ function evaluate(quest, context) {
   const window = quest.kind === 'event' ? eventWindow(quest,context) : null;
   const reasons = window ? [window.reason] : [];
   function add(label, state, details) { reasons.push({ label, state, ...details }); }
+  // Only permanent side quests belong to the character's completion denominator.
+  // An undocumented rule or a changeable requirement cannot rule a task out.
+  function characterRule(label, state, details) {
+    add(label, state, {...details, ...(quest.kind !== 'event' && state === 'unmet' && {permanent:true})});
+  }
   function manual(label, key, source = quest.url, details = {}) {
     add(label, confirmed.has(key) ? 'met' : 'unknown', { key, source, ...details });
   }
@@ -192,7 +199,8 @@ function evaluate(quest, context) {
   }
   if (quest.faction !== 'Any') {
     const knownFaction = ['USEC', 'BEAR'].includes(quest.faction);
-    if (knownFaction) add(quest.faction + ' operatives only', ['USEC', 'BEAR'].includes(profile.faction) ? met(profile.faction === quest.faction) : 'unknown');
+    if (knownFaction) characterRule(quest.faction + ' operatives only',
+      ['USEC', 'BEAR'].includes(profile.faction) ? met(profile.faction === quest.faction) : 'unknown', {profileField:'faction'});
     else manual('The source does not identify an eligible faction. Confirm this quest is offered to your faction.', quest.id + ':faction', quest.wikiUrl || quest.url, { unknownKind: 'source' });
   }
 
@@ -200,12 +208,12 @@ function evaluate(quest, context) {
     for (const requirement of requirements) {
       const related = byId.get(requirement.id);
       const statuses = requirement.statuses || [];
-      const names = statuses.map(s => taskStates[s] || s);
+      const names = statuses.map(s => !excluded && s === 'active' ? 'accepted' : taskStates[s] || s);
       const name = related?.name || 'Referenced quest';
       const label = name + (excluded ? ' must not be ' : ' must be ') + (names.join(' or ') || 'in the required state');
       const details = { excludedQuest:excluded, allowedStatuses:statuses, ...(related ? { questId: requirement.id } : {}), ...(requirement.source ? { source: requirement.source } : {}) };
       const current = recorded.get(requirement.id);
-      const satisfies = statuses.some(status => status === current);
+      const satisfies = excluded ? matchesQuestExclusion(statuses,current) : matchesQuestRequirement(statuses,current,allowsFailedAcceptance(quest,related));
       if (!related && retiredQuestIds(mode).has(requirement.id)) {
         if (!excluded) add('Current prerequisite unverified. The source lists a retired quest.', 'unknown', {unknownKind:'source',source:requirement.source || quest.url});
         else if (satisfies) add('Your recorded outcome on a retired alternative conflicts with this task.', 'unmet', details);
@@ -218,7 +226,7 @@ function evaluate(quest, context) {
         && c.alternateStatuses?.length && c.alternateStatuses.every(status => Object.hasOwn(taskStates, status)));
       if (alternative && related) {
         const second = byId.get(alternative.alternateQuestId);
-        disputed(alternative, met(satisfies), met(alternative.alternateStatuses.includes(recorded.get(second.id))),
+        disputed(alternative, met(satisfies), met(matchesQuestRequirement(alternative.alternateStatuses,recorded.get(second.id),allowsFailedAcceptance(quest,second))),
           'Previous quest · tarkov.dev lists ' + related.name + ' (' + names.join(' or ') + '), TarkovTracker lists '
           + second.name + ' (' + alternative.alternateStatuses.map(status => taskStates[status]).join(' or ') + ')');
       } else if ((!related && !current) || !statuses.length || statuses.some(status => !Object.hasOwn(taskStates, status))) {
@@ -229,9 +237,23 @@ function evaluate(quest, context) {
     }
   }
 
+  if (gates?.anyOfTasks?.length) {
+    const options = gates.anyOfTasks;
+    const done = options.find(r => matchesQuestRequirement(r.statuses, recorded.get(r.id)));
+    const ids = options.map(r => r.id);
+    const availableOptions = options.filter(r => byId.has(r.id));
+    const names = availableOptions.map(r => byId.get(r.id).name);
+    const state = done ? 'met' : availableOptions.length === options.length ? 'unmet' : 'unknown';
+    add('Complete ' + (names.join(' or ') || 'one of the alternative quests'), state, {
+      anyOfTasks:options, qualifyingQuestIds:ids, requiredCount:1, completedCount:done ? 1 : 0, source:options[0].source,
+      ...(done ? {questId:done.id} : {}), ...(state === 'unknown' ? {unknownKind:'source'} : {}),
+    });
+  }
   if (gates?.modes?.length) {
     const allowed = gates.modes.map(key => key === 'pvp-season' ? 'seasonal' : key);
-    add('Game mode ' + allowed.map(key => MODES[key] || key).join(' or '), mode ? met(allowed.includes(mode)) : 'unknown');
+    const known = Object.hasOwn(MODES, mode) && allowed.every(key => Object.hasOwn(MODES, key));
+    characterRule('Game mode ' + allowed.map(key => MODES[key] || key).join(' or '),
+      allowed.includes(mode) ? 'met' : known ? 'unmet' : 'unknown');
   }
   const extra = supplementalQuestGates(quest.id, mode, quest.slug);
   const giver = questGiverAccess(quest, context.data, context.progress);
@@ -321,19 +343,19 @@ function evaluate(quest, context) {
       } else reasons.push(reason);
     } else if (gate.excludedEdition) {
       const known = isEdition(profile.edition);
-      add(gate.label, known ? met(profile.edition !== gate.excludedEdition) : 'unknown', { profileField:'edition', source:gate.source });
+      characterRule(gate.label, known ? met(profile.edition !== gate.excludedEdition) : 'unknown', { profileField:'edition', source:gate.source });
     } else if (gate.profileField === 'eodEntitlement') {
       const field = { profileField: gate.profileField };
       const { value, evidenceLabel } = context.entitlement;
       if (value === null) manual(gate.label, gate.id, gate.source, field);
-      else add(gate.label, met(value), { ...field, source:gate.source, ...(evidenceLabel && { evidenceLabel }) });
+      else characterRule(gate.label, met(value), { ...field, source:gate.source, ...(evidenceLabel && { evidenceLabel }) });
     } else manual(gate.label, gate.id, gate.source);
   }
 
   // A zero upstream minimum and empty conditions occur on known mid-story quests.
   // Never interpret that combination, or an incomplete legacy record, as a level-one unlock.
   const unlisted = !gates || !gates.minimumLevel && !prerequisites.length && !gates.traders?.length
-    && !gates.other?.length && !gates.prestige && !extra.length;
+    && !gates.other?.length && !gates.anyOfTasks?.length && !gates.prestige && !extra.length;
   const coveredField = gates?.missingFields?.length === 1 && gates.missingFields[0] === 'otherRequirements'
     && extra.some(gate => gate.coversMissingOther);
   const eventOffer = quest.startReference?.offerCheck;
@@ -345,13 +367,76 @@ function evaluate(quest, context) {
   }
 
   const result = availabilityResult(recorded.get(quest.id), reasons);
+  const outcome = choiceOutcome(profile,context.data.quests,quest.id);
+  if (outcome?.winner) result.choiceFailure = {id:outcome.winner.id,name:outcome.winner.name};
+  if (outcome?.conflict) {
+    result.choiceConflict = outcome.conflict.map(q => ({id:q.id,name:q.name}));
+    result.reasons.push({state:'unknown', unknownKind:'character',
+      label:'Conflicting hand-ins are recorded. Reopen the incorrect completion in your journal.',
+      evidenceLabel:outcome.conflict.map(q => q.name).join(' / ')});
+  }
   if (window) result.eventStatus = window.status;
   return result;
 }
 
+function classifyUnreachable(results, {byId, recorded, profile, data}) {
+  // A manual failure can be restartable. Only a completed hand-in or a release
+  // with a known winning sibling proves that a different outcome is impossible.
+  function terminalOutcome(id) {
+    const parent = results.get(id);
+    if (!parent || choiceOutcome(profile, data.quests, id)?.conflict) return '';
+    const name = byId.get(id).name;
+    if (parent.status === 'completed') return name + ' was completed on this character.';
+    if (parent.status === 'failed' && parent.choiceFailure) {
+      return name + ' failed when ' + parent.choiceFailure.name + ' was completed.';
+    }
+    return '';
+  }
+
+  function impossibleRequirement(id, excluded) {
+    const final = terminalOutcome(id);
+    if (final) return final;
+    if (!excluded && results.get(id)?.status === 'unavailable') {
+      return byId.get(id).name + ' is unavailable on this character.';
+    }
+    return '';
+  }
+
+  // Work from established outcomes through the dependency graph until no new
+  // tasks are ruled out. Cycles alone cannot establish unavailability.
+  let changed;
+  do {
+    changed = false;
+    for (const [id, result] of results) {
+      if (result.status !== 'blocked' || (byId.get(id).kind ?? 'side') !== 'side') continue;
+      for (const reason of result.reasons) {
+        if (reason.state !== 'unmet') continue;
+        let evidence;
+        if (reason.anyOfTasks) {
+          const options = reason.anyOfTasks;
+          // Published alternatives each have their own set of acceptable statuses.
+          // An unresolved or still possible option keeps the offer reachable.
+          const closed = options.every(option => option.statuses?.length
+            && option.statuses.every(status => Object.hasOwn(taskStates,status))
+            && !matchesQuestRequirement(option.statuses, recorded.get(option.id))
+            && impossibleRequirement(option.id, false));
+          if (closed) evidence = 'Every listed prerequisite is unavailable or has a different final outcome.';
+        } else if (reason.questId && typeof reason.excludedQuest === 'boolean') {
+          evidence = impossibleRequirement(reason.questId, reason.excludedQuest);
+        }
+        if (evidence) {
+          Object.assign(reason, {permanent:true, evidenceLabel:evidence});
+          result.status = 'unavailable';
+          changed = true;
+        }
+      }
+    }
+  } while (changed);
+}
+
 export function questAvailability(data, profile = {}, now = Date.now(), progress = traderProgress(data, profile)) {
   const byId = new Map(data.quests.map(quest => [quest.id, quest]));
-  const recorded = recordedQuestStates(profile);
+  const recorded = recordedQuestStates(profile,data.quests);
   const accepted = [...recorded].filter(([, state]) => state === 'active' || state === 'complete')
     .map(([id]) => byId.get(id)).filter(Boolean);
   const entitlement = eodQuestEntitlement(profile, byId, recorded, data.source?.mode);
@@ -372,5 +457,7 @@ export function questAvailability(data, profile = {}, now = Date.now(), progress
   const context = { events, profile, confirmed: new Set(profile.confirmedGates || []), recorded, byId, checkedStory, entitlement,
     data, progress,
     mode, now, campaignStarted, storySeasonVerified, storyRulesVerified, seasonId };
-  return new Map(data.quests.map(quest => [quest.id, evaluate(quest, context)]));
+  const results = new Map(data.quests.map(quest => [quest.id, evaluate(quest, context)]));
+  classifyUnreachable(results, context);
+  return results;
 }

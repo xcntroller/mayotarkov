@@ -2,12 +2,30 @@ import { KAPPA_REWORK_SOURCE } from './kappa.js';
 
 export const statusNames = {
   available: 'Available', active: 'Active', 'needs-confirmation': 'Needs confirmation',
-  blocked: 'Locked', completed: 'Completed', failed: 'Failed',
+  blocked: 'Locked', completed: 'Completed', failed: 'Failed', unavailable: 'Unavailable',
 };
 const statusIcons = {
   available: 'circle-check', active: 'activity', 'needs-confirmation': 'circle-help',
-  blocked: 'lock', completed: 'check-check', failed: 'x',
+  blocked: 'lock', completed: 'check-check', failed: 'x', unavailable: 'minus',
 };
+
+export const statusOptions = [['all', 'All statuses'], ['remaining', 'Remaining'], ['tracked', 'Tracked'], ...Object.entries(statusNames)];
+
+export function countsForProgress(status) {
+  return status !== 'failed' && status !== 'unavailable';
+}
+
+export function matchesStatus(scope, status, tracked) {
+  if (scope === 'remaining') return countsForProgress(status) && status !== 'completed';
+  if (scope === 'tracked') return tracked;
+  return scope === 'all' || scope === status;
+}
+
+export function statusRank(status, tracked) {
+  if (status === 'active') return 0;
+  if (tracked && matchesStatus('remaining', status)) return 1;
+  return {available:2, 'needs-confirmation':3, blocked:4, completed:5, failed:6, unavailable:7}[status] ?? 8;
+}
 
 export function statusMark(ctx, status) {
   return `<span class="q-status q-status-${status}">${ctx.icon(statusIcons[status], 14)}${statusNames[status]}</span>`;

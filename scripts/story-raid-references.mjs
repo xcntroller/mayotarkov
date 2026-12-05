@@ -183,6 +183,21 @@ export function attachStoryRaidSteps(chapter) {
       assert.ok((row.points || []).every(point => row.maps.includes(point.map)), 'Review conflicting geometry: ' + id);
     }
   }
+  // The parent Tour objectives also allow a single successful extraction. Only the
+  // separate three-visit alternatives have a repeat count. Fence's kills are in one raid.
+  for (const [id,action,count] of {
+    tour: [
+      ['69bd75c3338353fb98d95b78','visit',3], ['69bd80ade532cba53e0ae707','visit',3],
+      ['69bd8290da9b3f505b1baac9','visit',3], ['69bd84e421fa07eadaa652b5','visit',3],
+      ['69bd87733dc0daa202d06cb9','visit',3], ['68c42742aba9a345346af424','kill',3],
+    ],
+    'the-ticket': [['69247e3953de0941eff6df58','kill',5], ['6924820dbf8cf5498b05dac2','kill',5]],
+  }[chapter.slug] || []) {
+    const row = objectives.get(id);
+    assert.ok(row?.description.includes(String(count)), 'Review changed story count: ' + id);
+    row.progressType = action;
+    row.count = count;
+  }
   for (const [id, required] of Object.entries(predecessors[chapter.slug] || {})) {
     assert.ok(objectives.get(id)?.inRaid && required.every(prior => objectives.has(prior)), 'Invalid story predecessor: ' + id);
     objectives.get(id).raidPrerequisiteIds = required;

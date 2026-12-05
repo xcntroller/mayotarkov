@@ -33,7 +33,7 @@ test('faction, player level and trader standing distinguish blocked, unknown and
   const req = quest.gates.traders[0];
   const profile = { level: 79, traderLevels: { [req.traderId]: 4 } };
   assert.equal(evaluate(quest, profile).status, 'needs-confirmation');
-  assert.equal(evaluate(quest, { ...profile, faction: 'USEC' }).status, 'blocked');
+  assert.equal(evaluate(quest, { ...profile, faction: 'USEC' }).status, 'unavailable');
   assert.equal(evaluate(quest, { ...profile, faction: 'BEAR', level: quest.level - 1 }).status, 'blocked');
   assert.equal(evaluate(quest, { ...profile, faction: 'BEAR' }).status, 'available');
 
@@ -53,8 +53,8 @@ test('quest requirements use the recorded status and exclude a completed competi
   const base = { level: 79, trackedQuests: [chemical.id], traderLevels:{'58330581ace78e27b8b10cee':1} };
   assert.equal(evaluate(out, base).status, 'blocked');
   assert.equal(evaluate(out, { ...base, activeQuests: [chemical.id] }).status, 'available');
-  assert.equal(evaluate(out, { ...base, activeQuests: [chemical.id], completedQuests: [customer.id] }).status, 'blocked');
-  assert.equal(evaluate(loyalty, { ...base, completedQuests: [chemical.id] }).status, 'blocked');
+  assert.equal(evaluate(out, { ...base, activeQuests: [chemical.id], completedQuests: [customer.id] }).status, 'failed');
+  assert.equal(evaluate(loyalty, { ...base, completedQuests: [chemical.id] }).status, 'unavailable');
   assert.equal(evaluate(loyalty, { ...base, failedQuests: [chemical.id] }).status, 'available');
   const mixed = find('chemical-part-3');
   const req = mixed.requirements[0].id;
@@ -73,7 +73,7 @@ test('a documented dialogue locks its task while unresolved variables, prestige,
     assert.equal(result.status, 'needs-confirmation', slug);
     assert.ok(result.reasons.some(r => r.state === 'unknown' && r.key), slug);
   }
-  assert.equal(evaluate(find('new-beginning-2'), { level: 79 }, { ...journal.regular, source: { mode: 'pve' } }).status, 'blocked');
+  assert.equal(evaluate(find('new-beginning-2'), { level: 79 }, { ...journal.regular, source: { mode: 'pve' } }).status, 'unavailable');
   const old = { id: 'legacy', name: 'Legacy', trader: 'Therapist', prerequisites: ['prior'] };
   const legacyData = { source: { mode: 'regular' }, quests: [old, { id: 'prior', name: 'Prior', trader: 'Therapist' }] };
   const legacy = evaluate(old, { completedQuests: ['prior'] }, legacyData);
@@ -176,4 +176,71 @@ test('one trader record evaluates all loyalty thresholds and signed reputation g
   assert.ok(entered.every(reason => reason.key === undefined));
   const updated = reasons({ traderLevels: { [traderId]: 4 }, traderStanding: { [traderId]: 0.1 } });
   assert.deepEqual(updated.map(reason => reason.state), ['met', 'met', 'met', 'unmet', 'met', 'unmet']);
+});
+
+test('confirmed edition restrictions are permanent; an unverified entitlement stays open', () => {
+  const quest = find('quality-standard');
+  const profile = {level:79, faction:'USEC', edition:'unheard'};
+  const index = fields => evaluate(quest, {...profile,...fields});
+  assert.equal(index({}).reasons.find(r => r.profileField === 'eodEntitlement').state,'unknown');
+  assert.notEqual(index({}).status,'unavailable');
+  for (const fields of [{edition:'standard'}, {eodEntitlement:false}]) {
+    const blocked = index(fields);
+    assert.equal(blocked.status,'unavailable');
+    assert.ok(blocked.reasons.some(r => r.profileField === 'eodEntitlement' && r.permanent && r.state === 'unmet'));
+  }
+  assert.notEqual(index({eodEntitlement:true}).status,'unavailable');
+  const incompatible = evaluate(find('old-patterns'),profile);
+  assert.equal(incompatible.status,'unavailable');
+  assert.ok(incompatible.reasons.some(r => r.permanent && r.profileField === 'edition'));
+});
+
+test('only strict mandatory requirements inherit permanent unavailability', () => {
+  const root = find('the-huntsman-path-administrator-bear');
+  const q = (id, req, gates={}) => ({id,name:id,level:1,trader:'',faction:'Any',
+    gates:{minimumLevel:1,...gates},requirements:req ? [{id:req,statuses:['complete']}] : []});
+  const data = {source:{mode:'regular'},quests:[q('leaf','middle'),q('middle',root.id),root,
+    q('negative',null,{excludes:[{id:root.id,statuses:['complete']}]}),
+    q('bad-rule',null,{modes:['unknown-mode']})]};
+  const index = questAvailability(data,{faction:'USEC',level:79});
+  assert.equal(index.get(root.id).status,'unavailable');
+  assert.equal(index.get('leaf').status,'unavailable');
+  assert.equal(index.get('middle').reasons.find(r => r.questId === root.id).permanent,true);
+  assert.equal(index.get('leaf').reasons.find(r => r.questId === 'middle').permanent,true);
+  assert.equal(index.get('negative').status,'available');
+  assert.equal(index.get('bad-rule').status,'needs-confirmation');
+  const compatible = questAvailability(data,{faction:'BEAR',level:79});
+  assert.equal(compatible.get('leaf').status,'blocked');
+  assert.equal(compatible.get('leaf').reasons.some(r => r.permanent),false);
+});
+
+test('terminal hand-ins seal incompatible outcomes; another qualifying hand-in keeps the route open', () => {
+  const chemical = find('chemical-part-4');
+  const customer = find('big-customer');
+  const curiosity = find('out-of-curiosity');
+  const loyalty = find('loyalty-buyout');
+  const restartable = find('bullshit');
+  const custom = (id, requires, gates = {}) => ({id, name:id, trader:'', faction:'Any', level:1,
+    gates:{minimumLevel:1,...gates}, requirements:requires ? [{id:requires,statuses:['complete']}] : []});
+  const options = (...ids) => ({anyOfTasks:ids.map(id => ({id,statuses:['complete']}))});
+  const data = {source:{mode:'regular'},quests:[chemical,customer,curiosity,loyalty,restartable,
+    custom('needs-alternate',customer.id), custom('retry-eligible',restartable.id),
+    custom('one-route',null,options(customer.id,chemical.id)),
+    custom('closure',null,options(customer.id,curiosity.id)),
+    custom('unknown-route',null,options(customer.id,'unlisted-id')),
+    custom('still-possible',null,options(customer.id,restartable.id)),
+    custom('wrong-exclusion',null,{excludes:[{id:chemical.id,statuses:['complete']}]})]};
+  const index = questAvailability(data,{level:79, completedQuests:[chemical.id], failedQuests:[restartable.id]});
+  assert.equal(index.get(chemical.id).status,'completed');
+  assert.equal(index.get(customer.id).status,'failed');
+  assert.equal(index.get(loyalty.id).status,'unavailable');
+  assert.ok(index.get(loyalty.id).reasons.some(r => r.permanent && r.questId === chemical.id));
+  assert.equal(index.get('needs-alternate').status,'unavailable');
+  assert.match(index.get('needs-alternate').reasons.find(r => r.permanent).evidenceLabel,/Chemical - Part 4/);
+  assert.equal(index.get('retry-eligible').status,'blocked');
+  assert.equal(index.get('one-route').status,'available');
+  assert.equal(index.get('closure').status,'unavailable');
+  assert.equal(index.get('unknown-route').status,'needs-confirmation');
+  assert.equal(index.get('still-possible').status,'blocked');
+  assert.equal(index.get('wrong-exclusion').status,'unavailable');
 });

@@ -1,9 +1,8 @@
 import { questAvailability } from './availability.js';
-import { goalNote, goalOptions, goalTags, matchesGoal, statusMark, statusNames } from './quest-labels.js';
+import { countsForProgress, goalNote, goalOptions, goalTags, matchesGoal, matchesStatus, statusMark, statusOptions, statusRank } from './quest-labels.js';
 
 const rowLimit = 8;
 const views = new Map();
-const priority = {active: 0, available: 2, 'needs-confirmation': 3, blocked: 4, completed: 5, failed: 6};
 
 function viewFor(ctx) {
   const key = ctx.data.source?.season?.id || ctx.mode || ctx.data.source?.mode || 'regular';
@@ -18,20 +17,22 @@ function traderGroups(ctx, view, availability) {
   const byTrader = new Map();
   let total = 0, finished = 0;
   for (const q of roster) {
-    if (['USEC', 'BEAR'].includes(ctx.state.faction) && ['USEC', 'BEAR'].includes(q.faction) && q.faction !== ctx.state.faction) continue;
     if (!matchesGoal(q, view.goal)) continue;
     const trader = q.trader || 'Unknown trader';
     if (query && ![q.name, trader].some(value => value.toLowerCase().includes(query))) continue;
     const status = availability.get(q.id)?.status;
     if (!status) continue;
-    if (!byTrader.has(trader)) byTrader.set(trader, {trader, portrait: q.traderImage, total: 0, available: 0, active: 0, completed: 0, tasks: []});
+    if (!byTrader.has(trader)) byTrader.set(trader, {trader, portrait: q.traderImage, catalogue: 0, total: 0, available: 0, active: 0, completed: 0, tasks: []});
     const group = byTrader.get(trader);
-    total++;
-    group.total++;
+    group.catalogue++;
+    if (countsForProgress(status)) {
+      total++;
+      group.total++;
+    }
     if (status === 'completed') finished++;
     if (['available', 'active', 'completed'].includes(status)) group[status]++;
-    if (view.scope !== 'all' && (view.scope === 'tracked' ? !tracked.has(q.id) : status !== view.scope)) continue;
-    group.tasks.push({ q, status, rank: tracked.has(q.id) && status !== 'active' ? 1 : priority[status] });
+    if (!matchesStatus(view.scope, status, tracked.has(q.id))) continue;
+    group.tasks.push({ q, status, rank: statusRank(status, tracked.has(q.id)) });
   }
   const groups = [...byTrader.values()].filter(group => group.tasks.length).sort((a, b) => a.trader.localeCompare(b.trader));
   let matched = 0;
@@ -64,15 +65,15 @@ function taskRows(ctx, group, view, index) {
 function traderSection(ctx, group, view, index) {
   const { esc } = ctx;
   const expanded = view.expanded.has(group.trader);
-  const caption = group.tasks.length === group.total
-    ? `${group.total} ${group.total === 1 ? 'task' : 'tasks'}`
-    : `${group.tasks.length} matching · ${group.total} total`;
+  const caption = group.tasks.length === group.catalogue
+    ? `${group.catalogue} ${group.catalogue === 1 ? 'task' : 'tasks'}`
+    : `${group.tasks.length} matching · ${group.catalogue} total`;
   return `<section class="to-group"><h3><button class="to-group-head" type="button" data-to-trader="${esc(group.trader)}" aria-expanded="${expanded}"${expanded ? ` aria-controls="to-group-${index}"` : ''}>
     <span class="to-trader"><span class="to-portrait" aria-hidden="true">${esc(group.trader.slice(0,1))}${group.portrait ? `<img alt="" loading="lazy" src="${esc(group.portrait)}">` : ''}</span>
       <span><strong>${esc(group.trader)}</strong><small>${caption}</small></span></span>
     <span class="to-count"><b>${group.available}</b> Available</span>
     <span class="to-count"><b>${group.active}</b> Active</span>
-    <span class="to-completion"><span>${group.completed} / ${group.total} completed</span><progress value="${group.completed}" max="${group.total}" aria-label="${esc(group.trader)} task completion"></progress></span>
+    <span class="to-completion">${group.total ? `<span>${group.completed} / ${group.total} completed</span><progress value="${group.completed}" max="${group.total}" aria-label="${esc(group.trader)} task completion"></progress>` : 'No attainable tasks'}</span>
     ${ctx.icon(expanded ? 'chevron-up' : 'chevron-down', 17)}</button></h3>
     ${expanded ? taskRows(ctx, group, view, index) : ''}</section>`;
 }
@@ -94,7 +95,7 @@ export function renderTaskOverview(ctx) {
   const view = viewFor(ctx);
   return `<section class="task-overview" aria-labelledby="to-title"><h2 class="q-view-title" id="to-title">Task overview</h2>
     <div class="to-toolbar"><label class="to-search">${ctx.icon('search', 17)}<input type="search" aria-label="Search tasks or traders" placeholder="Search tasks or traders…" data-to-search value="${ctx.esc(view.query)}"></label>
-    <label class="q-filter"><span>Status</span><select data-to-filter="scope">${options(ctx, [['all','All statuses'],['tracked','Tracked'],...Object.entries(statusNames)], view.scope)}</select>${ctx.icon('chevron-down',14)}</label>
+    <label class="q-filter"><span>Status</span><select data-to-filter="scope">${options(ctx, statusOptions, view.scope)}</select>${ctx.icon('chevron-down',14)}</label>
     <label class="q-filter"><span>Progression goal</span><select data-to-filter="goal">${options(ctx, goalOptions, view.goal)}</select>${ctx.icon('chevron-down',14)}</label></div>
     <div data-to-results>${groupList(ctx, view, ctx.availability || questAvailability(ctx.data, ctx.state))}</div></section>`;
 }

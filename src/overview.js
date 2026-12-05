@@ -1,4 +1,5 @@
 import { renderDebrief } from './raid-debrief.js';
+import { countsForProgress } from './quest-labels.js';
 import { MODES } from './modes.js';
 import { esc, icon, formatMoney, thumb } from './ui.js';
 
@@ -12,8 +13,8 @@ function empty(text, route, label) {
 
 function characterRecord({data, state, mode, readOnly, availability, logWatching}) {
   const roster = data.quests.filter(q => (q.kind ?? 'side') === 'side' &&
-    (!state.faction || !['USEC', 'BEAR'].includes(q.faction) || q.faction === state.faction));
-  const chapters = data.quests.filter(q => q.kind === 'story');
+    countsForProgress(availability.get(q.id)?.status));
+  const chapters = data.quests.filter(q => q.kind === 'story' && countsForProgress(availability.get(q.id)?.status));
   const chaptersDone = chapters.filter(q => availability.get(q.id)?.status === 'completed').length;
   let completed = 0, available = 0, subtasks = 0, done = 0;
   for (const quest of roster) {

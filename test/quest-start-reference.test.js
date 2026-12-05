@@ -19,7 +19,7 @@ test('join identifies verified straight and alternative pools without promoting 
     assert.equal(all.length, 168);
     assert.equal(all.filter(req => req.counter?.type === 'distinctTaskCompletions').length, 143);
     assert.equal(all.filter(req => req.counter?.type === 'taskGroupCompletions').length, 18);
-    assert.equal(all.filter(req => req.taskPool?.verification === 'unresolved' && !req.counter).length, 7);
+    assert.equal(all.filter(req => req.taskPool?.verification === 'unresolved' && !req.counter && req.knownCreditIds?.length).length, 7);
     assert.equal(data.questStartSource.mode, mode);
     assert.equal(withQuestStartReference(data), data);
     assert.ok(!snapshot.quests.some(q => q.startReference));
@@ -36,10 +36,10 @@ test('each mode retains its original floors, branches and eligibility even when 
   assert.equal(collector.level, 40);
   assert.ok(collector.startReference.conflicts.some(c => c.nativeLevel === 40 && c.alternateLevel === 42));
   const hot = bySlug(regular, 'hot-wheels');
-  assert.deepEqual(hot.requirements, bySlug(snapshots.regular, 'hot-wheels').requirements);
-  assert.ok(hot.startReference.conflicts.some(c => c.kind === 'alternatePrerequisite' && c.nativeQuestId !== c.alternateQuestId));
+  assert.deepEqual(hot.requirements.map(({id,statuses}) => ({id,statuses})), bySlug(snapshots.regular, 'hot-wheels').requirements);
+  assert.ok(!hot.startReference.conflicts.length);
   const foundations = bySlug(pve, 'building-foundations');
-  assert.deepEqual(foundations.startReference.conflicts[0].nativeStatuses, ['complete','failed']);
+  assert.deepEqual(foundations.gates.anyOfTasks.map(r => r.statuses), [['complete'],['complete']]);
   assert.ok(!bySlug(regular, 'collector').startReference?.conflicts?.length);
   const future = { ...snapshots.seasonal, source: { ...snapshots.seasonal.source, season: { id: 'later' } } };
   assert.equal(withQuestStartReference(future), future);

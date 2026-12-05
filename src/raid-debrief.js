@@ -1,8 +1,9 @@
 import { storyObjectiveRoute } from './story-choices.js';
 import { questAvailability } from './availability.js';
 import { currentQuest } from './event-catalog.js';
-import { traderProgress } from './quest-milestones.js';
-import { objectiveDone, recordObjective } from './quests.js';
+import { recordedQuestStates, traderProgress } from './quest-milestones.js';
+import { bindObjectiveCounters, objectiveCounter } from './objective-counter.js';
+import { objectiveDone, recordObjective, recordObjectiveProgress } from './quests.js';
 import { esc } from './ui.js';
 
 const outcomes = {active:'Accepted',completed:'Completed',failed:'Failed',cleared:'Cleared'};
@@ -35,23 +36,22 @@ export function normalizeRaidReport(raw) {
   return {at:raw.at,changes,unlocks:uniqueIds(raw.unlocks),traders};
 }
 
-function questStatus(state, id) {
-  if (state.completedQuests?.includes(id)) return 'completed';
-  if (state.activeQuests?.includes(id)) return 'active';
-  if (state.failedQuests?.includes(id)) return 'failed';
-  return 'cleared';
+function questStatus(states, id) {
+  const status = states.get(id);
+  return status === 'complete' ? 'completed' : status || 'cleared';
 }
 
 export function updateRaidReport(data, previous, next, source, at = Date.now()) {
   const prior = previous.raidReport;
   const before = traderProgress(data,previous), after = traderProgress(data,next);
   const oldOffers = questAvailability(data,previous,at,before), newOffers = questAvailability(data,next,at,after);
+  const previousStates = recordedQuestStates(previous,data.quests), nextStates = recordedQuestStates(next,data.quests);
   const changes = [], unlocks = [], traders = [];
   for (const q of data.quests) {
-    const status = questStatus(next,q.id);
-    if (questStatus(previous,q.id) !== status) changes.push({id:q.id,status,source});
+    const status = questStatus(nextStates,q.id);
+    if (questStatus(previousStates,q.id) !== status) changes.push({id:q.id,status,source});
     if (currentQuest(q,data,at) && newOffers.get(q.id)?.status === 'available' && oldOffers.get(q.id)?.status !== 'available'
-        && questStatus(previous,q.id) === 'cleared') unlocks.push(q.id);
+        && questStatus(previousStates,q.id) === 'cleared') unlocks.push(q.id);
   }
   for (const [id,row] of after) {
     if (before.has(id) && before.get(id).level !== row.level) traders.push({id,from:before.get(id).level,to:row.level});
@@ -66,10 +66,10 @@ export function updateRaidReport(data, previous, next, source, at = Date.now()) 
 }
 
 export function questCargo(quests, state) {
-  const active = new Set(state.activeQuests || []);
+  const statuses = recordedQuestStates(state,quests);
   const rows = [];
   for (const q of quests) {
-    if (!active.has(q.id)) continue;
+    if (statuses.get(q.id) !== 'active') continue;
     const done = new Set(state.completedObjectives?.[q.id] || []);
     const objectives = q.kind === 'story' ? q.objectives.filter(o => !storyObjectiveRoute(state,q.id,o).locked) : q.objectives;
     const pickups = new Set(objectives.filter(o => o.type === 'findQuestItem' && done.has(o.id)).map(o => o.questItemId).filter(Boolean));
@@ -114,7 +114,7 @@ export function renderDebrief(ctx) {
     for (const objective of objectives) {
       const done = objectiveDone(state,q.id,objective,q.kind);
       const route = q.kind === 'story' && storyObjectiveRoute(state,q.id,objective);
-      review.push(`<label class="rb-objective"><input type="checkbox" data-rb-q="${esc(q.id)}" data-rb-obj="${esc(objective.id)}" ${done?'checked':''} ${editable && !route?.locked?'':'disabled'}><span>${esc(objective.description)}${route?.locked ? ' · ' + esc(route.reason) : ''}</span></label>`);
+      review.push(`<div class="rb-step"><label class="rb-objective"><input type="checkbox" data-rb-q="${esc(q.id)}" data-rb-obj="${esc(objective.id)}" ${done?'checked':''} ${editable && !route?.locked?'':'disabled'}><span>${esc(objective.description)}${route?.locked ? ' · ' + esc(route.reason) : ''}</span></label>${objectiveCounter(ctx, q, objective, editable && !route?.locked)}</div>`);
     }
   }
   const checklist = plan ? `<div class="rb-plan"><h3>${esc(plan.map)} <small>Saved sweep · ${esc(when(plan.at))}</small></h3>${review.join('') || '<p>These objectives are outside the current catalogue.</p>'}
@@ -132,6 +132,7 @@ export function bindDebrief(ctx, container) {
     button.addEventListener('click',() => ctx.openProfile(button.dataset.rbTrader,'level'));
   }
   if (ctx.readOnly) return;
+  bindObjectiveCounters(ctx, root, container, recordObjectiveProgress, q => ctx.availability.get(q.id)?.status === 'active' && currentQuest(q, ctx.data));
   root.querySelector('[data-rb-reviewed]')?.addEventListener('click',() => ctx.update({raidReport:null}));
   root.querySelector('[data-rb-archive]')?.addEventListener('click',() => ctx.update({raidPlan:null}));
   root.addEventListener('change',event => {

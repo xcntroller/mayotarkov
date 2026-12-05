@@ -37,6 +37,15 @@ test('active batches, installed stations, exact pins, and checked or completed o
   ctx.state.hideoutLevels={s:2};assert.equal(item().reserve.total,3);
   ctx.state.hideoutLevels.s=3;ctx.state.completedQuests=['Later'];assert.equal(item().all.total,0);
 });
+
+test('a partial quest handover releases exactly those copies from the stash reserve', () => {
+  const ctx=fixture();
+  ctx.data.hideoutStations=[];
+  ctx.state.objectiveCounts={Shortage:{a:2,b:1}};
+  const advice=createKeepSellPlanner(ctx,now).advice('x',{foundInRaid:3,ordinary:0});
+  assert.equal(advice.reserve.foundInRaid,2);
+  assert.equal(advice.reserve.total,2);
+});
 test('reusable needs take the highest concurrent count; matching option groups, unlisted quantities, and branches stay optional',()=>{
   const ctx=fixture();ctx.data.hideoutStations=[];ctx.state.activeQuests=['q','q2'];
   ctx.data.quests=[q('q',[objective('t1',need('use',3,true,{consumed:false})),objective('t2',need('use',4,false,{consumed:false})),

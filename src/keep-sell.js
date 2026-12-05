@@ -1,4 +1,5 @@
 import { retiredUnlockNotice } from './market-data.js';
+import { questAvailability } from './availability.js';
 import { storyObjectiveRoute } from './story-choices.js';
 import { collectNeededItems, questScopes } from './needed-items.js';
 import { recordedQuestStates } from './quest-milestones.js';
@@ -37,13 +38,13 @@ function reasonFor(row) {
     nearTerm:scope==='now', reusable:row.need.consumed === false, ...(row.need.batchId ? {batch:row.need.batchId.startsWith('story-shared/') ? row.need.batchId : quest.id+'/'+row.need.batchId} : {})};
 }
 
-function indexClaims(data,state,now,items) {
+function indexClaims(data,state,now,items,availability) {
   const claims = new Map();
   const add = (id,reason) => {
     if (!claims.has(id)) claims.set(id,[]);
     claims.get(id).push(reason);
   };
-  for (const row of collectNeededItems(data,state,now)) {
+  for (const row of collectNeededItems(data,state,now,availability)) {
     const reason = reasonFor(row);
     for (const item of row.options) if (!item.unlisted) add(item.id,reason);
   }
@@ -51,8 +52,8 @@ function indexClaims(data,state,now,items) {
   // lock is a reason to consider a key, not another consumable hand-in.
   const mode = data.source?.mode || 'regular';
   const quests = (data.quests || []).filter(quest => currentQuest(quest,data,now));
-  const recorded = recordedQuestStates(state);
-  const scopes = questScopes(quests,state,recorded,mode,data.storySeasonVerified);
+  const recorded = recordedQuestStates(state,data.quests);
+  const scopes = questScopes(quests,state,recorded,mode,data.storySeasonVerified,availability);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null || quest.gates?.modes?.length && !quest.gates.modes.some(m => (m === 'pvp-season' ? 'seasonal' : m) === mode)) continue;
@@ -169,7 +170,8 @@ export function createKeepSellPlanner(ctx, now = Date.now()) {
   const {data,state} = ctx;
   const items = new Map((data.items || []).map(item=>[item.id,item]));
   const completed = new Set(state.completedQuests);
-  const indexed = indexClaims(data,state,now,items), market = marketState(ctx,now), traders=ctx.traderProgress;
+  const availability = ctx.availability || (data.quests?.length ? questAvailability(data,state,now) : new Map());
+  const indexed = indexClaims(data,state,now,items,availability), market = marketState(ctx,now), traders=ctx.traderProgress;
   function advice(itemId,holdings,includeFuture=false,compact=false) {
     const item=items.get(itemId);
     if (!item) return null;

@@ -221,6 +221,14 @@ export function planUnlock(ctx, raw, now = Date.now()) {
     if (seen.has(key)) return false;
     seen.add(key);
     if (blockedEvent(q)) return false;
+    if (status === 'unavailable') {
+      impossible = true;
+      for (const reason of res.reasons.filter(r => r.permanent && r.state === 'unmet')) {
+        check(reason.label,'unmet',q.name,reason.questId || q.id);
+        barriers.push({label:reason.label,detail:q.name,questId:reason.questId || q.id});
+      }
+      return false;
+    }
     if (status === 'failed' || status === 'completed') {
       impossible = true; check('Recorded ' + status,'unmet',q.name,q.id);
       barriers.push({label:'Verify the recorded outcome',detail:q.name + ' requires a different state for ' + parent + '.',questId:id}); return false;

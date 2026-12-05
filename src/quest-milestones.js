@@ -1,3 +1,4 @@
+import { choiceSiblings, choiceOutcome } from './quest-outcomes.js';
 import { roundStanding, traderStanding } from './editions.js';
 import { confirmedTourContact, directStoryGrant } from './quest-gates.js';
 import { MODES, providerMode } from './modes.js';
@@ -24,8 +25,26 @@ export function counterGroups(counter) {
   return groups;
 }
 
-export function countedMilestone(quest, req, { byId, recorded }, compare, operator) {
+export function countedMilestone(quest, req, { byId, recorded, confirmed = new Set() }, compare, operator) {
   const pool = req.taskPool;
+  if (req.knownCreditIds?.length) {
+    const qualifyingQuestIds = req.knownCreditIds.filter(id => byId.has(id));
+    const completed = qualifyingQuestIds.filter(id => recorded.get(id) === 'complete').length;
+    const keyFor = n => 'll-credits:' + pool.traderId + ':' + pool.loyaltyLevel + ':' + n;
+    // Older profiles could attest that this exact task was offered. Keep that
+    // evidence local to the task it named; it did not identify specific hand-ins.
+    const formerKey = [quest.id,req.type,req.id,req.variableId,req.compare,req.value].join(':');
+    const formerOffer = confirmed.has(formerKey);
+    const sharedCount = [2,1].find(n => confirmed.has(keyFor(n))) || 0;
+    const confirmedCount = Math.max(sharedCount, formerOffer ? req.value : 0);
+    const completedCount = Math.max(completed, confirmedCount);
+    const met = completedCount >= req.value;
+    return { label:'Complete ' + req.value + ' ' + quest.trader + ' LL' + pool.loyaltyLevel + (req.value === 1 ? ' quest' : ' quests'),
+      state: met ? 'met' : 'unmet', requiredCount:req.value, completedCount, qualifyingQuestIds, source:req.source,
+      evidenceLabel: completed >= req.value ? 'Recorded in your quest journal.'
+        : 'Known qualifying tasks count automatically. You can confirm this total from your in-game journal.',
+      ...(completed < req.value && confirmedCount <= req.value ? {key:formerOffer ? formerKey : keyFor(req.value)} : {}) };
+  }
   if (pool?.verification !== 'verified' || pool.coverage !== 'complete' || !compare || !Number.isInteger(req.value)) return null;
   const groups = counterGroups(req.counter);
   if (!groups) return null;
@@ -175,15 +194,15 @@ export function questGiverAccess(quest, data, progress) {
   return { row, direct:Boolean(direct) };
 }
 
-const rewardEarned = (stage, state) => stage === 'finish' ? state === 'complete'
-  : stage === 'failure' ? state === 'failed' : state === 'active' || state === 'complete';
+const rewardEarned = (stage, state, accepted = false) => stage === 'finish' ? state === 'complete'
+  : stage === 'failure' ? state === 'failed' : accepted || state === 'active' || state === 'complete';
 const stageAction = { finish:'Complete', start:'Accept', failure:'Fail' };
 
 function automaticProgress(trader, routes, contact, context) {
   const { data, confirmed, recorded, chapter, checked } = context;
   const { name, id } = trader;
   if (trader.starter && supportedStory(data)) return { level:1, evidenceLabel:'Accessible at the start of the campaign', source:startSource };
-  const earned = routes.find(path => rewardEarned(path.stage, recorded.get(path.quest.id)));
+  const earned = routes.find(path => rewardEarned(path.stage, recorded.get(path.quest.id),context.active.has(path.quest.id)));
   if (earned) return { level:1, evidenceLabel:earned.quest.name + ' · ' + recordedLabel[recorded.get(earned.quest.id)], questId:earned.quest.id, source:earned.source };
   if (trader.steps && chapter?.kind === 'story' && supportedStory(data)) {
     const conversation = trader.contacts?.find(id => checked.has(id));
@@ -218,20 +237,26 @@ function automaticProgress(trader, routes, contact, context) {
 
 const recordedLabel = { active:'active', complete:'completed', failed:'failed' };
 
-export function recordedQuestStates(profile) {
+export function recordedQuestStates(profile, quests) {
   const states = new Map();
   for (const [ids, value] of [[profile.activeQuests,'active'],[profile.failedQuests,'failed'],[profile.completedQuests,'complete']]) {
     for (const id of ids || []) states.set(id, value);
   }
+  for (const winner of profile.completedQuests || []) {
+    for (const sibling of choiceSiblings(quests,winner)) {
+      if (choiceOutcome(profile,quests,sibling.id)?.winner) states.set(sibling.id,'failed');
+    }
+  }
   return states;
 }
 
-export function questStandingTotals(data, profile, recorded = recordedQuestStates(profile)) {
+export function questStandingTotals(data, profile, recorded = recordedQuestStates(profile,data.quests)) {
   const totals = new Map();
+  const active = new Set(profile.activeQuests);
   const catalog = catalogFor(data);
   for (const [id, state] of recorded) {
     for (const reward of catalog.standingRewards.get(id) || []) {
-      if (!reward.traderId || !Number.isFinite(reward.value) || !grantStages.includes(reward.stage) || !rewardEarned(reward.stage,state)) continue;
+      if (!reward.traderId || !Number.isFinite(reward.value) || !grantStages.includes(reward.stage) || !rewardEarned(reward.stage,state,active.has(id))) continue;
       totals.set(reward.traderId, roundStanding((totals.get(reward.traderId) || 0) + reward.value));
     }
   }
@@ -254,12 +279,13 @@ function eligibleRank(levels, pmc, standing) {
 
 export function traderProgress(data, profile = {}) {
   const catalog = catalogFor(data);
-  const recorded = recordedQuestStates(profile);
+  const recorded = recordedQuestStates(profile,data.quests);
   const standings = questStandingTotals(data,profile,recorded);
   const contacts = new Map();
+  const active = new Set(profile.activeQuests);
   const retiredContacts = new Set();
   for (const [id, state] of recorded) {
-    if (state === 'failed') continue;
+    if (state === 'failed' && !active.has(id)) continue;
     const quest = catalog.byId.get(id);
     if (!quest) {
       const giver = data.retiredQuestHistory?.[id]?.traderId;
@@ -274,7 +300,7 @@ export function traderProgress(data, profile = {}) {
   const chapter = catalog.byId.get(tour);
   const savedSteps = new Set(profile.completedObjectives?.[tour] || []);
   const checked = new Map((chapter?.objectives || []).filter(step => savedSteps.has(step.id)).map(step => [step.id, step]));
-  const context = { data, recorded, chapter, checked, retiredContacts, confirmed:new Set(profile.confirmedGates || []) };
+  const context = { data, recorded, active, chapter, checked, retiredContacts, confirmed:new Set(profile.confirmedGates || []) };
   const result = new Map();
   for (const [id, trader] of catalog.roster) {
     const automatic = automaticProgress(trader, catalog.routes.get(id) || [], contacts.get(id), context);

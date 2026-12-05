@@ -1,3 +1,4 @@
+import { choiceOutcome, choiceSiblings } from './quest-outcomes.js';
 import { eventStatus } from './event-catalog.js';
 import { MODES } from './modes.js';
 import { storyCompletionBlock, storyProfileMode } from './story-choices.js';
@@ -19,7 +20,9 @@ export function normalizeQuestLogReceipts(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return valid;
   for (const [id,r] of Object.entries(raw)) {
     if (!validKey(id) || !r || !validTime(r.time) || !validStatus(r.status) || typeof r.owned !== 'boolean') continue;
-    valid[id] = { time:r.time, status:r.status, owned:r.owned, ...(validKey(r.eventId) ? {eventId:r.eventId} : {}) };
+    const reversible = r.status === 'failed' && r.owned && validTime(r.failureAt) && r.failureAt <= r.time && typeof r.priorActive === 'boolean';
+    valid[id] = { time:r.time, status:r.status, owned:r.owned, ...(validKey(r.eventId) ? {eventId:r.eventId} : {}),
+      ...(reversible ? {failureAt:r.failureAt,priorActive:r.priorActive} : {}) };
   }
   return valid;
 }
@@ -154,14 +157,31 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
   let draft = {...state,[storyProfileMode]:mode};
   // Resolve the status and exact hand-in dates of any side quests first. Each chapter
   // is then checked at its own game-message completion time, not the file scan time.
-  const ordered = [...grouped].sort(([a],[b]) => Number(a.kind === 'story') - Number(b.kind === 'story'));
-  for (const [quest,group] of ordered) {
+  const selectedById = new Map([...grouped].map(([q,group]) => [q.id,selectObservation(group)]));
+  const ordered = [...grouped.keys()].sort((a,b) => {
+    const left = selectedById.get(a.id).event, right = selectedById.get(b.id).event;
+    return Number(a.kind === 'story') - Number(b.kind === 'story') || left.time - right.time
+      || Number(right.status === 'completed') - Number(left.status === 'completed');
+  });
+  for (const quest of ordered) {
     const id = quest.id;
-    const selected = selectObservation(group);
+    const selected = selectedById.get(id);
     const {event} = selected;
-    const current = statusOf(state,id);
+    const winner = choiceOutcome(draft,data.quests,id)?.winner;
+    const winningTime = winner && draft.questCompletedAt?.[winner.id];
+    const beforeHandIn = Number.isSafeInteger(winningTime) && event.time < winningTime && event.timeSource === 'message';
+    const current = winner && !beforeHandIn ? 'failed' : statusOf(state,id);
     const old = receipts[id];
     let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve);
+    const otherCompletion = event.status === 'completed' && choiceSiblings(data.quests,id)
+      .find(q => selectedById.get(q.id)?.event.status === 'completed');
+    if (otherCompletion) {
+      [action,reason,resolvable] = ['conflict','The logs report two exclusive hand-ins. Check the completed trader in your journal.',false];
+    } else if (winner && event.status !== 'failed' && !(beforeHandIn && event.status === 'active')) {
+      [action,reason,resolvable] = ['conflict','Reopen ' + winner.name + ' in the journal before changing this alternative.',false];
+    } else if (winner && !beforeHandIn && event.status === 'failed' && action !== 'conflict') {
+      [action,reason,resolvable] = ['unchanged','Already failed as a result of completing ' + winner.name + '.',false];
+    }
     if ((action === 'apply' || resolvable) && quest.kind === 'story' && event.status === 'completed' && current !== 'completed') {
       const block = storyCompletionBlock(draft,id,selected.completionTime);
       if (block) [action,reason,resolvable] = ['conflict',block,false];
@@ -178,7 +198,28 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
         next.questCompletedAt = { ...draft.questCompletedAt };
         delete next.questCompletedAt[id];
       }
-      receipts[id] = { time:event.time,status:event.status,owned,...(validKey(event.eventId) ? {eventId:event.eventId} : {}) };
+      const receipt = { time:event.time,status:event.status,owned,...(validKey(event.eventId) ? {eventId:event.eventId} : {}) };
+      if (owned && event.status === 'failed' && choiceSiblings(data.quests,id).length) {
+        if (action === 'apply' && (!current || current === 'active') && event.timeSource === 'message') {
+          Object.assign(receipt,{failureAt:event.time,priorActive:current === 'active'});
+        } else if (old?.owned && old.failureAt) {
+          Object.assign(receipt,{failureAt:old.failureAt,priorActive:old.priorActive});
+        }
+      }
+      receipts[id] = receipt;
+      if (event.status === 'completed' && selected.completionTime) {
+        // A watch scan may see the failure before the matching hand-in. Convert only a log-owned,
+        // reliably dated failure into a derived one; keep earlier or manually corrected records.
+        for (const sibling of choiceSiblings(data.quests,id)) {
+          const prior = receipts[sibling.id];
+          if (!prior?.owned || prior.status !== 'failed' || !(prior.failureAt >= selected.completionTime)
+            || !draft.failedQuests?.includes(sibling.id)) continue;
+          next.failedQuests = (next.failedQuests || draft.failedQuests).filter(failed => failed !== sibling.id);
+          if (prior.priorActive) next.activeQuests = [...new Set([...(next.activeQuests || draft.activeQuests || []),sibling.id])];
+          const {failureAt,priorActive,...original} = prior;
+          receipts[sibling.id] = {...original,owned:false};
+        }
+      }
       Object.assign(patch,next,{questLogReceipts:receipts});
       draft = { ...draft,...next };
     }

@@ -1,3 +1,4 @@
+import { mergeObjectiveCounts, normalizeObjectiveCounts } from './objective-progress.js';
 import { editsStoryBranch, mergeStoryProgress, normalizeStoryChoices, storyProfileMode } from './story-choices.js';
 import { hasEditionStanding, isEdition, signedStanding, traderStanding } from './editions.js';
 import { bindCharacterFields, characterFields, readCharacterFields } from './profile-setup.js';
@@ -81,7 +82,7 @@ function context() {
       const raidPlan = saveSweep(plan);
       if (raidPlan && !isSeasonReadOnly()) { update({raidPlan}); go('dashboard'); }
     },
-    updateSideQuest:update,
+    updateQuestProgress:update,
     openProfile: (id, metric) => showOverlay('profile',id,metric),
     hasQuestMap(id) { return hasQuestMap(id,mode,data.source.season?.id,data.quests,this.availability,state); },
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
@@ -254,7 +255,7 @@ function readProfile(fallback) {
     name:'Operator', level:1, faction:'', edition:'', prestige:null, eodEntitlement:null, traderLevels:{}, traderStanding:{}, traderLoyaltyAtCalibration:{}, traderStandingAtQuestDelta:{}, activeQuests:[], failedQuests:[], confirmedGates:[],
     ownedKeys:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:findIds(data.quests,['Shooting Cans','First in Line','Saving the Mole']),
-    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
+    [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
     watchlist:findIds(data.items,['Graphics card','LEDX Skin Transilluminator','Water filter','Pack of sugar'])
   };
   try {
@@ -266,6 +267,7 @@ function readProfile(fallback) {
     initial.raidReport = normalizeRaidReport(saved.raidReport);
     initial.unlockGoal = normalizeUnlockGoal(saved.unlockGoal);
     initial.questLogReceipts = normalizeQuestLogReceipts(saved.questLogReceipts);
+    initial.objectiveCounts = normalizeObjectiveCounts(saved.objectiveCounts);
     for (const key of [...selections, ...questStates]) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
     }
@@ -366,6 +368,7 @@ function applyProfileChange(latest, previous, patch) {
       merged[key][id] = key === 'completedObjectives' ? applySelection(latest[key][id] || [],previous[key][id] || [],value) : value;
     }
   }
+  merged.objectiveCounts = mergeObjectiveCounts(latest,previous,patch);
   return mergeStoryProgress(latest,previous,patch,merged);
 }
 function update(patch, traderMeasurements) {
@@ -691,7 +694,7 @@ function showOverlay(kind, traderId, traderMetric) {
         if (automatic) input.value = input.dataset.baseline;
       }
     });
-    if (['prestige','eodEntitlement','edition'].includes(traderId)) {
+    if (['prestige','eodEntitlement','edition','faction'].includes(traderId)) {
       let field = profileForm.elements[traderId];
       if (field.closest('label').hidden) field = profileForm.elements.edition;
       const details = field.closest('details');

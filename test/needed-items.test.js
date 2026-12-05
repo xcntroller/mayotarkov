@@ -49,6 +49,14 @@ test('one find and handover batch survives finding it and is settled by recorded
   assert.equal(item(groups({failedQuests:['shortage']}),'salewa').required,2);
 });
 
+test('partial collection and handover remain one batch, with only the undelivered quantity outstanding', () => {
+  const state = {objectiveCounts:{shortage:{find:2,give:1}}};
+  const group = item(groups(state,{}, {...data,quests:[shortage]}),'salewa');
+  assert.equal(group.required,2);
+  assert.equal(group.rows.length,1);
+  assert.deepEqual(group.rows[0].steps.map(step => [step.need.role,step.count]),[['handover',2],['find',1]]);
+});
+
 test('same item groups quantities across quests and keeps conditionals and alternative choices separate', () => {
   const all = groups();
   const markers = item(all,'marker');

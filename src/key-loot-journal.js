@@ -6,9 +6,35 @@ const token = /^[a-z0-9_-]{1,100}$/i;
 const validRoom = value => {
   if (typeof value !== 'string') return false;
   const [map,keys,extra]=value.split('/');
-  return extra===undefined && token.test(map) && Boolean(keys) && keys.split('+').every(id=>token.test(id));
+  return extra===undefined && token.test(map) && Boolean(keys) &&
+    (keys.startsWith('~') ? canReportUnlistedLock(keys.slice(1)) : keys.split('+').every(id=>token.test(id)));
 };
 export const keyLootRoomId = (mapId,keys) => mapId+'/'+[...new Set(keys)].sort().join('+');
+// These item definitions name a particular room or safe, but the atlas supplies no map.
+const unlistedLocks = new Set([
+  '63a39ddda3a2b32b5f6e007a', // Apartment locked room safe
+  '63a39e6acd6db0635c1975fe', // Housing office first floor safe
+  '63a39e5b234195315d4020bf', // Housing office second floor safe
+  '6582dc63cafcd9485374dbc5', // Unity Credit Bank archive room
+]);
+export const canReportUnlistedLock = id => unlistedLocks.has(id);
+export const reportedLootRoomId = (mapId,keyId) => mapId+'/~'+keyId;
+
+export function playerReportedRooms(history,maps) {
+  const layouts=new Map(maps.map(m=>[m.id,m]));
+  const targets=new Map();
+  for (const [id,report] of history) {
+    const [mapId,room]=id.split('/');
+    const map=layouts.get(mapId);
+    if (!map || !room.startsWith('~')) continue;
+    const key=room.slice(1);
+    if (!canReportUnlistedLock(key)) continue;
+    if (!targets.has(key)) targets.set(key,[]);
+    targets.get(key).push({id,map:map.name,name:'Player-reported opening',reported:true,history:report,net:null,
+      netReason:'The map comes from your entry. The lock and its access costs are unverified.'});
+  }
+  return targets;
+}
 export const maxExactInput = Number.MAX_SAFE_INTEGER;
 export const validLootAmount = gross => Number.isSafeInteger(gross) && gross>=0;
 export const validLootOpenings = openings => Number.isSafeInteger(openings) && openings>0;
@@ -52,6 +78,7 @@ export function keyLootHistory(raw,mode,seasonId) {
 // from other tabs. Edits compare the originally displayed amounts to the latest row.
 export function changeKeyLootRun(latest,mode,seasonId,change) {
   if (!validScope(mode,seasonId) || !change || !validRoom(change.room)) return null;
+  const target=change.room.split('/')[1];
   const runs=normalizeKeyLootRuns(latest.keyLootRuns,mode,seasonId);
   const index=runs.findIndex(run=>run.id===change.id);
   if (change.type==='add') {
@@ -60,16 +87,19 @@ export function changeKeyLootRun(latest,mode,seasonId,change) {
     return row ? {keyLootRuns:[...runs,row]} : null;
   }
   const old=runs[index];
-  if (!old || old.room!==change.room || old.openings!==change.previousOpenings || old.gross!==change.previousGross) return null;
+  if (!old || old.room!==(change.previousRoom || change.room) || old.openings!==change.previousOpenings || old.gross!==change.previousGross) return null;
+  if (old.room!==change.room && (change.type!=='edit' || !target.startsWith('~') || old.room.split('/')[1]!==target)) return null;
   if (change.type==='delete') runs.splice(index,1);
   else if (change.type==='edit' && validLootAmount(change.gross) && validLootOpenings(change.openings)) {
-    runs[index]={...old,gross:change.gross,openings:change.openings};
+    runs[index]={...old,room:change.room,gross:change.gross,openings:change.openings};
   } else return null;
   return {keyLootRuns:runs};
 }
 
 export function roomJournals(item,locations,reference,info,history) {
   const targets=[];
+  const nonLootAccess=['Passage','Alternate passage','Story intercom','Access tool','Hazard tool'].includes(reference?.kind);
+  if (reference?.inactive || nonLootAccess && (!info || info.entryOnly)) return targets;
   function add(map,keys,name,infoForRoom) {
     if (!map.id) return;
     const id=keyLootRoomId(map.id,keys), report=history.get(id);

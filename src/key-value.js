@@ -1,4 +1,4 @@
-import { keyLootHistory, personalLootOrder, personalRoomRows, roomJournals } from './key-loot-journal.js';
+import { canReportUnlistedLock, keyLootHistory, personalLootOrder, personalRoomRows, playerReportedRooms, roomJournals } from './key-loot-journal.js';
 import { datedKeyQuote, fullKeyOpening, roomComparisons } from './locked-room-loot.js';
 import { atlasMatches, mapKeyInventory } from './map-key-inventory.js';
 import { storyObjectiveRoute } from './story-choices.js';
@@ -134,16 +134,19 @@ export function mapKeyValues(ctx, maps, selected, items, now = Date.now(), order
     return quotes.get(id);
   }
   const inventory=mapKeyInventory(maps,items,selected);
-  const rooms = roomComparisons(ctx,maps.filter(m => atlasMatches(m,selected)),items,owned,quoteFor,market,inventory);
-  for (const id of new Set([...rooms.keys(),...inventory.keys()])) if (!keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
+  const layouts=maps.filter(m => atlasMatches(m,selected));
+  const rooms = roomComparisons(ctx,layouts,items,owned,quoteFor,market,inventory);
+  const reported=playerReportedRooms(history,layouts);
+  for (const id of new Set([...rooms.keys(),...inventory.keys(),...reported.keys()])) if (items.has(id) && !keys.has(id)) keys.set(id,{item:items.get(id),owned:owned.has(id),uses:new Map()});
   const rows=[...keys.values()].map(row => {
     const uses = [...row.uses.values()], quote = quoteFor(row.item.id);
     const count = category => uses.filter(u => u.category === category).length;
     const room = rooms.get(row.item.id);
     const purchase = room ? {cost:room.upfront,gates:room.gates} : questPurchase(row,uses,quoteFor,now);
     const {locations=[],reference=null}=inventory.get(row.item.id) || {};
-    const journals=roomJournals(row.item,locations,reference,room,history);
-    return {...row,uses,locations,reference,journals,now:count('now'),later:count('later'),room,quote,buyIn:purchase.cost,gates:purchase.gates,archived:market.closed,
+    const journals=roomJournals(row.item,locations,reference,room,history).concat(reported.get(row.item.id) || []);
+    const canReport=!selected && !room && !reference && !locations.length && canReportUnlistedLock(row.item.id);
+    return {...row,uses,locations,reference,journals,canReport,now:count('now'),later:count('later'),room,quote,buyIn:purchase.cost,gates:purchase.gates,archived:market.closed,
       openingCost:fullKeyOpening(quote,row.item)};
   });
   return personalLootOrder(order) ? personalRoomRows(rows,order) : rows.sort((a,b)=>compareKeys(a,b,order));
@@ -209,7 +212,7 @@ export function filterKeyPurchases(rows, budget, query = '') {
     if (limit !== null && (row.buyIn === null || row.buyIn > limit)) return false;
     if (!words.length) return true;
     const room = row.room;
-    const text = [row.item.name,row.item.shortName,row.reference?.note,row.reference?.kind,row.reference?.map,
+    const text = [row.item.name,row.item.shortName,...row.journals.filter(j=>j.reported).flatMap(j=>[j.map,j.name]),row.reference?.note,row.reference?.kind,row.reference?.map,
       ...row.locations.flatMap(l=>[l.name,l.contents,...l.extracts,...l.locks.flatMap(d=>[d.type,...d.floors])]),room?.room.name,room?.room.map,room?.room.loot,
       ...(room?.examples || []).map(f => f.item.name),
       ...row.uses.map(use => use.quest.name + ' ' + [...use.maps].join(' '))].join(' ').toLowerCase();

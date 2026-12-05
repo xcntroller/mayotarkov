@@ -150,6 +150,58 @@ test('key loot journal records zero and batch totals, reloads, corrects and dele
   assert.equal(page.profile().keyLootRuns.length,1);
 });
 
+test('a player explicitly assigns an unlisted safe to a map and reopens its private gross record after reload',async t=>{
+  const load=browser(t), route='quests/map?map=woods', id='63a39ddda3a2b32b5f6e007a';
+  let page=await load(route,{level:40,faction:'USEC',edition:'standard'});
+  const lookup=sel=>page.window.document.querySelector(sel);
+  async function panel(){
+    await waitForState(()=>lookup('.qm-key-comparison > summary'),'Key comparison loaded');
+    if (!lookup('[data-qm-key-scope]')) page.get('.qm-key-comparison > summary').click();
+  }
+  function select(selector,value) {
+    const field=page.get(selector); field.value=value;
+    field.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  }
+  await panel();
+  select('[data-qm-key-scope]','all');
+  select('[data-qm-key-order]','name');
+  const search=page.get('[data-qm-key-search-form]');
+  search.elements.namedItem('q').value='apartment locked room safe';search.requestSubmit();
+  page.get('[data-qm-key-row="'+id+'"]').click();
+  const form=page.get('form[data-loot-unlisted="'+id+'"]'),picker=form.elements.namedItem('lootMap');
+  assert.equal(picker.value,'');
+  assert.match(picker.options[1].textContent,/Woods.*viewing/);
+  form.elements.namedItem('gross').value='27200';form.requestSubmit();
+  assert.equal(page.profile()?.keyLootRuns?.length || 0,0);
+  const chosen=[...picker.options].find(o=>o.textContent==='Customs');
+  assert.ok(chosen);
+  picker.value=chosen.value;
+  form.requestSubmit();
+  await waitForState(()=>page.profile()?.keyLootRuns?.length===1,'Player-reported observation persisted');
+  const stored=page.profile().keyLootRuns[0];
+  assert.equal(stored.room,chosen.value+'/~'+id);
+  page=await load('quests/map?map=customs',undefined,page.window.localStorage);
+  await panel();
+  select('[data-qm-key-scope]','map');select('[data-qm-key-order]','personal-net');
+  const row=page.get('[data-qm-key-row]');
+  assert.match(row.textContent,/Apartment locked room safe key/);
+  assert.match(row.textContent,/Customs \(player-reported\)/i);
+  assert.match(row.textContent,/₽27,200 gross/);
+  row.click();
+  assert.match(page.get('.qm-loot-journal').textContent,/Player-reported opening/);
+  assert.match(page.get('.qm-loot-journal').textContent,/access costs are unverified/);
+  assert.equal(lookup('.qm-key-math'),null);
+  const edit=page.get('form[data-loot-run="'+stored.id+'"]');
+  const observed=edit.elements.namedItem('lootMap');
+  assert.equal(observed.value,chosen.value);
+  const woods=[...observed.options].find(o=>o.textContent==='Woods');
+  observed.value=woods.value;
+  edit.requestSubmit(edit.querySelector('[value="edit"]'));
+  await waitForState(()=>page.profile().keyLootRuns[0].room===woods.value+'/~'+id,'Map correction persisted');
+  assert.equal(page.profile().keyLootRuns.length,1);
+  assert.equal(lookup('[data-qm-key-row]'),null);
+});
+
 const sideTasks = data => data.quests.filter(q => q.kind === 'side');
 
 function setQuestFilter(page, key, value) {

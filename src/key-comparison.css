@@ -68,6 +68,10 @@
 .qm-loot-journal {margin-block:1rem;padding:.75rem 1rem;border:1px solid var(--line);border-left:3px solid #838e6c;background:var(--panel)}
 .qm-loot-journal h4,.qm-loot-journal p {margin:0 0 .45rem}
 .qm-loot-journal h4 {font:600 1rem var(--heading)}
+.qm-loot-unlisted {margin-top:.75rem;font-size:.875rem}
+.qm-loot-unlisted>summary {color:var(--accent);cursor:pointer}
+.qm-loot-unlisted p {color:var(--muted)}
+.qm-loot-form select {height:2.2rem;background:var(--bg);color:var(--text);border:1px solid var(--line);font:inherit;padding:.35rem}
 .qm-loot-journal p,.qm-loot-history {font-size:.875rem;line-height:1.55;color:var(--muted)}
 .qm-loot-journal p strong,.qm-key-stat .qm-personal-stat {color:var(--text)}
 .qm-loot-form {display:flex;gap:.45rem .8rem;align-items:end;flex-wrap:wrap;margin:.6rem 0}

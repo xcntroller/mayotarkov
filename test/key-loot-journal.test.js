@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { changeKeyLootRun, keyLootHistory, keyLootRoomId, normalizeKeyLootRuns } from '../src/key-loot-journal.js';
+import { changeKeyLootRun, keyLootHistory, reportedLootRoomId, keyLootRoomId, normalizeKeyLootRuns } from '../src/key-loot-journal.js';
 import { lootJournal } from '../src/key-loot-journal-ui.js';
 import { mapKeyValues } from '../src/key-value.js';
 import { questMapFile,snapshotFile } from '../src/modes.js';
@@ -121,4 +121,37 @@ test('other uses of the universal utility key do not inherit the 328 suite ledge
   assert.equal(own.personal.net,null);
   const east328=app.rows('Shoreline').find(r=>r.item.name.includes('east wing room 328'));
   assert.equal(east328.journals[0].history,undefined);
+});
+
+test('PvE unlisted keys remain unassigned until a player records an exact map, separate from each variant and future verified room',()=>{
+  const app=market('pve'),id='63a39ddda3a2b32b5f6e007a';
+  const low=app.maps.find(m=>m.name==='Ground Zero'),high=app.maps.find(m=>m.name==='Ground Zero 21+');
+  assert.deepEqual(app.rows(null).filter(r=>r.canReport).map(r=>r.item.id).sort(),[
+    id,'63a39e6acd6db0635c1975fe','63a39e5b234195315d4020bf','6582dc63cafcd9485374dbc5',
+  ].sort());
+  assert.equal(app.rows(low).some(r=>r.item.id===id),false);
+  const target=reportedLootRoomId(high.id,id);
+  app.log({id:target},45000,2);
+  assert.equal(app.rows(low).some(r=>r.item.id===id),false);
+  const scoped=app.rows(high,'personal-net'),all=app.rows(null,'personal');
+  assert.equal(scoped.length,1); assert.equal(all.length,1);
+  assert.equal(scoped[0].personal.id,target);
+  assert.equal(all[0].personal.map,high.name);
+  assert.equal(all[0].personal.history.mean,22500);
+  assert.equal(all[0].personal.net,null);
+  assert.equal(all[0].personal.reported,true);
+  assert.deepEqual(all[0].locations,[]);
+  assert.deepEqual(normalizeKeyLootRuns(app.state.keyLootRuns,'regular'),[]);
+  assert.equal(save({},{...raw('invalid',1),type:'add',room:reportedLootRoomId(low.id,'67c031b79320f644db06f456')}),null);
+  const first=app.state.keyLootRuns[0];
+  const edit={...first,type:'edit',previousRoom:first.room,previousGross:first.gross,previousOpenings:first.openings,room:reportedLootRoomId(low.id,id)};
+  assert.equal(changeKeyLootRun(app.state,'pve',null,{...edit,room:low.id+'/'+id}),null);
+  const moved=changeKeyLootRun(app.state,'pve',null,edit);
+  assert.equal(moved.keyLootRuns.length,1);
+  assert.equal(moved.keyLootRuns[0].room,edit.room);
+  assert.equal(changeKeyLootRun(moved,'pve',null,{...edit,type:'delete',room:first.room}),null);
+  high.locks.push({id:'later-survey',keyId:id,lockType:'door'});
+  const later=app.rows(high).find(r=>r.item.id===id);
+  assert.ok(later.journals.some(j=>j.reported && j.history.mean===22500 && j.net===null));
+  assert.ok(later.journals.some(j=>!j.reported && !j.history));
 });

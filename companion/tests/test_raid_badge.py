@@ -12,7 +12,9 @@ from raid_badge import found_in_raid
 
 def inventory_corner(shape="checked", *, pitch=84, width=1, height=1, raised=False, color="#b6b9b5"):
     zoom = 5
-    image = Image.new("RGB",(width*84*zoom,height*84*zoom),"#242c30")
+    y,x = np.ogrid[:height*84*zoom,:width*84*zoom]
+    grain = (x//(2*zoom)+3*(y//(2*zoom))) % 7 - 3
+    image = Image.fromarray((np.array([36,44,48])+grain[:,:,None]).astype(np.uint8))
     draw = ImageDraw.Draw(image)
     cx,cy = width*84-13,height*84-(30 if raised else 12)
     def coords(points):
@@ -56,6 +58,9 @@ class RaidBadgeTests(unittest.TestCase):
         self.assertIsNone(read(inventory_corner("blank"),grid_observed=False))
         self.assertIsNone(read(inventory_corner("blank"),complete=False))
         self.assertIsNone(read(np.zeros((84,84,3),np.uint8)))
+        covered = inventory_corner("checked").copy()
+        covered[-23:,-23:] = (33,38,43)
+        self.assertIsNone(read(covered))
         self.assertIsNone(read(inventory_corner("checked",pitch=32),pitch=32))
 
     def test_other_status_marks_and_partial_checks_remain_unknown(self):

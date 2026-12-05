@@ -72,6 +72,11 @@ def _clear_background(crop,pitch,raised):
     color = np.median(patch.reshape(-1,3),axis=0)
     if color.mean() < 12 or color.max() > 110:
         return False
+    # Flat paint/opaque tooltips can cover the entire badge with a plausible dark color.
+    # Real unmarked slots show a small amount of underlying texture on the badge itself.
+    low,high = np.percentile(patch[1:-1,1:-1],(5,95),axis=(0,1))
+    if (high-low).max() < 2:
+        return False
     def nearby(block):
         return np.abs(block-color).max(axis=2) <= 12
     if nearby(patch).mean() < .90:

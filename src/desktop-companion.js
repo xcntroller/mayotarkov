@@ -1,28 +1,14 @@
-import { createKeepSellPlanner } from './keep-sell.js';
+import { companionSnapshot, makeCompanionPack } from './companion-snapshot.js';
 import { esc, icon } from './ui.js';
-import { companionQuestIndex } from './companion-inbox.js';
 import { MODES } from './modes.js';
 
-export function makeCompanionPack(ctx, now = Date.now()) {
-  const planner = createKeepSellPlanner(ctx,now);
-  const season = ctx.data.source.season;
-  return {schemaVersion:1,capabilities:{reservationPlan:1},profile:{name:ctx.state.name,mode:ctx.mode,seasonId:season?.id || null,seasonName:season?.name || null},
-    seasonEndsAt:Number.isFinite(season?.end) ? new Date(season.end).toISOString() : null,
-    generatedAt:new Date(now).toISOString(),dataAsOf:ctx.data.source.updatedAt,sourceStatus:ctx.data.source.status,readOnly:ctx.readOnly,
-    questLog:companionQuestIndex(ctx),choices:Object.fromEntries(planner.choices),
-    items:ctx.data.items.map(item => ({
-      id:item.id,name:item.name,shortName:item.shortName,width:item.width,height:item.height,stackMaxSize:item.stackMaxSize ?? null,
-      types:Array.isArray(item.types) ? item.types.filter(type => typeof type === 'string') : [],
-      image:item.image?.startsWith('/data/images/') ? 'https://assets.tarkov.dev/' + item.image.split('/').pop() : item.image,
-      advice:planner.companionSummary(item.id),
-    }))};
-}
+export { makeCompanionPack } from './companion-snapshot.js';
 
 export const packFilename = ctx => 'mayotarkov-' + ctx.mode + (ctx.data.source.season?.id ? '-' + ctx.data.source.season.id : '') + '.json';
 
 // The handle belongs to the selected character for this tab's session. Serialize
 // writes and coalesce updates while a write is in flight.
-export function createPackLink({current, changed, makePack = makeCompanionPack}) {
+export function createPackLink({current, changed, makePack, snapshot = companionSnapshot}) {
   let link, dirty = false, writing = false, timer, picking = false, revision = 0, message = '';
   const status = () => ({linked:Boolean(link),name:link?.handle.name || '',writing:writing || picking,message});
   const emit = () => changed?.(status());
@@ -44,18 +30,22 @@ export function createPackLink({current, changed, makePack = makeCompanionPack})
         dirty = false;
         const dest = link, ctx = current();
         if (!ctx || dest.key !== ctx.characterKey) { disconnect(); break; }
-        const json = JSON.stringify(makePack(ctx));
+        const result = makePack ? {json:JSON.stringify(makePack(ctx))} : await snapshot(ctx);
+        if (dest !== link || (result.revision && result.revision === dest.lastRevision)) continue;
         const stream = await dest.handle.createWritable();
         try {
           if (dest !== link) { await stream.abort(); continue; }
-          await stream.write(json);
+          await stream.write(result.json);
           if (dest !== link) { await stream.abort(); continue; }
           await stream.close();
         } catch (error) {
           await stream.abort().catch(() => {});
           throw error;
         }
-        if (dest === link) message = 'Last written ' + new Date().toLocaleTimeString();
+        if (dest === link) {
+          dest.lastRevision = result.revision;
+          message = 'Last written ' + new Date().toLocaleTimeString();
+        }
       }
     } catch {
       disconnect();

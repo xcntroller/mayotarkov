@@ -21,7 +21,7 @@ Open `http://localhost:3000`. Set `PORT` to choose another port. The build outpu
 
 ## Desktop companion
 
-Open **Raid journal → Desktop companion** for the Windows x64 download and your character’s item file. Extract the ZIP, run **Start Mayotarkov.cmd** and select **Open journal file…**. The first launch installs the Python image libraries. Chrome and Edge can keep a linked character file updated while Mayotarkov is open. Other browsers can download a fresh file.
+Open **Raid journal → Desktop companion** for the Windows x64 download and your character’s item file. Extract the ZIP, run **Start Mayotarkov.cmd** and select **Open journal…**. The first launch installs the Python image libraries. Chrome and Edge can keep a linked character file updated while Mayotarkov is open. Other browsers can download a fresh file.
 
 - Press **Ctrl+Shift+F8** and drag across the visible stash or container cells you want to check. Copies of the same item share one row. The scanner reads visible Found in Raid marks and totals the quantities. Open **Keep** to see which tasks and hideout upgrades need those copies and whether they must be FiR.
 - Hover over an item and press **Ctrl+Shift+F9** for a price lookup. The result uses your character’s exported flea and trader quotes. You can change both hotkeys in Settings.
@@ -54,7 +54,7 @@ Overwolf documents a separate quest-status feed triggered when the trader screen
 - Open an item’s **Can I sell this?** panel to compare current and future needs with your FiR, ordinary and unknown-origin copies, then compare trader payouts with flea proceeds after the listing fee.
 - **Hideout** tracks each character’s installed stations. Select a station to inspect its upgrade levels, construction time, materials and prerequisites. Record the level you have built in game. Changes carry through to Needed items. The Defective Wall becomes eligible after Medstation 1 and Water Collector 1 and can take about 30 minutes to appear in game.
 - **Needed items** is a main navigation tab for unfinished quests, chapters, active events and hideout upgrades. Enter how many copies you own and how many were found in raid. The ledger shows what you still need for the selected requirements and shares your stock with Hideout shopping. Expand an item to see where it goes or open its quest or station. The hideout list can show the next upgrade or all remaining levels. The tracker uses recorded progress and does not read your in-game inventory.
-- In **Skills**, adjust a level in place and read its effects, including elite perks. Closing the editor returns the skill to its level-ranked position.
+- In **Skills**, adjust your recorded level to compare each effect with its level 51 value. The guide shows bonus rates, stepped unlocks and elite perks, and flags inactive or unverified effects. Closing the editor returns the skill to its level-ranked position.
 - Search the item database, compare trader and flea prices, and save a personal watchlist. Price changes cover 48 hours.
 - **Stonks** compares buying from a trader to resell on the flea, buying on the flea to sell to a trader, and buying below the usual asking price. Use **Unlocked only** to show trades whose recorded requirements your character meets. Open a locked offer for its trader tier, quest unlock and progression plan. Each trade also shows the quote time and ₽ breakdown. [Data and calculations](docs/stonks.md)
 - Compare hideout crafts by cost, net sale proceeds, profit, return on ingredient cost, hourly profit or duration. Filter by station, station level, budget or minimum return. Estimates use quoted ingredient costs, the better of trader proceeds or flea proceeds after the base fee, and the recipe's base duration. Fuel, bonuses and trader unlocks affect realized returns.
@@ -88,7 +88,7 @@ The Kappa filter follows Collector and its named prerequisites through the selec
 
 The Lightkeeper tags follow the mandatory prerequisites to *Getting Acquainted* in TarkovTracker’s *To the Light* chain. Refresh this supplement with `node scripts/lightkeeper.mjs`. The importer checks all three mode catalogues and stops if their access paths differ. [Lightkeeper update](https://steamdb.info/patchnotes/25187105/) · [TarkovTracker task catalogue](https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=regular)
 
-Skill descriptions and effects supplement the feed with the game localization referenced in `public/data/skill-reference.json`. Cultist Circle mechanics and fixed recipes link to their references in the planner. Game names and assets belong to Battlestate Games. Mayotarkov is an unofficial companion. Local fonts and Lucide icons include their licenses in `public/`.
+Skill records use the game localization referenced in `public/data/skill-reference.json`. The Skills view links its numerical bonuses and elite perks to the Tarkov Wiki and per-skill references, including the repair enhancement tiers and the game settings mirrored by SPT. Cultist Circle mechanics and fixed recipes link to their references in the planner. Game names and assets belong to Battlestate Games. Mayotarkov is an unofficial companion. Local fonts and Lucide icons include their licenses in `public/`.
 
 
 ## Typography and artwork

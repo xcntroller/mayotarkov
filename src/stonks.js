@@ -1,4 +1,5 @@
 import { peaceMarketNote } from './season-market.js';
+import { bindTraderRestockWatch, renderTraderRestockWatch } from './trader-restock-view.js';
 import { cashShopReward, shopRewards, transferSource } from './shop-rewards.js';
 import { offerQuestRule, purchasePaths, retiredUnlockNotice } from './market-data.js';
 import { questLink } from './quest-workspace.js';
@@ -220,7 +221,7 @@ export function renderStonks(ctx) {
     </div>
     <div class="st-source">${icon('radio',16)}<div><strong>${esc(modeName)}</strong><span>tarkov.dev · ${sourceName(market.source.status)}</span><small>${date(market.feedTime)}</small><button type="button" class="st-refresh" data-st-refresh>${icon('refresh-cw',12)} Refresh prices</button></div></div></header>
     ${closed}${!market.closed && !market.untar && !market.finaleActive && Number.isInteger(market.rules.minPlayerLevel) && (ctx.state.level || 1) < market.rules.minPlayerLevel ? `<p class="st-notice">Flea unlocks at PMC level ${market.rules.minPlayerLevel}. Record your current level to check access. <button data-st-profile class="st-refresh" type="button">Edit character</button></p>` : ''}
-    ${notice ? `<div id="st-season-notice">${notice}</div>` : ''}${rewardControls(ctx)}
+    ${notice ? `<div id="st-season-notice">${notice}</div>` : ''}${renderTraderRestockWatch()}${rewardControls(ctx)}
     <div class="st-strategies" aria-label="Trading strategy"><button data-st-strategy="all" type="button" aria-pressed="${filters.strategy === 'all'}">${icon('layers',18)}<span>All strategies</span><b>${whole.format(counts.all)}</b></button>${buttons}</div>
     <div class="st-toolbar"><label class="st-search">${icon('search',16)}<input data-st-search type="search" value="${esc(filters.search)}" aria-label="Search opportunities" placeholder="Search items or traders"></label>
     <label>Access<select data-st-select="access">${choices({character:'My character',unlocked:'Unlocked only',actionable:'Recent + unlocked',locked:'Locked or unverified',all:'All'},filters.access)}</select></label>
@@ -263,6 +264,7 @@ export function bindStonks(ctx, container) {
   bindSeasonNotice(root);
   const filters = filtersFor(ctx);
   let analysis = calculations.get(ctx) || analyze(ctx);
+  const updateRestockWatch = bindTraderRestockWatch(ctx,root,analysis);
   for (const select of root.querySelectorAll('[data-st-select]')) select.value = filters[select.dataset.stSelect];
   const modifier = root.querySelector('[data-st-modifier]');
   if (modifier) modifier.value = ctx.state.seasonalNoFlea === true ? 'on' : ctx.state.seasonalNoFlea === false ? 'off' : 'unknown';
@@ -293,6 +295,7 @@ export function bindStonks(ctx, container) {
       }
       status.textContent = event.target.checked ? 'Account unlock recorded.' : 'Account unlock record removed.';
       analysis = analyze(ctx);
+      updateRestockWatch?.(analysis);
       paint();
       return;
     }
@@ -361,6 +364,7 @@ export function bindStonks(ctx, container) {
     if (abort.signal.aborted || !root.isConnected || !Object.keys(extra).length) return;
     histories.set(ctx.data,extra);
     analysis = analyze(ctx);
+    updateRestockWatch?.(analysis);
     paint(true);
   }).finally(() => observer.disconnect());
 }

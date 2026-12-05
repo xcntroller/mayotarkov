@@ -120,7 +120,7 @@ class InteractionRegressions(unittest.TestCase):
         expect(fresh.get_by_label("Faction")).to_be_focused()
 
     def test_quest_index_history_keeps_filters_and_character_mode(self):
-        page = self.open("quests/side")
+        page = self.open("quests/side", width=390)
         search = page.get_by_role("searchbox", name="Search side tasks or objectives")
         search.fill("Chemical")
         row = page.locator("[data-quest-select]").first
@@ -150,6 +150,15 @@ class InteractionRegressions(unittest.TestCase):
         page.go_back()
         expect(page.get_by_label("Game mode")).to_have_value("regular")
         expect(page).to_have_url(re.compile(r"quest=" + quest))
+        page.get_by_label("Game mode").select_option("pve")
+        expect(page.locator(f'[data-track="{quest}"]')).to_be_visible()
+        page.locator("[data-q-back]").click()
+        expect(page).to_have_url(re.compile(r"#quests/side$"))
+        expect(page.get_by_label("Game mode")).to_have_value("pve")
+        page.go_back()
+        expect(page).to_have_url(re.compile(r"quest=" + quest))
+        page.go_back()
+        expect(page.get_by_label("Game mode")).to_have_value("regular")
 
     def test_stock_draft_survives_updates_and_conflicts_require_review(self):
         ctx = self.context(390)

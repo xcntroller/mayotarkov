@@ -146,12 +146,12 @@ export function extractPins(ctx, model, view) {
     const index = indices[(indices.indexOf(selectedIndex) + 1) % indices.length];
     const row = extracts[index];
     const names = indices.map(i => pinLabel(extracts[i])).join(' / ');
-    const title = (indices.length > 1 ? indices.length + ' extracts' : 'Extract') + ' · ' + names;
     const offset = extractOffsets.get(anchor) || '';
     const intel = extractIntel(model.map,selectedIndex === undefined ? row : extracts[selectedIndex]);
     const singleUse = intel.traits.includes('single-use') && (selectedIndex !== undefined ||
       indices.every(i => extractIntel(model.map,extracts[i]).traits.includes('single-use')));
+    const title = (singleUse ? '1× ' : '') + (indices.length > 1 ? indices.length + ' extracts' : 'Extract') + ' · ' + names;
     const glyph = {paid:'coins',coop:'circle-user',activation:'zap',conditional:'list-checks'}[intel.type] || 'arrow-up-right';
-    return `<button type="button" class="qm-ref-pin qm-extracts-pin${offset ? ' is-coincident' : ''}${selectedIndex === undefined ? '' : ' is-selected'}" style="left:${row.x}%;top:${row.y}%${offset}" data-qm-ref-pin="${index}" data-qm-extract-members="${indices.join(' ')}" aria-pressed="${selectedIndex !== undefined}" aria-label="${ctx.esc(title)}" aria-description="${ctx.esc(intel.labels.join(' · '))}">${ctx.icon(glyph,14)}${singleUse ? '<span class="qm-once" aria-hidden="true">1×</span>' : ''}${indices.length > 1 ? `<small>${indices.length}</small>` : ''}</button>`;
+    return `<button type="button" class="qm-ref-pin qm-extracts-pin${offset ? ' is-coincident' : ''}${selectedIndex === undefined ? '' : ' is-selected'}" style="left:${row.x}%;top:${row.y}%${offset}" data-qm-ref-pin="${index}" data-qm-extract-members="${indices.join(' ')}" aria-pressed="${selectedIndex !== undefined}" aria-label="${ctx.esc(title)}" aria-description="${ctx.esc(intel.labels.join(' · '))}">${ctx.icon(glyph,14)}${singleUse ? '<span class="qm-once" aria-hidden="true">1×</span> ' : ''}${indices.length > 1 ? `<small>${indices.length}</small>` : ''}</button>`;
   }).join('');
 }

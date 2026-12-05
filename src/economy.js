@@ -418,13 +418,13 @@ function plannerSearch(ctx, full) {
 }
 function offeringSlot(ctx, item, index, next) {
   const number = String(index + 1).padStart(2, '0');
-  const marker = `<small aria-hidden="true">${number}</small>`;
+  const marker = `<small aria-hidden="true">${number}</small> `;
   if (item) {
-    const label = ctx.readOnly ? `Slot ${index + 1} · ${item.shortName}` : `Remove ${item.shortName} from slot ${index + 1}`;
-    return `<button type="button" class="ec-slot filled" data-ec-remove="${index}"${ctx.readOnly ? ' disabled' : ''} aria-label="${ctx.esc(label)}" title="${ctx.esc(item.name)}">${marker}${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span class="ec-slot-remove" aria-hidden="true">×</span></button>`;
+    const label = `${number} ${item.shortName}${ctx.readOnly ? '' : ' · Remove offering'}`;
+    return `<button type="button" class="ec-slot filled" data-ec-remove="${index}"${ctx.readOnly ? ' disabled' : ''} aria-label="${ctx.esc(label)}" title="${ctx.esc(item.name)}">${marker}${image(ctx, item)}<b>${ctx.esc(item.shortName)}</b><span class="ec-slot-remove" aria-hidden="true">${ctx.icon('x',14)}</span></button>`;
   }
   if (index === next && !ctx.readOnly) {
-    return `<button type="button" class="ec-slot is-next" data-ec-choose aria-label="Add item to offering slot ${index + 1}">${marker}${ctx.icon('plus', 20)}<b>Add item</b></button>`;
+    return `<button type="button" class="ec-slot is-next" data-ec-choose aria-label="${number} Add item · Offering slot">${marker}${ctx.icon('plus', 20)}<b>Add item</b></button>`;
   }
   return `<div class="ec-slot vacant" aria-label="Slot ${index + 1} is empty">${marker}<span aria-hidden="true">·</span><b>Empty</b></div>`;
 }

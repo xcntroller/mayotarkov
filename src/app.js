@@ -256,8 +256,9 @@ function setSelectedQuest(id, action) {
   if (target === location.hash) return;
   const entry = window.history.state;
   const fromIndex = entry?.questIndexMode === mode;
-  if (action === 'index' && fromIndex) {
-    window.history.back();
+  if (action === 'index' && entry?.questIndexMode) {
+    if (fromIndex) window.history.back();
+    else navigateHash(target);
     return true;
   }
   if (action === 'open' && !new URLSearchParams(location.hash.split('?')[1]).has('quest')) {
@@ -641,7 +642,7 @@ function renderShell() {
       <img src="/assets/brand.svg" alt="" width="34" height="38"><span>Mayo<em>tarkov</em></span></a>
       <label class="mode-control"><span>Mode</span><select data-mode-select aria-label="Game mode">${Object.entries(MODES).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select>${icon('chevron-down',13)}</label>
       <div class="raid-clock" title="Current in-game raid times"><span>Raid time</span><div class="clock-times" aria-label="Tarkov raid times"></div></div>
-      <div class="head-tools"><button class="global-search" data-overlay="search" aria-label="Search Mayotarkov" aria-keyshortcuts="Control+k Meta+k">${icon('search',17)}<span>Search</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+      <div class="head-tools"><div class="search-control"><button class="global-search" data-overlay="search" aria-label="Search Mayotarkov" aria-keyshortcuts="Control+k Meta+k">${icon('search',17)}<span>Search</span></button><kbd aria-hidden="true">Ctrl K</kbd></div>
       <button class="profile-btn" data-overlay="profile" aria-label="Open character profile">${icon('user-round',16)}<span class="profile-name"></span>${icon('chevron-down',13)}</button><button class="btn" data-host-conflict data-overlay="vault" hidden>Resolve journal copies</button>
       <button class="nav-toggle icon-btn" data-nav-toggle aria-controls="tool-nav" aria-expanded="false" aria-label="Toggle tools menu">${icon('menu',22)}<span class="nav-toggle-label">Tools</span></button></div>
     </div>

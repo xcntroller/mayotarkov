@@ -1,7 +1,7 @@
 import { choiceOutcome, choiceSiblings, opposingFactionQuestIds } from './quest-outcomes.js';
 import { eventStatus } from './event-catalog.js';
 import { MODES } from './modes.js';
-import { storyCompletionBlock, storyProfileMode } from './story-choices.js';
+import { chaptersForChoice, storyCompletionBlock, storyProfileMode } from './story-choices.js';
 import { questStatusPatch } from './quests.js';
 
 const fields = { completed:'completedQuests', failed:'failedQuests', active:'activeQuests' };
@@ -13,6 +13,40 @@ const validKey = id => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,
 function statusOf(state, id) {
   for (const [status,field] of Object.entries(fields)) if (state[field]?.includes(id)) return status;
   return '';
+}
+
+// A delayed desktop approval must respect a newer change made in the web journal.
+export function manualQuestTimes(raw) {
+  return Object.fromEntries(Object.entries(raw || {}).filter(([id,time])=>validKey(id) && validTime(time)));
+}
+export function recordManualQuestTimes(previous,next,patch,now = Date.now()) {
+  const edited = new Set();
+  if (Object.values(fields).some(field=>Object.hasOwn(patch,field))) {
+    const ids = new Set(Object.values(fields).flatMap(field=>[...(previous[field] || []),...(next[field] || [])]));
+    for (const id of ids) if (statusOf(previous,id) !== statusOf(next,id)) edited.add(id);
+  }
+  for (const field of ['objectiveCounts','completedObjectives']) {
+    if (!Object.hasOwn(patch,field)) continue;
+    const ids = new Set([...Object.keys(previous[field] || {}),...Object.keys(next[field] || {})]);
+    for (const id of ids) {
+      if (JSON.stringify(previous[field]?.[id]) !== JSON.stringify(next[field]?.[id])) edited.add(id);
+    }
+  }
+  if (patch.storyChoices) {
+    const groups = new Set([...Object.keys(previous.storyChoices || {}),...Object.keys(next.storyChoices || {})]);
+    for (const id of groups) if (previous.storyChoices?.[id] !== next.storyChoices?.[id]) {
+      for (const chapter of chaptersForChoice(id)) edited.add(chapter);
+    }
+  }
+  if (patch.questCompletedAt) {
+    const cleared = {...previous.clearedQuestTimes};
+    for (const id of Object.keys(previous.questCompletedAt || {})) {
+      if (!next.questCompletedAt?.[id] && statusOf(previous,id) === 'completed' && statusOf(next,id) === 'completed') cleared[id] = now;
+    }
+    for (const id of Object.keys(cleared)) if (next.questCompletedAt?.[id] || statusOf(next,id) !== 'completed') delete cleared[id];
+    next.clearedQuestTimes = cleared;
+  }
+  if (edited.size) next.manualQuestTimes = {...previous.manualQuestTimes,...Object.fromEntries([...edited].map(id=>[id,now]))};
 }
 
 export function normalizeQuestLogReceipts(raw) {
@@ -107,7 +141,7 @@ function selectObservation(observations) {
   return { event, completionTime, reversesTerminal:ordered.some(e => e.status !== 'active' && e.status !== event.status) };
 }
 
-function decision(id, current, receipt, selected, resolve) {
+function decision(id, current, receipt, selected, resolve, approved, manualAt) {
   const { event, ambiguous, reversesTerminal } = selected;
   if (ambiguous) return ['conflict',ambiguous,false];
   if (receipt && (event.time < receipt.time || (event.status === receipt.status
@@ -120,6 +154,15 @@ function decision(id, current, receipt, selected, resolve) {
   if (current === event.status) return ['unchanged','Your journal already has this status.'];
   const manual = (current || receipt) && !(receipt?.owned && current === receipt.status);
   const terminal = reversesTerminal || (current && current !== 'active');
+  if (approved && manualAt && event.time <= manualAt) {
+    const reason = 'The journal has a manual edit made after this observation.';
+    return resolve?.has(id) ? ['apply',reason,true] : ['conflict',reason,true];
+  }
+  // Approval on the desktop covers ordinary forward progress on an active task.
+  // Ambiguous messages and reversals of terminal outcomes still need review.
+  if (approved && current === 'active' && !terminal && event.timeSource === 'message') {
+    return ['apply','Approved game notification advances your active quest.'];
+  }
   if (manual || terminal) {
     const reason = manual ? 'The log differs from your manually recorded status.' : 'The log would replace a completed or failed status.';
     return resolve?.has(id) ? ['apply',reason,true] : ['conflict',reason,true];
@@ -127,7 +170,7 @@ function decision(id, current, receipt, selected, resolve) {
   return ['apply',current ? 'A later notification advances the recorded quest.' : 'The quest has no recorded status.'];
 }
 
-export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,now = Date.now(),resolve } = {}) {
+export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,now = Date.now(),resolve,approved = false } = {}) {
   const rows = [], patch = {}, counts = { apply:0,unchanged:0,conflict:0,ignored:0 };
   const observations = Array.isArray(events) ? events : [];
   const season = data.source?.season;
@@ -179,7 +222,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     const beforeHandIn = Number.isSafeInteger(winningTime) && event.time < winningTime && event.timeSource === 'message';
     const current = winner && !beforeHandIn ? 'failed' : statusOf(state,id);
     const old = receipts[id];
-    let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve);
+    let [action,reason,resolvable = false] = decision(id,current,old,selected,resolve,approved,state.manualQuestTimes?.[id]);
     const otherCompletion = event.status === 'completed' && choiceSiblings(data.quests,id)
       .find(q => !opposing?.has(q.id) && selectedById.get(q.id)?.event.status === 'completed');
     if (otherCompletion) {
@@ -189,6 +232,27 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     } else if (winner && !beforeHandIn && event.status === 'failed' && action !== 'conflict') {
       [action,reason,resolvable] = ['unchanged','Already failed as a result of completing ' + winner.name + '.',false];
     }
+    let manualAt = state.manualQuestTimes?.[id] || 0;
+    const clearedAt = state.clearedQuestTimes?.[id];
+    if (approved && current === 'completed' && event.status === current && selected.completionTime &&
+      !draft.questCompletedAt?.[id] && (!old || old.status !== 'completed' && event.time > old.time) &&
+      clearedAt >= selected.completionTime && action === 'unchanged') {
+      manualAt = Math.max(manualAt,clearedAt);
+      reason = 'You cleared the hand-in time after this notification.';
+      resolvable = true;
+      action = resolve?.has(id) ? 'apply' : 'conflict';
+    }
+    if (approved && event.status === 'completed' && current !== 'completed' && (action === 'apply' || resolvable)) {
+      const newer = choiceSiblings(data.quests,id).filter(q => !opposing?.has(q.id) &&
+        (state.manualQuestTimes?.[q.id] || 0) >= event.time && !state.failedQuests?.includes(q.id) &&
+        (state.activeQuests?.includes(q.id) || state.completedObjectives?.[q.id]?.length || Object.keys(state.objectiveCounts?.[q.id] || {}).length));
+      if (newer.length) {
+        manualAt = Math.max(manualAt,...newer.map(q=>state.manualQuestTimes[q.id]));
+        reason = 'This hand-in would fail ' + newer.map(q=>q.name).join(', ') + ', which you updated more recently.';
+        action = resolve?.has(id) ? 'apply' : 'conflict';
+        resolvable = true;
+      }
+    }
     if ((action === 'apply' || resolvable) && quest.kind === 'story' && event.status === 'completed' && current !== 'completed') {
       const block = storyCompletionBlock(draft,id,selected.completionTime);
       if (block) [action,reason,resolvable] = ['conflict',block,false];
@@ -197,7 +261,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
     const matchingReceipt = old && event.eventId && old.eventId === event.eventId;
     if (action !== 'conflict' && fresh && !matchingReceipt) {
       const owned = action === 'apply' || Boolean(old?.owned && current === old.status && current === event.status);
-      const next = action === 'apply' ? questStatusPatch(draft,quest,event.status,selected.completionTime) : {};
+      const next = action === 'apply' && current !== event.status ? questStatusPatch(draft,quest,event.status,selected.completionTime) : {};
       if (selected.completionTime && (action === 'apply' || old?.status !== 'completed') && !draft.questCompletedAt?.[id]) {
         next.questCompletedAt = { ...draft.questCompletedAt,[id]:selected.completionTime };
         if (action === 'unchanged') { action = 'apply'; reason = 'Add the game notification’s completion time.'; }
@@ -232,7 +296,7 @@ export function planQuestLogImport(data,state,events,{ mode,profile,since = 0,no
       draft = { ...draft,...next };
     }
     counts[action]++;
-    rows.push({ questId:id,name:quest.name,status:event.status,previous:current,time:event.time,action,reason,resolvable });
+    rows.push({ questId:id,name:quest.name,status:event.status,previous:current,time:event.time,action,reason,resolvable,...(approved && {manualAt}) });
   }
   rows.sort((a,b) => b.time - a.time || a.questId.localeCompare(b.questId));
   return { rows,patch,counts };

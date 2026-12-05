@@ -27,9 +27,18 @@ Open **Raid journal → Desktop companion** for the Windows x64 download and you
 - Hover over an item and press **Ctrl+Shift+F9** for a price lookup. The result uses your character’s exported flea and trader quotes. You can change both hotkeys in Settings.
 - Matching runs locally on captured pixels. The download includes visual signatures for over 5,000 inventory items. The scanner measures the grid in each capture. Settings lets you enter a fallback width for crops with too few visible borders. Settings can download additional catalogued templates. [Desktop setup and recognition guide](companion/README.md)
 
+## Pair the desktop companion
+
+1. On the gaming PC, open the desktop app and choose **Link journal… → Get pairing code**.
+2. Open **Journal → Desktop companion** in the website, type the code under **Journal connection**, and choose **Pair this character**. Allow local-device access if the browser asks. If that permission is blocked in an embedded view, open the private site in its own Chrome or Edge tab.
+3. Keep the matching character’s journal open while playing. Quest, hideout and inventory progress automatically update the scanner’s Keep/Sell decisions. Pair another mode separately and choose the matching character in the desktop app.
+4. Open **Game logs** on desktop and select the EFT Logs folder and game character. Select the findings you want to send. The desktop holds approved findings until the journal saves them, including across restarts. If an observation disagrees with a newer manual entry, **Quest updates to review** on the website lets you choose which one to keep.
+
+The companion listens on `127.0.0.1:43129` on this computer. The website stores progression in this browser; the desktop keeps a local scanner copy. **Forget device** on the website or disconnecting from the desktop ends the link. Character files and JSON log inboxes are also supported.
+
 ## Personal game log sync
 
-The Windows companion can watch EFT while your browser is closed. Open **Game logs** in the companion, select your character and Logs folder, then approve the changes you want to send. In **Journal → Game log sync**, choose **Open inbox file** for a preview, or **Link inbox folder** and **Apply & watch** to receive future approvals while the site is open. An inbox belongs to one game character, mode and season.
+For file-based sync, the Windows companion can watch EFT while your browser is closed. Open **Game logs** in the companion, select your character and Logs folder, then approve the changes you want to send. In **Journal → Game log sync**, choose **Open inbox file** for a preview, or **Link inbox folder** and **Apply & watch** to receive future approvals while the site is open. An inbox belongs to one game character, mode and season.
 
 Open **Journal → Game log sync** on the computer where you play. Select the folder named **Logs**, usually under the EFT installation or its `build` directory. Mayotarkov reads existing files locally. The import needs no game login or API token.
 

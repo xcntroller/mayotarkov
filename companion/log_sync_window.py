@@ -1,5 +1,6 @@
 """Desktop log connection and explicit staging of quest receipts for the web journal."""
 from datetime import datetime
+import hashlib
 import os
 from pathlib import Path
 from queue import Empty, Queue
@@ -49,18 +50,30 @@ class LogSync:
         self.statuses = {}
         self.minimum = 0
         self.watch = False
+        self.target = None
         self.pending = []
         self.profiles = []
         self.result = None
         self.last_check = 0
         self.issue = ""
+        self.delivery_note = ""
         self.day = datetime.now().date().isoformat()
         self.generation = 0
         self.job = self.approval = None
+        self.delivery_cancel = None
+        self.epoch_cancel = threading.Event()
         self.results = Queue()
 
+    def current_target(self):
+        link = getattr(self.app,"journal_link",None)
+        return link.log_target() if link else None
+
     def previous_connection(self):
-        cfg = self.app.config.get("logConnection")
+        if self.target:
+            records = self.app.config.get("pairedLogConnections",{})
+            cfg = records.get(self.target[1]) if isinstance(records,dict) else None
+        else:
+            cfg = self.app.config.get("logConnection")
         previous = cfg.get("journal") if isinstance(cfg,dict) else None
         if isinstance(previous,list) and len(previous) == 4 and previous[2:] == list(self.identity[2:]):
             return cfg
@@ -76,24 +89,43 @@ class LogSync:
         if self.window and (names != self.names or statuses != self.statuses):
             self.displayed = {}
         self.names, self.statuses = names, statuses
-        if identity != self.identity or (declared and declared != self.linked_profile and
+        target = self.current_target()
+        if target and not declared:
+            info = self.app.journal_link.active_info or {}
+            eft = info.get("eftProfile")
+            if info.get("streamId") == target[1] and isinstance(eft,str) and HEX_ID.fullmatch(eft):
+                declared = eft.lower()
+        old_target = self.target
+        switched_source = (target or ())[:2] != (old_target or ())[:2]
+        if switched_source or identity != self.identity or (declared and declared != self.linked_profile and
                 self.binding and self.binding["profile"] != declared):
             self.reset()
-            self.identity = identity
+            self.identity, self.target = identity, target
             cfg = self.previous_connection()
             previous = cfg.get("journal")
-            if cfg and (declared == cfg.get("profile") if declared else previous == list(identity)):
+            known_character = declared == cfg.get("profile") if declared else bool(self.target) or previous == list(identity)
+            if cfg and known_character:
                 try:
                     self.binding = make_binding(identity[2],identity[3],cfg["profile"])
-                    self.folder, self.inbox = Path(cfg["folder"]), Path(cfg["inbox"])
+                    self.folder = Path(cfg["folder"])
                     self.day = cfg["day"]
-                    self._check_paths()
-                    migrate_pending(self.directory,self.folder,self.binding,previous)
+                    if not self.target:
+                        self.inbox = Path(cfg["inbox"])
+                        self._check_paths()
+                        migrate_pending(self.directory,self.folder,self.binding,previous)
                     self.watcher = LogWatcher(self.folder)
                     self.watch = cfg.get("watching") is True
                 except (KeyError,TypeError,ValueError,OSError) as exc:
                     self.reset()
                     self.issue = f"Reconnect your game logs. {exc}"
+        elif target and target != old_target:
+            # Discard previews and approvals based on an older browser revision. The
+            # private review queue survives and is checked against the new catalogue.
+            self.target = target
+            self.delivery_note = ""
+            self.invalidate()
+            if self.window:
+                self.issue = "The journal updated. Checking its quest notifications."
         self.linked_profile = declared
         if not _active(pack,self._now()):
             self.watch = False
@@ -102,9 +134,33 @@ class LogSync:
         self.paint()
         self.schedule(100)
 
+    def forget_stream(self, stream_id):
+        """Remove this connection's watch consent; unsent receipts remain private."""
+        records = self.app.config.get("pairedLogConnections",{})
+        if isinstance(records,dict) and records.pop(stream_id,None) is not None:
+            self.app.save_preferences()
+
+    def detach(self, *, forget=False):
+        if forget and self.target:
+            self.forget_stream(self.target[1])
+        self.reset()
+        self.identity = self.target = self.linked_profile = None
+        self.paint()
+
+    def cancel_approval(self):
+        if self.delivery_cancel:
+            self.delivery_cancel.set()
+            self.delivery_cancel = None
+        self.approval = None
+
     def invalidate(self):
+        self.epoch_cancel.set()
+        self.epoch_cancel = threading.Event()
         self.generation += 1
-        self.result = self.job = self.approval = None
+        # A previous worker may still be reading the same logs or private queue.
+        # Let it finish before another revision starts a reader on that directory.
+        self.result = None
+        self.cancel_approval()
         self.profiles, self.pending = [], []
         self.last_check = 0
 
@@ -113,7 +169,7 @@ class LogSync:
         self.folder = self.inbox = self.watcher = self.binding = None
         self.day = datetime.now().date().isoformat()
         self.watch = False
-        self.issue = ""
+        self.issue = self.delivery_note = ""
         if self.window:
             self.window.destroy()
             self.window = None
@@ -130,13 +186,21 @@ class LogSync:
             raise ValueError("Save the changes file outside the EFT Logs folder.")
 
     def _save(self):
-        if self.binding:
-            self.app.config["logConnection"] = {
-                "journal":list(self.identity), "profile":self.binding["profile"], "folder":str(self.folder),
-                "inbox":str(self.inbox), "day":self.day, "watching":self.watch,
-            }
+        if self.target:
+            key = self.target[1]
+            records = self.app.config.get("pairedLogConnections")
+            if not isinstance(records,dict):
+                records = self.app.config["pairedLogConnections"] = {}
         else:
-            self.app.config.pop("logConnection",None)
+            key, records = "logConnection", self.app.config
+        if self.binding:
+            cfg = {"journal":list(self.identity), "profile":self.binding["profile"], "folder":str(self.folder),
+                   "day":self.day, "watching":self.watch}
+            if not self.target:
+                cfg["inbox"] = str(self.inbox)
+            records[key] = cfg
+        else:
+            records.pop(key,None)
         self.app.save_preferences()
 
     def source_profiles(self, observed):
@@ -164,13 +228,32 @@ class LogSync:
             return
         while True:
             try:
-                gen,result,error,approval = self.results.get_nowait()
+                gen,kind,result,error,approval = self.results.get_nowait()
             except Empty:
                 break
             if gen != self.generation:
+                if self.job == gen:
+                    self.job = None
                 continue
             self.job = None
             self.last_check = time.monotonic()
+            if kind == "delivery":
+                current = self.approval is approval
+                if current:
+                    self.cancel_approval()
+                self.last_check = 0
+                if not current:
+                    continue
+                if error:
+                    self.delivery_note = "Could not queue these notifications. " + error
+                else:
+                    added, keys = result
+                    self.pending = [row for row in self.pending if receipt_key(row) not in keys]
+                    self.delivery_note = (f"Queued {added} notification{'s' if added != 1 else ''} for the linked journal."
+                                          if added else "These notifications were already queued.")
+                self.issue = ""
+                self.paint()
+                continue
             if error:
                 self.result = None
                 self.pending = []
@@ -194,17 +277,36 @@ class LogSync:
                 self.last_check = time.monotonic()
                 self.paint()
             elif self.watcher and _active(self.app.pack,self._now()):
-                token, watcher, selected = self.generation, self.watcher, self.approval
-                self.job = token
-                def run():
-                    try:
-                        self.results.put((token,watcher.scan(),None,selected))
-                    except (OSError,ValueError) as err:
-                        self.results.put((token,None,str(err),selected))
-                threading.Thread(target=run,daemon=True,name="Mayotarkov quest logs").start()
+                self.start_scan()
             elif self.watch:
                 self.stop("This character is archived. Watching has stopped.")
         self.schedule(300 if self.job is not None else 1000)
+
+    def start_scan(self):
+        token, watcher, selected = self.generation, self.watcher, self.approval
+        target = self.target
+        binding = dict(self.binding) if self.watch and self.binding else None
+        folder, day, minimum, names = self.folder, self.day, self.minimum, self.names
+        now = self._now()
+        directory, results, cancel = self.directory, self.results, self.epoch_cancel
+        self.job = token
+
+        def run():
+            try:
+                result = watcher.scan()
+                if target and binding:
+                    service, stream, _ = target
+                    approved = service.approved_events(stream,binding)
+                    if cancel.is_set():
+                        results.put((token,"scan",None,None,selected))
+                        return
+                    scope = hashlib.sha256(stream.encode()).hexdigest()
+                    path = pending_path(directory/"paired-review"/scope,folder,binding)
+                    result["pairedPending"] = reconcile_buffer(path,binding,result,cutoff(day,minimum,now),now,approved,names)
+                results.put((token,"scan",result,None,selected))
+            except (OSError,ValueError) as err:
+                results.put((token,"scan",None,str(err),selected))
+        threading.Thread(target=run,daemon=True,name="Mayotarkov quest logs").start()
 
     def evaluate(self):
         self.issue = ""
@@ -212,17 +314,25 @@ class LogSync:
         self.pending = []
         if not self.watch or self.result is None:
             return False
-        try:
-            # Missing/deleted/replaced inbox is never silently recreated while watching.
-            if not self.inbox.is_file():
-                raise ValueError("Changes file missing. Stop watching and reconnect it.")
-            saved = read_inbox(self.inbox,self.binding)
-            now = self._now()
-            path = pending_path(self.directory,self.folder,self.binding)
-            self.pending = reconcile_buffer(path,self.binding,self.result,cutoff(self.day,self.minimum,now),now,saved,self.names)
-        except (ValueError,OSError) as exc:
-            self.issue = str(exc)
-            return False
+        if self.target:
+            if self.current_target() != self.target:
+                self.issue = "The linked character changed. Waiting for the journal update."
+                return False
+            if "pairedPending" not in self.result:
+                return False
+            self.pending = self.result["pairedPending"]
+        else:
+            try:
+                # Missing/deleted/replaced inbox is never silently recreated while watching.
+                if not self.inbox.is_file():
+                    raise ValueError("Changes file missing. Stop watching and reconnect it.")
+                saved = read_inbox(self.inbox,self.binding)
+                now = self._now()
+                path = pending_path(self.directory,self.folder,self.binding)
+                self.pending = reconcile_buffer(path,self.binding,self.result,cutoff(self.day,self.minimum,now),now,saved,self.names)
+            except (ValueError,OSError) as exc:
+                self.issue = str(exc)
+                return False
         if self.pending and not self.window and any(receipt_key(r) not in old for r in self.pending):
             self.app.status.set(f"{len(self.pending)} quest notifications waiting. Open Game logs to review.")
             if os.name == "nt":
@@ -246,7 +356,7 @@ class LogSync:
         self.schedule(50)
 
     def pick_inbox(self):
-        if not self.identity:
+        if not self.identity or self.target:
             return
         filename = filedialog.asksaveasfilename(parent=self.window,title="Connect a Mayotarkov quest inbox",
             initialdir=str(Path(self.identity[0]).parent),initialfile="mayotarkov-"+self.identity[2]+("-"+self.identity[3] if self.identity[3] else "")+"-quest-inbox.json",
@@ -260,33 +370,42 @@ class LogSync:
         if self.watch or not _active(self.app.pack,self._now()):
             return
         try:
-            if not self.folder or not self.inbox:
-                raise ValueError("Choose your EFT Logs folder and a separate changes file.")
-            self._check_paths()
+            if not self.folder:
+                raise ValueError("Choose your EFT Logs folder.")
+            if self.target:
+                if self.current_target() != self.target:
+                    raise ValueError("Wait for the linked character to finish updating.")
+            elif not self.inbox:
+                raise ValueError("Choose a separate changes file.")
+            else:
+                self._check_paths()
             profile = self.chosen_profile()
             if not profile:
                 raise ValueError("Select the EFT character identified in these logs.")
             binding = make_binding(self.identity[2],self.identity[3],profile)
             self.day = self.date_var.get().strip()
             cutoff(self.day,self.minimum,self._now())
-            previous = self.previous_connection()
-            if previous.get("profile") == profile:
-                migrate_pending(self.directory,self.folder,binding,previous["journal"])
-            merge_approved(self.inbox,binding,[],create=True)
+            if not self.target:
+                previous = self.previous_connection()
+                if previous.get("profile") == profile:
+                    migrate_pending(self.directory,self.folder,binding,previous["journal"])
+                merge_approved(self.inbox,binding,[],create=True)
         except (ValueError,OSError) as exc:
             self.issue = str(exc)
             self.paint()
             return
         self.binding = binding
         self.watch = True
+        if self.target:
+            self.last_check = 0
         self._save()
         self.evaluate()
         self.paint()
         self.schedule()
 
-    def stop(self, message="Watching paused. Previously sent changes remain in the inbox."):
+    def stop(self, message="Watching paused."):
         self.watch = False
-        self.approval = None
+        self.cancel_approval()
         self.pending = []
         self.issue = message
         self._save()
@@ -309,6 +428,7 @@ class LogSync:
             return
         rows = [self.displayed[k] for k in self.table.selection() if k in self.displayed]
         if rows:
+            self.delivery_note = ""
             self.approval = (self.identity,dict(self.binding),rows)
             self.issue = "Checking the selected notifications…"
             self.paint()
@@ -316,24 +436,44 @@ class LogSync:
 
     def finish_approval(self, approval):
         identity, binding, rows = approval
-        self.approval = None
         try:
             if (not self.app.refresh_pack() or self.identity != identity or self.binding != binding or not self.watch
-                    or not _active(self.app.pack,self._now())):
+                    or self.approval is not approval or not _active(self.app.pack,self._now())):
                 raise ValueError("The linked character changed. Reconnect its game logs.")
             if not self.evaluate():
+                self.cancel_approval()
                 return
             latest = {receipt_key(r):r for r in self.pending}
             reviewed = [r for r in rows if latest.get(receipt_key(r)) == r]
             if not reviewed:
                 self.issue = "The selected notifications changed. Review the current list."
+            elif self.target:
+                self.deliver_paired(approval,binding,reviewed)
                 return
-            added = merge_approved(self.inbox,binding,reviewed)
-            if self.evaluate():
-                self.issue = f"Sent {added} notification{'s' if added != 1 else ''}. Open this inbox in the journal’s Game log sync."
+            else:
+                added = merge_approved(self.inbox,binding,reviewed)
+                if self.evaluate():
+                    self.issue = f"Sent {added} notification{'s' if added != 1 else ''}. Open this inbox in the journal’s Game log sync."
         except (ValueError,OSError) as exc:
             self.pending = []
             self.issue = str(exc)
+        self.cancel_approval()
+
+    def deliver_paired(self, approval, binding, reviewed):
+        # The API transaction checks the expected revision and current character again,
+        # including switches or revocations that the Tk polling loop has not seen yet.
+        service, stream, revision = self.target
+        token, results = self.generation, self.results
+        cancel = self.delivery_cancel = threading.Event()
+        self.job = token
+        def run():
+            try:
+                added = 0 if cancel.is_set() else service.approve(stream,binding,reviewed,expected_revision=revision)
+                keys = {receipt_key(row) for row in reviewed}
+                results.put((token,"delivery",(added,keys),None,approval))
+            except (OSError,ValueError) as err:
+                results.put((token,"delivery",None,str(err),approval))
+        threading.Thread(target=run,daemon=True,name="Mayotarkov journal delivery").start()
 
     def open(self):
         if not self.app.pack or self.root.grab_current():
@@ -360,9 +500,13 @@ class LogSync:
         self.date_var = tk.StringVar(pop,value=self.day)
         self.folder_button = ttk.Button(form,text="Choose EFT Logs…",command=self.pick_folder)
         self.inbox_button = ttk.Button(form,text="Choose changes file…",command=self.pick_inbox)
-        for i,(button,var) in enumerate(((self.folder_button,self.folder_var),(self.inbox_button,self.inbox_var))):
-            button.grid(row=i,column=0,sticky="ew",pady=2)
-            ttk.Label(form,textvariable=var,wraplength=450).grid(row=i,column=1,sticky="w",padx=8)
+        self.folder_button.grid(row=0,column=0,sticky="ew",pady=2)
+        ttk.Label(form,textvariable=self.folder_var,wraplength=450).grid(row=0,column=1,sticky="w",padx=8)
+        if self.target:
+            ttk.Label(form,text="Journal delivery").grid(row=1,column=0,sticky="w",pady=2)
+        else:
+            self.inbox_button.grid(row=1,column=0,sticky="ew",pady=2)
+        ttk.Label(form,textvariable=self.inbox_var,wraplength=450).grid(row=1,column=1,sticky="w",padx=8)
         ttk.Label(form,text="EFT character").grid(row=2,column=0,sticky="w",pady=4)
         self.profile_box = ttk.Combobox(form,textvariable=self.profile_var,state="readonly",width=44)
         self.profile_box.grid(row=2,column=1,sticky="ew",padx=8)
@@ -378,7 +522,9 @@ class LogSync:
         ttk.Label(line,text="Closing this window leaves an active watch running.",style="Muted.TLabel").pack(side="left",padx=8)
         ttk.Separator(box).pack(fill="x",pady=(0,8))
         ttk.Label(box,textvariable=self.count,style="Section.TLabel").pack(anchor="w")
-        ttk.Label(box,text="Select notifications to send. In the web journal, open Game log sync and connect the same changes file.",wraplength=640,style="Muted.TLabel").pack(anchor="w",pady=(2,6))
+        help_text = ("Select notifications to send to this linked character. They stay queued until the journal acknowledges them."
+                     if self.target else "Select notifications to send. In the web journal, open Game log sync and connect the same changes file.")
+        ttk.Label(box,text=help_text,wraplength=640,style="Muted.TLabel").pack(anchor="w",pady=(2,6))
         area = ttk.Frame(box)
         area.pack(fill="both",expand=True)
         self.table = ttk.Treeview(area,columns=("name","state","time"),show="headings",selectmode="extended",height=6)
@@ -421,7 +567,16 @@ class LogSync:
         if not self.window:
             return
         self.folder_var.set(str(self.folder) if self.folder else "Select EFT’s Logs folder or a session inside it.")
-        self.inbox_var.set(str(self.inbox) if self.inbox else "Choose where to save approved notifications.")
+        if self.target:
+            info = getattr(self.app.journal_link,"active_info",None) or {}
+            if info.get("streamId") == self.target[1]:
+                pending = info.get("pendingBatches",0)
+                acked = info.get("ackedBatches",0)
+                self.inbox_var.set(f"Linked journal · {pending} batch{'es' if pending != 1 else ''} waiting · {acked} acknowledged")
+            else:
+                self.inbox_var.set("Waiting for the linked journal.")
+        else:
+            self.inbox_var.set(str(self.inbox) if self.inbox else "Choose where to save approved notifications.")
         for control in (self.folder_button,self.inbox_button,self.date_entry):
             control.configure(state="disabled" if self.watch else "normal")
         labels = [self.profile_label(p) for p in self.profiles]
@@ -435,6 +590,8 @@ class LogSync:
         self.count.set(f"Awaiting approval · {count}" if self.watch else "Notifications")
         if self.issue:
             self.info.set(self.issue)
+        elif self.target and self.delivery_note:
+            self.info.set(self.delivery_note)
         elif self.result:
             summary = f"{self.result['files']} log files · {self.result['unassigned']} unassigned · {self.result['skipped']} unreadable"
             if not self.profiles:
@@ -458,7 +615,7 @@ class LogSync:
         self.selection_status()
 
     def hide(self):
-        self.approval = None
+        self.cancel_approval()
         if self.window:
             self.window.destroy()
             self.window = None

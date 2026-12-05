@@ -13,6 +13,7 @@ function empty(text, route, label) {
 }
 
 function characterRecord({data, state, mode, readOnly, availability, logWatching}) {
+  const review = !readOnly && state.companionReview?.some(r=>!r.settled && r.stream===state.companionStreamId);
   const roster = data.quests.filter(q => (q.kind ?? 'side') === 'side' &&
     countsForProgress(availability.get(q.id)?.status));
   const chapters = data.quests.filter(q => q.kind === 'story' && countsForProgress(availability.get(q.id)?.status));
@@ -33,7 +34,7 @@ function characterRecord({data, state, mode, readOnly, availability, logWatching
   const tally = (label, value, total) => `<div><dt>${label}</dt><dd>${value.toLocaleString('en-US')} <small>/ ${total.toLocaleString('en-US')}</small></dd></div>`;
   return `<section class="character-record" aria-labelledby="record-title">
     <header class="journal-heading"><div class="record-title"><h2 id="record-title">Character record</h2><span>${esc(MODES[mode])} · ${esc(state.faction || 'All factions')}</span></div>
-      <div class="record-actions"><a class="record-edit" href="#companion">${icon('binoculars',14)} Desktop companion</a>${readOnly ? '' : `<button type="button" class="record-edit" data-overlay="log-sync">${icon('refresh-cw',14)} Game log sync<span data-log-watching${logWatching ? '' : ' hidden'}> · Watching</span></button>`}
+      <div class="record-actions"><a class="record-edit" href="#companion">${icon('binoculars',14)} ${review ? 'Review companion updates' : 'Desktop companion'}</a>${readOnly ? '' : `<button type="button" class="record-edit" data-overlay="log-sync">${icon('refresh-cw',14)} Game log sync<span data-log-watching${logWatching ? '' : ' hidden'}> · Watching</span></button>`}
       <button type="button" class="record-edit" data-overlay="profile">${icon(readOnly ? 'user' : 'pencil',14)} ${readOnly ? 'View' : 'Edit'} character</button></div></header>
     <dl class="record-stats">
       <div><dt>Character level</dt><dd>${state.level}</dd></div>

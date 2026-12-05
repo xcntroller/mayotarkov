@@ -32,3 +32,10 @@
 .ca-confirm{border-left:2px solid var(--accent);padding-left:.65rem}
 .ca-connection [data-ca-detail]:empty,.ca-connection [data-ca-last]:empty{display:none}
 .rb-manual>summary{cursor:pointer;color:var(--text);padding:.7rem 0;font:700 1.15rem var(--heading)}
+
+.rb-companion .rb-log-review { margin-top:1rem; border-top:1px solid var(--line); padding-top:.8rem; }
+.rb-log-review h3 { margin:.25rem 0; font:600 1.05rem var(--heading); }
+.rb-log-review ul { list-style:none; padding:0; margin:.6rem 0; }
+.rb-log-review li { margin:.5rem 0; }
+.rb-log-review small { color:var(--muted); }
+.rb-log-review article+article { margin-top:.8rem; border-top:1px solid var(--line); }

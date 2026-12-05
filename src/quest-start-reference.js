@@ -1,10 +1,31 @@
 import reference from './quest-start-reference.json' with { type: 'json' };
 import { reviewedQuestStart } from './reviewed-quest-starts.js';
+import { wikiQuestStart } from './wiki-quest-starts.js';
 
 function applies(conflict, quest) {
   if (conflict.kind === 'alternateLevel') return quest.gates.minimumLevel === conflict.nativeLevel;
   return quest.requirements?.some(req => req.id === conflict.nativeQuestId
     && req.statuses?.length === conflict.nativeStatuses.length && req.statuses.every(s => conflict.nativeStatuses.includes(s)));
+}
+
+// A publisher pool lists every quest in a batch. For an individual offer,
+// completing the quest itself can never be one of its previous hand-ins.
+function precedingCounter(counter, questId) {
+  if (counter.type === 'distinctTaskCompletions' && counter.taskIds?.includes(questId)) {
+    return {...counter, taskIds:counter.taskIds.filter(id => id !== questId)};
+  }
+  if (counter.type !== 'taskGroupCompletions' || !Array.isArray(counter.groups)) return counter;
+  const groups = [];
+  for (const group of counter.groups) {
+    if (Array.isArray(group)) {
+      if (!group.includes(questId)) groups.push(group);
+    } else {
+      if (!Array.isArray(group?.anyOf)) return counter;
+      const anyOf = group.anyOf.filter(id => id !== questId);
+      if (anyOf.length) groups.push({...group, anyOf});
+    }
+  }
+  return {...counter, groups};
 }
 
 function enrich(quest, patch, pools, source) {
@@ -23,7 +44,7 @@ function enrich(quest, patch, pools, source) {
     if (!pool) return req;
     const { counter, ...taskPool } = pool;
     const verified = taskPool.verification === 'verified' && taskPool.coverage === 'complete';
-    return { ...req, taskPool, ...(verified && counter ? { counter } : {}), source: source.url };
+    return { ...req, taskPool, ...(verified && counter ? { counter:precedingCounter(counter,quest.id) } : {}), source: source.url };
   });
   const traders = [...(gates.traders || [])];
   for (const trader of patch.traders || []) {
@@ -62,7 +83,7 @@ export function withQuestStartReference(data, snapshot = reference) {
   const quests = data.quests.map(quest => {
     const patch = entry.tasks[quest.id] || snapshot.shared?.tasks?.[quest.id];
     const enriched = patch && quest.gates ? enrich(quest, patch, pools, entry.source) : quest;
-    return reviewedQuestStart(enriched, entry.source);
+    return wikiQuestStart(reviewedQuestStart(enriched, entry.source), entry.source);
   });
   return { ...data, quests, questStartSource: entry.source };
 }

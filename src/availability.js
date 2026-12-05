@@ -357,7 +357,7 @@ function evaluate(quest, context) {
   const unlisted = !gates || !gates.minimumLevel && !prerequisites.length && !gates.traders?.length
     && !gates.other?.length && !gates.anyOfTasks?.length && !gates.prestige && !extra.length;
   const coveredField = gates?.missingFields?.length === 1 && gates.missingFields[0] === 'otherRequirements'
-    && extra.some(gate => gate.coversMissingOther);
+    && (quest.startReference?.coversMissingOther || extra.some(gate => gate.coversMissingOther));
   const eventOffer = quest.startReference?.offerCheck;
   if (eventOffer) {
     manual(eventOffer.label, eventOffer.id, eventOffer.source, { unknownKind: 'source' });

@@ -90,7 +90,8 @@ test('a trade goal shows current standing, real alternative quest rewards and ac
 });
 
 test('pinned goal adapts the map and compatible weapon choice without relaxing failure protections or changing standard ranking', () => {
-  const rifle = {weaponIds:['rifle']}, pistol = {weaponIds:['pistol']};
+  const site = {id:'protected-site',map:'Woods',name:'Protected site'};
+  const rifle = {weaponIds:['rifle'],zones:[site]}, pistol = {weaponIds:['pistol']};
   const quests = [
     quest('target',{requirements:[requires('priority')]}),quest('priority',{objectives:[visit('go','Woods',rifle)]}),
     quest('ordinary',{objectives:[visit('one','Woods',pistol),visit('two','Woods',pistol)]}),
@@ -102,10 +103,12 @@ test('pinned goal adapts the map and compatible weapon choice without relaxing f
   assert.equal(chosen.plans[0].map,'Woods');
   assert.equal(chosen.plans[0].goalCount,1);
   assert.deepEqual(chosen.plans[0].rows.map(r => r.o.id),['go']);
-  const hazard = quest('hazard',{hasRaidFailureConditions:true,raidFailureRules:[{action:'visit',maps:['Woods']}]});
+  const hazard = quest('hazard',{hasRaidFailureConditions:true,raidFailureRules:[{type:'visit',maps:['Woods'],raid:{zones:[site]}}]});
   const protectedRun = planSweep(context([...quests,hazard],{...profile,activeQuests:[...profile.activeQuests,'hazard'],unlockGoal:goal('target')}));
   assert.equal(protectedRun.plans[0].map,'Customs');
   assert.equal(protectedRun.plans[0].goalCount,0);
+  assert.deepEqual(protectedRun.plans.find(p => p.map === 'Woods').rows.map(row => row.o.id),['one','two']);
+  assert.ok(protectedRun.alternatives.get('Woods').some(route => route.goalCount && route.risks[0]?.protectedQuest === hazard));
 });
 
 test('preview, search and explicit pin/replace/unpin respect read-only characters and the current route',async () => {

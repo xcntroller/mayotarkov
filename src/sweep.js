@@ -1,3 +1,4 @@
+import { ordinaryRaidClock, renderSweepClock } from './sweep-clock.js';
 import { bindSweepChecklist } from './sweep-checklist.js';
 import { storyStepAvailability } from './story-steps.js';
 import { reviewedRaidRoute } from './reviewed-raid-routes.js';
@@ -124,7 +125,7 @@ function collect(ctx, includeAvailable, keyring) {
           const missing = missingDoorKeys(q,o,map,keyring);
           if (missing.length) { keyBlocked.push({q,o,map,missing}); return false; }
         }
-        if (!o.raid?.time || !['Factory','Night Factory','The Lab','The Lab (Dark)','The Labyrinth','Terminal','Icebreaker'].includes(map)) return true;
+        if (!o.raid?.time || ordinaryRaidClock(map)) return true;
         held.push({q,o,maps:[map],reason:'Check the instance clock against this objective’s time window'});
         return false;
       });
@@ -336,10 +337,10 @@ function clock(hour) {
   return String(Math.floor(minutes / 60)).padStart(2,'0') + ':' + String(minutes % 60).padStart(2,'0');
 }
 
-export function sweepTime(rows,plan) {
+export function sweepTimeSpans(rows,plan) {
   const windows = rows.map(r => r.time).filter(w => w && w.from !== w.to);
   const guarded = (plan?.guards || []).flatMap(q => relevantRules(q,plan.map)).map(rule => rule.raid?.time).filter(Boolean);
-  if (!windows.length && !guarded.length) return 'Any raid time';
+  if (!windows.length && !guarded.length) return [[0,24]];
   const bounds = unique([0,24,...[...windows,...guarded].flatMap(w => [w.from,w.to])]).sort((a,b) => a-b);
   const spans = [];
   for (let i=0; i < bounds.length-1; i++) {
@@ -349,9 +350,18 @@ export function sweepTime(rows,plan) {
     if (spans.at(-1)?.[1] === start) spans.at(-1)[1] = end;
     else spans.push([start,end]);
   }
+  return spans;
+}
+
+function formatSweepSpans(spans) {
   if (spans.length === 1 && spans[0][0] === 0 && spans[0][1] === 24) return 'Any raid time';
-  if (spans.length > 1 && spans[0][0] === 0 && spans.at(-1)[1] === 24) spans.at(-1)[1] = spans.shift()[1];
-  return spans.map(([start,end]) => clock(start) + '–' + clock(end)).join(' or ');
+  const windows = spans.length > 1 && spans[0][0] === 0 && spans.at(-1)[1] === 24
+    ? [...spans.slice(1,-1),[spans.at(-1)[0],spans[0][1]]] : spans;
+  return windows.map(([start,end]) => clock(start) + '–' + clock(end)).join(' or ');
+}
+
+export function sweepTime(rows,plan) {
+  return formatSweepSpans(sweepTimeSpans(rows,plan));
 }
 
 function quantity(n, singular, plural = singular + 's') { return `${n} ${n === 1 ? singular : plural}`; }
@@ -586,7 +596,8 @@ function preparation(plan, items, state) {
   const gear = sweepSupplies(plan,state,items);
   const choices = plan.choices || {};
   const exclusions = plan.rows.filter(row => row.forbidden.size);
-  const time = sweepTime(plan.rows,plan);
+  const spans = sweepTimeSpans(plan.rows,plan);
+  const time = formatSweepSpans(spans);
   const exit = plan.rows.find(row => row.exit.length);
   const facts = [['Raid time',time === 'Any raid time' && plan.map === 'Night Factory' ? 'Night instance' : time]];
   if (exit) facts.push(['Extraction',exit.o.raid.exitLabel || exit.o.description]);
@@ -600,6 +611,7 @@ function preparation(plan, items, state) {
     prepGroup('Objective equipment',requiredLoadout(plan,items),'equip'),
   ].join('');
   return `<dl class="sw-facts">${facts.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    ${renderSweepClock(plan.map,spans)}
     <div class="sw-prep"><h4>Raid preparation</h4>${groups ? `<div class="sw-prep-grid">${groups}</div>` : ''}
     <div data-sweep-access>${accessSupplies(plan,items)}</div>
     ${!groups ? '<p class="sw-no-prep">No objective supplies or access keys are listed for this sweep.</p>' : ''}

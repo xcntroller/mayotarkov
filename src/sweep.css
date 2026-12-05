@@ -98,3 +98,11 @@
 
 .sw-copy-status:not(:empty),.sw-copy-manual:not([hidden]) { display:block; margin:.6rem 0; color:var(--text); }
 .sw-copy-manual textarea { display:block; box-sizing:border-box; width:100%; margin-top:.3rem; padding:.5rem; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+
+.sw-clock { border-left:2px solid var(--line); padding:.15rem 0 .15rem .75rem; margin:1rem 0; }
+.sw-clock-summary { display:block; }
+.sw-clock-slots { display:flex; flex-wrap:wrap; gap:.5rem 1.35rem; margin:.45rem 0; }
+.sw-clock-slots>div { display:grid; gap:.1rem; }
+.sw-clock-slots b { font-family:var(--mono); }
+.sw-clock-fit>span { color:var(--green); }
+.sw-clock-slots small,.sw-clock-note { color:var(--muted); font-size:.8rem; }

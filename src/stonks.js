@@ -56,7 +56,7 @@ function quoteEvidence(row, ctx, market) {
     const tierPlan = questLink('unlock',{trader:offer.traderId,level:offer.level});
     const levels = tier ? `<a id="st-tier-${esc(item.id)}" href="${esc(tierPlan)}">${esc(tierName)}</a>` : esc(tierName);
     const current = Number.isInteger(earned?.level) ? ' · Character LL' + earned.level : '';
-    const paths = purchasePaths(offer).filter(path => !retiredUnlockNotice(path.taskUnlock,ctx.mode));
+    const paths = purchasePaths(offer).filter(path => !retiredUnlockNotice(path.taskUnlock,ctx.mode,market.source?.season?.id));
     const links = paths.map(path => {
       const q = ctx.data.quests?.find(q => q.id === path.taskUnlock);
       if (!q) return 'Quest unlock unverified';

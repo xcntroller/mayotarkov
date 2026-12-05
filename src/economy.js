@@ -56,7 +56,7 @@ function empty(title, detail) {
 }
 function questUnlock(ctx, id) {
   if (!id) return '';
-  const retired = retiredUnlockNotice(id,ctx.data.source?.mode);
+  const retired = retiredUnlockNotice(id,ctx.data.source?.mode,ctx.data.source?.season?.id);
   if (retired) return retired;
   const name = ctx.data.quests?.find(quest => quest.id === id || quest.providerId === id)?.name;
   return name ? `Requires ${ctx.esc(name)}` : 'Quest unlock required';
@@ -145,7 +145,7 @@ export function renderItem(ctx, id) {
   if (!item) return empty('Item unavailable', 'This item is missing from the current data.');
   const purchaseRequirement = offer => {
     if (offer.unlockUnverified) return 'Quest requirement unverified';
-    const paths = purchasePaths(offer).filter(path => !retiredUnlockNotice(path.taskUnlock,ctx.mode || ctx.data.source?.mode));
+    const paths = purchasePaths(offer).filter(path => !retiredUnlockNotice(path.taskUnlock,ctx.mode || ctx.data.source?.mode,ctx.data.source?.season?.id));
     return paths.map(path => {
       const name = ctx.data.quests?.find(q => q.id === path.taskUnlock)?.name;
       return name ? ctx.esc((offerQuestRule(path).action || 'Verify') + ' ' + name) : 'Quest unlock unverified';

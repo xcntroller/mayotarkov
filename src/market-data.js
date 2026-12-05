@@ -1,7 +1,7 @@
 import { retiredQuestIds } from './quest-retirements.js';
 
-export function retiredUnlockNotice(questId, mode) {
-  return questId && retiredQuestIds(mode).has(questId) ? 'Current unlock unverified. The source lists a retired quest.' : '';
+export function retiredUnlockNotice(questId, mode, seasonId) {
+  return questId && retiredQuestIds(mode,seasonId).has(questId) ? 'Current unlock unverified. The source lists a retired quest.' : '';
 }
 
 const positive = value => Number.isFinite(value) && value > 0;
@@ -43,7 +43,7 @@ const offerKey = (itemId, traderId, level) => [itemId, traderId, level].join('/'
 
 // A quest reward names an item/trader/tier, but carries no ID for the shop
 // assortment. It can describe a barter or a different configured item.
-export function cashRewardIndex(tasks, barters, mode) {
+export function cashRewardIndex(tasks, barters, mode, seasonId) {
   const rewards = new Map();
   for (const [id, task] of Object.entries(tasks || {})) {
     for (const [stage, field] of rewardPhases) {
@@ -58,7 +58,7 @@ export function cashRewardIndex(tasks, barters, mode) {
   }
   const barterKeys = Array.isArray(barters)
     ? new Set(barters.map(b => offerKey(b.offeredItem?.item,b.trader,b.minTraderLevel))) : null;
-  return {rewards,barterKeys,mode};
+  return {rewards,barterKeys,mode,seasonId};
 }
 
 export function purchasePaths(offer) {
@@ -88,8 +88,8 @@ function purchaseRule(offer, itemId, siblings, tasks, index) {
   // With competing configurations/prices or barter offers, a reward alone
   // cannot identify which purchase it unlocks. Never promote that quote.
   if (!paths.size) return candidates.length || !Object.hasOwn(offer,'taskUnlock') ? {unlockUnverified:true} : {};
-  const ranked = [...paths].sort(([a],[b]) => Number(Boolean(retiredUnlockNotice(a,index?.mode)))
-    - Number(Boolean(retiredUnlockNotice(b,index?.mode))));
+  const ranked = [...paths].sort(([a],[b]) => Number(Boolean(retiredUnlockNotice(a,index?.mode,index?.seasonId)))
+    - Number(Boolean(retiredUnlockNotice(b,index?.mode,index?.seasonId))));
   const alternatives = ranked.map(([taskUnlock,unlockStages]) => {
     // PvE's Prapor LL3 cash listing explicitly names Part 3. Tracker assigns
     // Part 2 the magazine reward while the task feed assigns it PS ammunition.

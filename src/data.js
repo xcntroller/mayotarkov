@@ -4,14 +4,14 @@ import { cashRewardIndex, itemMarket, marketRules } from './market-data.js';
 import { questStanding, traderProgressionData } from './trader-data.js';
 export { enrichDiscountHistory, loadPriceHistory } from './market-history.js';
 import { withTaskCatalog } from './task-catalog.js';
-import { outdatedQuestVersion } from './quest-retirements.js';
+import { outdatedQuestVersion, retirementApplies } from './quest-retirements.js';
 import { hideoutSource, normalizeHideout, withHideoutCatalog } from './hideout-data.js';
 import { missingGateFields, objectiveFacts, questFacts } from './quest-objectives.js';
 import storyReference from './story-chapters.json' with { type: 'json' };
 
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
-const QUEST_SCHEMA = 4;
+const QUEST_SCHEMA = 5;
 export const MARKET_SCHEMA = 6;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
@@ -54,7 +54,7 @@ function activeSeason(season) {
 
 export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
   const prefix = FEED_ROOT + providerMode(mode) + '/';
-  const endpoints = mode === 'seasonal' ? [...FEEDS, 'season', 'season_en','barters'] : [...FEEDS,'barters'];
+  const endpoints = mode === 'seasonal' ? [...FEEDS, 'season_en','barters'] : [...FEEDS,'barters'];
   async function getFeed(name) {
     const response = await fetcher(prefix + name, {
       cache: 'no-cache',
@@ -65,14 +65,22 @@ export async function fetchFeeds(fetcher = fetch, mode = 'regular') {
     if (!data || !Object.keys(data).length) throw new Error('Tarkov.dev returned an empty ' + name + ' feed.');
     return { name, data, modified: response.headers.get('last-modified') };
   }
+  // A rollover can happen while the independent catalogues download.
+  const before = mode === 'seasonal' ? seasonSchedule((await getFeed('season')).data) : null;
+  if (mode === 'seasonal' && !activeSeason(before)) throw new Error('Waiting for the next active season.');
   // Missing barter data only prevents attaching supplemental quest unlocks to
   // cash purchases; the rest of the mode's market and journal still work.
   const values = await Promise.all(endpoints.map(name => name === 'barters'
     ? getFeed(name).catch(() => ({name,data:null})) : getFeed(name)));
   const feeds = Object.fromEntries(values.map(({ name, data }) => [name, data]));
-  if (mode === 'seasonal') feeds.season = seasonSchedule(feeds.season);
-  if (mode === 'seasonal' && (!activeSeason(feeds.season) || !feeds.season_en[feeds.season.name])) {
-    throw new Error('Current season metadata is unavailable.');
+  if (mode === 'seasonal') {
+    const after = seasonSchedule((await getFeed('season')).data);
+    if (!activeSeason(after) || after.id !== before.id || after.start !== before.start || !feeds.season_en[after.name]) {
+      throw new Error('Season changed while loading the catalogues.');
+    }
+    const predatesSeason = values.some(feed => ['tasks', 'items'].includes(feed.name) && Date.parse(feed.modified) + 999 < after.start);
+    if (predatesSeason) throw new Error('Waiting for this season’s quest and item catalogues.');
+    feeds.season = after;
   }
   const sourceTime = values.find(feed => feed.name === 'items').modified;
   const modified = name => {
@@ -88,7 +96,7 @@ function normalizeItems(feeds, traderNames, bundled, mode) {
   const { items, handbookCategories, itemCategories, fleaMarket } = feeds.items;
   const language = feeds.items_en;
   const rules = marketRules(fleaMarket);
-  const access = cashRewardIndex(feeds.tasks.tasks,feeds.barters,mode);
+  const access = cashRewardIndex(feeds.tasks.tasks,feeds.barters,mode,feeds.season?.id);
   return Object.values(items).map(raw => {
     const category = handbookCategories[raw.handbookCategories?.[0]] || itemCategories[raw.categories?.[0]];
     const name = localize(language, raw.name, title(raw.normalizedName));
@@ -310,7 +318,7 @@ async function withCatalogs(data) {
   // An older cache (or a regressed upstream release) can still serve the old
   // numbered tasks under IDs now used for different objectives. Keep the rest
   // of that feed, and recover just those definitions from the same-mode bundle.
-  if (data.quests.some(outdatedQuestVersion)) {
+  if (retirementApplies(data.source.mode, data.source.season?.id) && data.quests.some(outdatedQuestVersion)) {
     const snapshot = await bundledData(data.source.mode).catch(() => null);
     if (snapshot && (data.source.mode !== 'seasonal' || data.source.season?.id === snapshot.source.season?.id)) {
       const current = new Map(snapshot.quests.filter(q => !outdatedQuestVersion(q)).map(q => [q.id, q]));
@@ -343,6 +351,8 @@ export function refreshData(current, { force = false } = {}) {
   ]).then(async ([raw, reference]) => {
     const next = normalizeFeeds(raw, reference, current.source.bundledImages);
     if (!validData(next, mode)) throw new Error('The feed is incomplete.');
+    if (mode === 'seasonal' && current.source.season?.id !== next.source.season.id
+      && current.source.season?.start >= next.source.season.start) throw new Error('Older season feed received.');
     if (mode !== 'seasonal' || next.source.season.id === current.source.season?.id) {
       next.priceHistory = current.priceHistory || {};
     }

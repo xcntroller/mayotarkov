@@ -103,11 +103,18 @@ async function main() {
   const file = name => new URL('../public/data/' + name,import.meta.url);
   const atlas = Object.fromEntries(await Promise.all(Object.keys(MODES).map(async mode =>
     [mode,JSON.parse(await readFile(file(questMapFile(mode)), 'utf8'))])));
+  const seasonURL = 'https://json.tarkov.dev/pvp-season/season';
+  const checkSeason = async () => {
+    const season = (await input('season', seasonURL)).data;
+    if (!season?.id || season.id !== atlas.seasonal.seasonId) throw Error('Seasonal spawn feed and quest atlas must belong to the same season.');
+  };
+  await checkSeason();
   const [config,folders,feeds] = await Promise.all([
     input('config',atlas.regular.configUrl),
     Promise.all([...new Set(Object.values(mapDirectories))].map(async dir => [dir,await input(dir,archive + dir + '/base.json')])),
     Promise.all(Object.keys(MODES).map(async mode => [mode,await input(mode,'https://json.tarkov.dev/' + providerMode(mode) + '/maps')])),
   ]);
+  await checkSeason();
   const legacy = Object.fromEntries(folders);
   const output = {source:{revision,locationPath,configUrl:atlas.regular.configUrl},variants:{},modes:{},records:{}};
   for (const [mode,feed] of feeds) {

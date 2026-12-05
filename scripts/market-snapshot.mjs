@@ -60,7 +60,7 @@ async function updateMarket(mode, localDir) {
   if (mode === 'seasonal') snapshot.source.season = seasonSchedule({ ...snapshot.source.season, end: input.season.end });
   const traderNames = Object.fromEntries(Object.values(input.traders).map(row => [row.id,input.traders_en[row.name]]));
   snapshot.fleaMarket = marketRules(input.items.fleaMarket);
-  const access = cashRewardIndex(input.tasks.tasks,input.barters,mode);
+  const access = cashRewardIndex(input.tasks.tasks,input.barters,mode,input.season?.id);
   for (const item of snapshot.items) {
     const row = input.items.items[item.id];
     if (!row) throw new Error('Missing native item: ' + item.id);

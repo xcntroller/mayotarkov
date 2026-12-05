@@ -4,6 +4,7 @@
     "name": "Halloween 2026",
     "startsAt": "2026-10-29",
     "endsAt": "2026-11-24",
+    "seasonIds": ["69e232a764dfe95549003f0f"],
     "modes": [
       "regular",
       "pve",
@@ -959,6 +960,7 @@
     "startsAt": "2026-09-08",
     "endsAt": null,
     "verifiedEndedAt": "2026-10-30T08:12:10.296Z",
+    "seasonIds": ["69e232a764dfe95549003f0f"],
     "modes": [
       "regular",
       "pve",

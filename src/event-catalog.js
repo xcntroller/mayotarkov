@@ -53,7 +53,8 @@ function mergeRules(providerRules, archivedRules, journalId) {
 }
 
 export function withEventCatalog(data, records = reference) {
-  const relevant = records.filter(event => event.modes.includes(data.source.mode));
+  const relevant = records.filter(event => event.modes.includes(data.source.mode)
+    && (data.source.mode !== 'seasonal' || !event.seasonIds || event.seasonIds.includes(data.source.season?.id)));
   const native = new Map(data.quests.filter(q => q.kind !== 'event').map(q => [q.id, q]));
   const pictures = new Map(data.quests.filter(q => q.traderImage).map(q => [q.trader, q.traderImage]));
   const occurrences = new Map();

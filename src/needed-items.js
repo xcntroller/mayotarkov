@@ -53,7 +53,7 @@ function currentView(ctx) {
   return view;
 }
 
-function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
+function questScope(quest, state, statuses, mode, eod, byId, storySupported, seasonId) {
   if (['complete','failed'].includes(statuses.get(quest.id))) return null;
   const faction = ['USEC','BEAR'].includes(quest.faction) ? quest.faction : '';
   if (faction && state.faction && faction !== state.faction) return null;
@@ -77,12 +77,12 @@ function questScope(quest, state, statuses, mode, eod, byId, storySupported) {
     }
   }
   if (faction && !state.faction && statuses.get(quest.id) !== 'active') return faction + ' only';
-  if (statuses.get(quest.id) !== 'active' && excludes.some(g => !retiredQuestIds(mode).has(g.id) && !['complete','failed'].includes(statuses.get(g.id)))) return 'Alternative quest route';
+  if (statuses.get(quest.id) !== 'active' && excludes.some(g => !retiredQuestIds(mode,seasonId).has(g.id) && !['complete','failed'].includes(statuses.get(g.id)))) return 'Alternative quest route';
   return editionRule;
 }
 
 // A later task can depend on one exclusive handover several quests back in the chain.
-export function questScopes(quests, state, statuses, mode, storySeasonVerified = false, availability) {
+export function questScopes(quests, state, statuses, mode, storySeasonVerified = false, availability, seasonId) {
   const storySupported = mode === 'regular' || mode === 'pve' || mode === 'seasonal' && storySeasonVerified;
   const byId = new Map(quests.map(q => [q.id,q]));
   const { value:eod } = eodQuestEntitlement(state,byId,statuses,mode);
@@ -92,7 +92,7 @@ export function questScopes(quests, state, statuses, mode, storySeasonVerified =
     if (visiting.has(quest.id)) return '';
     visiting.add(quest.id);
     let label = ['failed','unavailable'].includes(availability?.get(quest.id)?.status) ? null
-      : questScope(quest,state,statuses,mode,eod,byId,storySupported);
+      : questScope(quest,state,statuses,mode,eod,byId,storySupported,seasonId);
     if (label !== null && statuses.get(quest.id) !== 'active') {
       for (const gate of quest.requirements || []) {
         const prerequisite = byId.get(gate.id);
@@ -200,7 +200,7 @@ export function collectNeededItems(data, state, now = Date.now(), availability =
       }
     }
   }
-  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular',data.storySeasonVerified,availability);
+  const scopes = questScopes(quests,state,statuses,data.source?.mode || 'regular',data.storySeasonVerified,availability,data.source?.season?.id);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null) continue;

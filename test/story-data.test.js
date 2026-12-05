@@ -129,3 +129,16 @@ test('future seasons can browse chapters while campaign access and season-specif
   assert.ok(ticket.objectives.length);
   assert.ok(!ticket.objectives.some(o => o.seasonIds && !o.seasonIds.includes('next-season')));
 });
+
+test('a new seasonal roster preserves returning tasks and withholds previous-season supplements', () => {
+  const previous = snapshots.seasonal;
+  const retiredId = [...retiredQuestIds('seasonal')][0];
+  const sample = previous.quests[0];
+  const returned = {...sample,id:retiredId,slug:'returned-offer',name:'Returning offer'};
+  const data = withTaskCatalog({...previous,quests:[returned],source:{...previous.source,
+    season:{id:'next-season',start:previous.source.season.end,end:previous.source.season.end+86400000}}},reference);
+  assert.ok(data.quests.some(q => q.id === retiredId));
+  assert.deepEqual(data.retiredQuestHistory,{});
+  assert.ok(!data.quests.some(q => q.supplement === 'lightkeeper'));
+  assert.ok(!data.events.some(event => event.id === 'halloween-2026'));
+});

@@ -76,7 +76,7 @@ function indexClaims(data,state,now,items,availability,recorded) {
   // An access key can be shared by a squad or used for several doors. A listed
   // lock is a reason to consider a key, not another consumable hand-in.
   const quests = (data.quests || []).filter(quest => currentQuest(quest,data,now));
-  const scopes = questScopes(quests,state,recorded,mode,data.storySeasonVerified,availability);
+  const scopes = questScopes(quests,state,recorded,mode,data.storySeasonVerified,availability,data.source?.season?.id);
   for (const quest of quests) {
     const scope = scopes.get(quest.id);
     if (scope === null || !inMode(quest)) continue;
@@ -159,7 +159,7 @@ function bestPayout(item, traders, market, recorded) {
   let best = null;
   for (const offer of item.sellOffers || []) {
     if (!offer.traderId || !positive(offer.price) || !positive(offer.nativePrice) || !['RUB','USD','EUR'].includes(offer.currency)) continue;
-    if (!market.finaleFeed && (!traders?.get(offer.traderId)?.accessible || offer.taskUnlock && (retiredUnlockNotice(offer.taskUnlock,market.source.mode) || recorded.get(offer.taskUnlock) !== 'complete'))) continue;
+    if (!market.finaleFeed && (!traders?.get(offer.traderId)?.accessible || offer.taskUnlock && (retiredUnlockNotice(offer.taskUnlock,market.source.mode,market.source.season?.id) || recorded.get(offer.taskUnlock) !== 'complete'))) continue;
     if (!best || offer.price > best.net || offer.price === best.net && offer.currency === 'RUB') {
       best={vendor:offer.vendor,net:offer.price,currency:offer.currency,nativePrice:offer.nativePrice,quotedAt:market.source.updatedAt || null};
     }

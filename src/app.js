@@ -1,3 +1,4 @@
+import { refreshSweepClocks } from './sweep-clock.js';
 import { normalizeWatchTargets } from './flea-targets.js';
 import { characterKey as storedCharacterKey, isBackupKey, profilePrefix, readBackup } from './profile-backup.js';
 import { createHostedProfile } from './hosted-profile.js';
@@ -609,8 +610,10 @@ function renderShell() {
   setNav(false);
 }
 function drawClock() {
-  const times = clockTimes().map(c => `<span>${icon(c.icon,15)}${c.time}</span>`).join('');
+  const now = Date.now();
+  const times = clockTimes(now).map(c => `<span>${icon(c.icon,15)}${c.time}</span>`).join('');
   for (const node of document.querySelectorAll('.clock-times')) node.innerHTML = times;
+  refreshSweepClocks(document,now);
 }
 function renderPage() {
   if (!content) return;

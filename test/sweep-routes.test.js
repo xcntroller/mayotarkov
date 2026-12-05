@@ -42,6 +42,12 @@ test('real PvE guard protection and boss-hunting are separately selectable, whil
   const selected = root.querySelector('[data-sweep-route][aria-pressed=true]');
   assert.equal(win.document.activeElement,selected);
   assert.match(root.querySelector('.sw-caution').textContent,/Quests at risk/);
+  let checklist;
+  t.mock.method(win.navigator.clipboard,'writeText',async value=>{checklist=value;});
+  root.querySelector('[data-copy-raid-checklist]').click();
+  await Promise.resolve();
+  assert.match(checklist,/Hitting Kaban \/ Kollontay on Streets of Tarkov may fail Create a Distraction/);
+  assert.match(checklist,/The Huntsman Path - Crooked Cop/);
   root.querySelector('[data-save-raid-plan]').click();
   assert.deepEqual(new Set(rowNames(saved[0])),new Set(names.slice(1)));
   assert.deepEqual(ctx.state.activeQuests,quests.map(q => q.id));

@@ -169,3 +169,54 @@ test('the keyring filter preserves documented outdoor loot alternatives and does
   assert.deepEqual(result.keyBlocked.map(r=>r.o.id),['use']);
   assert.deepEqual(result.plans.map(p=>p.map),['Streets of Tarkov']);
 });
+
+test('copy uses the displayed map, outstanding quantities, compatible gear and door alternatives; clipboard denial leaves selectable text', async t => {
+  const placing = objective('plant',{time:{from:22,to:6},wearingGroups:[['rig','hat'],['vest']],notWearingIds:['badge']},
+    {type:'plantItem',description:'Place the beacons',count:3,itemNeeds:[
+      {role:'plant',itemIds:['beacon'],count:3,foundInRaid:true},
+      {role:'bring',itemIds:['east','no-data-a','no-data-b','no-data-c'],questItemName:'Unlisted pass',count:1},
+    ]});
+  const q = quest('Survey',[placing,objective('inspect',{keyGroups:[['east','west']]}, {description:'Inspect the bunkhouse'})]);
+  const other = quest('Cargo',[objective('parcel',{}, {maps:['Customs'],description:'Retrieve the parcel'})]);
+  const ctx=profile([q,other],{Survey:'available'},{name:'Private name',objectiveCounts:{Survey:{plant:1}}});
+  ctx.mode='seasonal';
+  ctx.data.source={mode:'seasonal',season:{id:'copy-fixture'}};
+  ctx.data.items=Object.entries({rig:'Rig',hat:'Hat',vest:'Vest',badge:'Badge',beacon:'Beacon',east:'East key',west:'West key'}).map(([id,name])=>({id,name}));
+  const win=new Window(),root=win.document.body;
+  t.after(()=>win.happyDOM.close());
+  t.mock.method(globalThis,'fetch',async()=>({ok:false}));
+  let copied,blocked=false;
+  t.mock.method(win.navigator.clipboard,'writeText',async value=>{if (blocked) throw Error('Permission denied'); copied=value;});
+  ctx.rerender=()=>{root.innerHTML=renderSweep(ctx);bindSweep(ctx,root);};
+  ctx.rerender();
+  const copy=async()=>{root.querySelector('[data-copy-raid-checklist]').click();await Promise.resolve();};
+  await copy();
+  assert.match(copied,/^Woods · PMC sweep/);
+  assert.match(copied,/22:00–06:00/);
+  assert.match(copied,/2 × Beacon — Found in raid required/);
+  assert.match(copied,/East key or West key/);
+  assert.match(copied,/1 × East key or Unlisted pass/);
+  assert.match(copied,/Hat \+ Rig or Vest|Vest or Hat \+ Rig/);
+  assert.match(copied,/Equipment exclusions[\s\S]*Badge/);
+  assert.match(copied,/Accept from Prapor before the raid/);
+  assert.match(copied,/Place the beacons — 2 remaining/);
+  assert.doesNotMatch(copied,/Private name|Cargo|Retrieve the parcel|Access guide/);
+  assert.match(root.querySelector('[data-sweep-copy-status]').textContent,/copied/);
+  root.querySelector('[data-sweep-alternative="Customs"]').click();
+  blocked=true;
+  await copy();
+  const field=root.querySelector('[data-sweep-manual-copy] textarea');
+  assert.equal(field.closest('label').hidden,false);
+  assert.equal(win.document.activeElement,field);
+  assert.equal(field.selectionEnd,field.value.length);
+  assert.match(field.value,/^Customs · PMC sweep[\s\S]*Retrieve the parcel/);
+  assert.doesNotMatch(field.value,/Beacon|Survey|Private name/);
+  const manual=field.value;
+  blocked=false;
+  await copy();
+  assert.equal(copied,manual);
+  assert.equal(field.closest('label').hidden,true);
+  ctx.readOnly=true;
+  ctx.rerender();
+  assert.equal(root.querySelector('[data-copy-raid-checklist]'),null);
+});

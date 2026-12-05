@@ -31,14 +31,16 @@ def check_stack(compose, port, ca, version):
             assert reply.status == status, (method, path, reply.status)
             return raw, reply.headers
 
-    for attempt in range(30):
-        try:
-            html, headers = request("GET", "/")
-            break
-        except (OSError, AssertionError, http.client.HTTPException):
-            if attempt == 29:
-                raise
-            time.sleep(1)
+    def wait_for_https():
+        for attempt in range(30):
+            try:
+                return request("GET", "/")
+            except (OSError, AssertionError, http.client.HTTPException):
+                if attempt == 29:
+                    raise
+                time.sleep(1)
+
+    html, headers = wait_for_https()
     assert f'name="application-version" content="{version}"'.encode() in html
     assert headers["X-Content-Type-Options"] == "nosniff"
     request("GET", "/api/v2/profile", status=401)
@@ -61,6 +63,7 @@ def check_stack(compose, port, ca, version):
     compose("up", "-d", "--no-build", "--pull", "never")
     compose("cp", "https:/certs/root.crt", str(ca))
     assert ca.read_bytes() == initial_ca
+    wait_for_https()
     raw, _ = request("GET", "/api/v2/profile", cookie=cookie)
     assert json.loads(raw)["profile"] == profile
     compose("exec", "-T", "journal", "python", "-m", "server.app", "rotate-key",

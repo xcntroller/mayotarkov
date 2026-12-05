@@ -4,10 +4,10 @@ The host runs the website, profile history and companion API on a Raspberry Pi 5
 
 ## Start the host
 
-1. Install Docker Engine with the Compose plugin on 64-bit Raspberry Pi OS or x86-64 Linux. Put the release's `compose.yaml` and the matching image archive in a dedicated directory. To build from source, clone the repository instead and check out the release tag. Use an SSD or persistent volume with room for images and backups. [Latest release](https://github.com/xcntroller/mayotarkov/releases/latest)
+1. Install Docker Engine with the Compose plugin on 64-bit Raspberry Pi OS or x86-64 Linux. Put the release's `compose.yaml`, `SHA256SUMS`, and the matching image archive in a dedicated directory. To build from source, clone the repository instead and check out the release tag. Use an SSD or persistent volume with room for images and backups. [Latest release](https://github.com/xcntroller/mayotarkov/releases/latest)
 2. Pick the name the browser and the gaming PC will use. The default is `mayotarkov.local`. Configure local DNS, your router or the clients’ hosts files to resolve it to the Pi. To use a different name, set `MAYOTARKOV_HOST=journal.example.internal` in a `.env` next to `compose.yaml`. Use the same name every time.
 3. Check the files with `sha256sum --ignore-missing --check SHA256SUMS`, then load the image archive with `docker load -i mayotarkov-linux-arm64.tar.gz` (use `mayotarkov-linux-amd64.tar.gz` on x86-64). Run `docker compose up -d --no-build --pull never` in the same directory. From a source checkout, use `docker compose up -d --build`. The stack publishes HTTPS on port 443. The application image serves prebuilt files and uses Python’s standard library and SQLite.
-4. Copy the host’s **public** local certificate authority and trust it on each client. In the repository on the Pi, run the first command below. Transfer `mayotarkov-ca.crt` to Windows over a trusted channel, confirm its SHA-256 fingerprint on both devices, then run the last command in PowerShell. Use your OS trust settings on other devices. Keep the CA private key on the host.
+4. Copy the host’s **public** local certificate authority and trust it on each client. Run the first two commands below from the Compose directory. Transfer `mayotarkov-ca.crt` to Windows over a trusted channel, confirm its SHA-256 fingerprint on both devices, then run the last command in PowerShell. Use your OS trust settings on other devices. Keep the CA private key on the host.
 
    ```sh
    docker compose cp https:/certs/root.crt mayotarkov-ca.crt

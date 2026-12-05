@@ -224,6 +224,10 @@ export function normalizeCrafts(feeds, items) {
       duration: recipe.duration, count, cost, revenue, profit,
       profitPerHour: profit != null && positive(recipe.duration) ? Math.round(profit * 3600 / recipe.duration) : null,
       saleVendor: fleaSale > traderSale ? 'Flea market' : trader?.vendor || null, inputs,
+      // A chain cannot satisfy quest-inventory or undocumented special item requirements.
+      chainRestricted: !Array.isArray(recipe.requiredQuestItems) || recipe.requiredQuestItems.length > 0 ||
+        recipe.requiredItems.some(row => Object.keys(row.attributes || {}).some(key => key !== 'tool')) ||
+        Object.keys(recipe.productItem.attributes || {}).length > 0,
       taskUnlock: recipe.taskUnlock || null, ...requirements.get(recipe.id),
     }];
   });

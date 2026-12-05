@@ -16,7 +16,7 @@ function validDate(market, stamp) {
     (!market.kord || (date >= KORD_FINALE_START) === market.finaleFeed && date < KORD_FINALE_END);
 }
 
-function directQuotes(ctx, item, quantity, env) {
+export function directQuotes(ctx, item, quantity, env) {
   const market = env.market, options = [];
   if (market.modeMismatch || market.closed) return [];
   if (market.kord && market.finaleActive !== market.finaleFeed) return [];
@@ -40,15 +40,21 @@ function directQuotes(ctx, item, quantity, env) {
   return options.filter(quote=>positiveInt(quote.total)).sort((a,b)=>Number(Boolean(a.gates.length))-Number(Boolean(b.gates.length)) || a.total-b.total);
 }
 
+export function purchaseEnvironment(ctx, now = Date.now()) {
+  const mode = ctx.mode || ctx.data.source?.mode;
+  const market = marketState({mode,data:ctx.data,state:ctx.state,readOnly:ctx.readOnly},now);
+  return {market,traders:ctx.traderProgress,shopRewards:ctx.shopRewards,availability:ctx.availability,
+    recorded:recordedQuestStates(ctx.state,ctx.data.quests || []),
+    quests:new Map((ctx.data.quests || []).map(q=>[q.id,q.name]))};
+}
+
 // This compares acquisition costs for the complete purchase. Ingredients use
 // only accessible direct quotes; no recursive barter, stock inference or sale
 // of leftovers is assumed. Repeated ingredients share a single quantity cap.
 export function purchaseComparison(ctx,item,now = Date.now()) {
+  const env = purchaseEnvironment(ctx,now);
+  const {market} = env;
   const mode = ctx.mode || ctx.data.source?.mode;
-  const market = marketState({mode,data:ctx.data,state:ctx.state,readOnly:ctx.readOnly},now);
-  const env = {market,traders:ctx.traderProgress,shopRewards:ctx.shopRewards,availability:ctx.availability,
-    recorded:recordedQuestStates(ctx.state,ctx.data.quests || []),
-    quests:new Map((ctx.data.quests || []).map(q=>[q.id,q.name]))};
   const direct = directQuotes(ctx,item,1,env);
   const source = ctx.data.barterSource;
   const known = Array.isArray(ctx.data.barters) && source?.mode === mode && validDate(market,source.updatedAt) &&

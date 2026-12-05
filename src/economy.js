@@ -1,3 +1,4 @@
+import { renderCraftChain } from './craft-chain-view.js';
 import { renderPurchaseComparison } from './purchase-comparison-view.js';
 import { dailyListingRanges, loadPriceHistory } from './market-history.js';
 import { setItemWatched, setWatchTarget, watchTargetObservation } from './flea-targets.js';
@@ -293,7 +294,8 @@ function craftDetail(ctx, c, gates) {
       <div class="ec-ingredient"><span>Sale proceeds${c.saleVendor ? ` · ${ctx.esc(c.saleVendor)}` : ''}</span><strong class="mono">${money(ctx, c.revenue)}</strong></div>
       <p class="ec-note">${ctx.esc(c.station)} · Level ${ctx.esc(c.level ?? '—')}</p><p class="ec-note">${gates.length ? gates.map(ctx.esc).join('<br>') : 'Your character has unlocked this recipe.'}</p>
       <p class="ec-note">Ingredient cost uses the lowest quoted purchase offer. Sale proceeds use the better trader payout or flea sale after the base fee. Trader unlocks may apply. Fuel, reusable tools and skill or Intelligence Center bonuses are excluded.</p>
-      <button class="ec-source" type="button" data-ec-item="${ctx.esc(c.itemId)}">View output item</button></section></div>`;
+      <button class="ec-source" type="button" data-ec-item="${ctx.esc(c.itemId)}">View output item</button></section>
+    <details class="ec-chain" data-craft-chain="${ctx.esc(c.id)}"><summary>Craft intermediate ingredients</summary><div data-craft-chain-result></div></details></div>`;
 }
 
 const craftPercent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
@@ -366,6 +368,14 @@ function bindCrafts(ctx, container, opts) {
     filters.crafts.page = 0;
     container.querySelector('[data-ec-results]').innerHTML = craftResults(ctx);
   }, opts);
+  container.addEventListener('toggle', event => {
+    const disclosure = event.target;
+    if (!disclosure.matches('[data-craft-chain]') || !disclosure.open || disclosure.dataset.loaded) return;
+    const recipe = ctx.data.crafts.find(c => c.id === disclosure.dataset.craftChain);
+    if (!recipe) return;
+    disclosure.querySelector('[data-craft-chain-result]').innerHTML = renderCraftChain(ctx,recipe);
+    disclosure.dataset.loaded = 'true';
+  }, {...opts,capture:true});
   container.addEventListener('click', event => {
     const button = event.target.closest('[data-craft-detail]');
     if (!button || !container.contains(button)) return;

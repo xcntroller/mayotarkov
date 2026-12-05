@@ -8,7 +8,7 @@ import { questAvailability } from './availability.js';
 import { calibrateTraderMeasurements, initializeTraderCalibrations, questStandingTotals, traderProgress } from './quest-milestones.js';
 import { KORD_FINALE_END, KORD_FINALE_START, KORD_FINALE_URL, KORD_SEASON_ID, MODES, providerMode } from './modes.js';
 import { loadData, refreshData } from './data.js';
-import { renderProgress, bindProgress, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
+import { renderProgress, bindProgress, refreshSkillEditor, focusQuest, focusSkill, renderRetiredQuest } from './progress.js';
 import { renderEconomy, bindEconomy, renderItem } from './economy.js';
 import { renderStonks, bindStonks, preserveStonksResults } from './stonks.js';
 import { renderBuilds, bindBuilds } from './builds.js';
@@ -406,9 +406,10 @@ function saveChange(previous,patch,traderMeasurements) {
   if (['activeQuests','failedQuests','completedQuests','completedObjectives','traderLevels','traderStanding','level','confirmedGates'].some(key => Object.hasOwn(patch,key))) {
     state.raidReport = updateRaidReport(data,latest,state,'journal');
   }
-  saveProfile();
+  saveProfile(Object.keys(patch).length === 1 && Object.hasOwn(patch,'skillLevels'));
 }
-function saveProfile() {
+function saveProfile(onlySkillLevels = false) {
+  const previouslyFailed = storageFailed;
   try {
     localStorage.setItem(storageKey,JSON.stringify(state));
     unsavedProfiles.delete(storageKey);
@@ -418,7 +419,7 @@ function saveProfile() {
     storageFailed = true;
   }
   companionBridge.queue();
-  renderPage();
+  if (!onlySkillLevels || currentRoute !== 'skills' || previouslyFailed !== storageFailed || !refreshSkillEditor(context(),content)) renderPage();
   if (dialog.open && overlay === 'item') fillItem();
 }
 async function recordShoppingBuild(pin) {

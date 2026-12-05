@@ -5,10 +5,11 @@ const PAGE_SIZE = 24;
 const ELITE_LEVEL = 51;
 
 function initialFilters() {
-  return { query: '', scope: 'all', group: '', expanded: '', first: '', limit: PAGE_SIZE };
+  return { query: '', scope: 'all', group: '', expanded: '', openingLevel: null, character: '', first: '', limit: PAGE_SIZE };
 }
 
 const skillFilters = initialFilters();
+const mountedEditors = new WeakMap();
 
 export function focusSkill(id) {
   Object.assign(skillFilters, initialFilters(), { expanded: id, first: id });
@@ -76,16 +77,18 @@ function renderSkill(ctx, skill) {
 
 function rowsFor(ctx) {
   const { data, state } = ctx;
-  const { group, scope, query, first } = skillFilters;
+  const { group, scope, query, first, expanded, openingLevel, character } = skillFilters;
+  // Keep the open row in its original rank and scope until the editor closes.
+  const rank = id => id === expanded && character === ctx.characterKey && openingLevel !== null ? openingLevel : levelOf(state, id);
   const term = query.trim().toLowerCase();
   return (data.skills || []).filter(row => {
     if (group && group !== row.category) return false;
-    const level = levelOf(state, row.id);
+    const level = rank(row.id);
     if (scope === 'started' && (!level || level === ELITE_LEVEL)) return false;
     if (scope === 'elite' && level < ELITE_LEVEL) return false;
     return !term || [row.name, row.category, ...(row.effects || [])].join(' ').toLowerCase().includes(term);
   }).sort((a, b) => Number(b.id === first) - Number(a.id === first)
-    || levelOf(state, b.id) - levelOf(state, a.id) || a.name.localeCompare(b.name));
+    || rank(b.id) - rank(a.id) || a.name.localeCompare(b.name));
 }
 
 function resultMarkup(ctx) {
@@ -99,12 +102,26 @@ function resultMarkup(ctx) {
     ${page.length < rows.length ? `<div class="progress-pagination"><span>${page.length} of ${rows.length} skills</span><button type="button" class="btn" data-more>Show more</button></div>` : ''}`;
 }
 
+function skillScopes(rows, state) {
+  const started = rows.filter(row => levelOf(state, row.id) > 0 && levelOf(state, row.id) < ELITE_LEVEL).length;
+  const elite = rows.filter(row => levelOf(state, row.id) === ELITE_LEVEL).length;
+  return [['all', 'All skills', rows.length], ['started', 'In progress', started], ['elite', 'Elite', elite]];
+}
+
+export function refreshSkillEditor(ctx, container) {
+  return mountedEditors.get(container.querySelector('.progress-page'))?.(ctx) ?? false;
+}
+
 export function renderProgress(ctx) {
   if (ctx.route === 'quests') return renderQuests(ctx);
   const { state, data, esc } = ctx;
+  if (skillFilters.expanded && (skillFilters.openingLevel === null || skillFilters.character !== ctx.characterKey)) {
+    skillFilters.openingLevel = levelOf(state, skillFilters.expanded);
+    skillFilters.character = ctx.characterKey;
+  }
   const rows = data.skills || [];
   const groups = uniqueGroups(rows, 'category');
-  const tabs = [['all', 'All skills', rows.length], ['started', 'In progress', rows.filter(row => levelOf(state, row.id) > 0 && levelOf(state, row.id) < ELITE_LEVEL).length], ['elite', 'Elite', rows.filter(row => levelOf(state, row.id) === ELITE_LEVEL).length]];
+  const tabs = skillScopes(rows, state);
   return `<section class="progress-page"><header class="page-heading progress-heading"><h1>Skills</h1></header>
     <div class="progress-panel"><div class="progress-controls"><div class="progress-scopes" role="group" aria-label="Skills status">${tabs.map(([key, label, count]) => actionsTab(ctx, skillFilters, key, label, count)).join('')}</div>
     <div class="progress-toolbar"><label class="progress-search">${ctx.icon('search', 17)}<input type="search" aria-label="Search skills" placeholder="Search skills…" value="${esc(skillFilters.query)}" data-search></label>
@@ -117,19 +134,45 @@ export function bindProgress(ctx, container) {
   const page = container.querySelector('.progress-page');
   if (!page) return;
   const filters = skillFilters;
-  const { state } = ctx;
+  // Keep the native input and buttons mounted while a character save updates their
+  // values. Replacing them during blur interrupts the next click or Tab.
+  mountedEditors.set(page, next => {
+    const input = page.querySelector('[data-skill-level]');
+    if (!input || ctx.characterKey !== next.characterKey || ctx.data !== next.data || ctx.readOnly !== next.readOnly) return false;
+    const id = input.dataset.skillLevel;
+    const changedElsewhere = Object.keys({...ctx.state.skillLevels, ...next.state.skillLevels})
+      .some(other => other !== id && levelOf(ctx.state, other) !== levelOf(next.state, other));
+    if (changedElsewhere) return false;
+    ctx = next;
+    const level = levelOf(ctx.state, id);
+    const row = input.closest('.progress-record');
+    const badge = row.querySelector('.progress-skill-level');
+    badge.textContent = level === ELITE_LEVEL ? 'Elite' : `Level ${level}`;
+    badge.classList.toggle('is-elite', level === ELITE_LEVEL);
+    const focused = page.ownerDocument.activeElement;
+    input.value = input.defaultValue = String(level);
+    row.querySelector('[data-step="-1"]').disabled = level === 0;
+    row.querySelector('[data-step="1"]').disabled = level === ELITE_LEVEL;
+    if (focused?.disabled && row.contains(focused)) input.focus({preventScroll: true});
+    for (const [scope,, count] of skillScopes(ctx.data.skills || [], ctx.state)) {
+      page.querySelector(`[data-scope="${scope}"] span`).textContent = count;
+    }
+    return true;
+  });
 
   function redrawResults() {
     page.querySelector('[data-progress-results]').innerHTML = resultMarkup(ctx);
   }
 
-  function setLevel(id, value) {
-    if (!Number.isFinite(value)) return;
-    const level = Math.max(0, Math.min(ELITE_LEVEL, Math.trunc(value)));
-    const skillLevels = { ...state.skillLevels };
-    if (level) skillLevels[id] = level;
-    else delete skillLevels[id];
-    ctx.update({ skillLevels });
+  function setLevel(id, value, relative = false) {
+    ctx.update(latest => {
+      const current = levelOf(latest, id);
+      const level = Math.max(0, Math.min(ELITE_LEVEL, Math.trunc(relative ? current + value : value)));
+      const skillLevels = { ...latest.skillLevels };
+      if (level) skillLevels[id] = level;
+      else delete skillLevels[id];
+      return {skillLevels};
+    });
   }
 
   page.addEventListener('error', event => {
@@ -138,6 +181,8 @@ export function bindProgress(ctx, container) {
   page.addEventListener('input', event => {
     if (!event.target.matches('[data-search]')) return;
     filters.query = event.target.value;
+    filters.expanded = '';
+    filters.openingLevel = null;
     filters.first = '';
     filters.limit = PAGE_SIZE;
     redrawResults();
@@ -147,12 +192,14 @@ export function bindProgress(ctx, container) {
     if (el.disabled) return;
     if (el.matches('[data-group]')) {
       filters.group = el.value;
+      filters.expanded = '';
+      filters.openingLevel = null;
       filters.first = '';
       filters.limit = PAGE_SIZE;
       redrawResults();
     } else if (el.matches('[data-skill-level]')) {
       if (!el.value || !Number.isFinite(el.valueAsNumber)) {
-        el.value = levelOf(state, el.dataset.skillLevel);
+        el.value = levelOf(ctx.state, el.dataset.skillLevel);
         return;
       }
       setLevel(el.dataset.skillLevel, el.valueAsNumber);
@@ -164,17 +211,19 @@ export function bindProgress(ctx, container) {
     const action = el.dataset;
     if ('expand' in action) {
       filters.expanded = filters.expanded === action.expand ? '' : action.expand;
+      filters.openingLevel = filters.expanded ? levelOf(ctx.state, filters.expanded) : null;
+      filters.character = ctx.characterKey;
       redrawResults();
       page.querySelector(`[data-expand="${CSS.escape(action.expand)}"]`)?.focus({ preventScroll: true });
     } else if ('scope' in action || 'reset' in action) {
       if ('reset' in action) Object.assign(filters, initialFilters());
-      else Object.assign(filters, { scope: action.scope, first: '', limit: PAGE_SIZE });
+      else Object.assign(filters, { scope: action.scope, expanded: '', openingLevel: null, first: '', limit: PAGE_SIZE });
       ctx.rerender();
     } else if ('more' in action) {
       filters.limit += PAGE_SIZE;
       redrawResults();
     } else if ('step' in action) {
-      setLevel(action.skill, levelOf(state, action.skill) + Number(action.step));
+      setLevel(action.skill, Number(action.step), true);
     }
   });
 }

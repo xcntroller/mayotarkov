@@ -490,6 +490,45 @@ test('record a skill level and restore it from the serialized profile', async t 
   assert.equal(reset.get('[data-skill-level="Endurance"]').value, '0');
 });
 
+test('editing a skill preserves its row and controls until the editor closes', async t => {
+  const page = await browser(t)('skills', {skillLevels: {}});
+  const search = page.get('[data-search]');
+  search.value = '';
+  search.dispatchEvent(new page.window.Event('input', {bubbles: true}));
+  page.get('[data-scope="all"]').click();
+  const ids = () => [...page.window.document.querySelectorAll('[data-expand]')].map(button => button.dataset.expand);
+  const initial = ids();
+  const id = initial[10];
+  const toggle = () => page.get(`[data-expand="${id}"]`);
+  toggle().click();
+  const plus = page.get(`[data-skill="${id}"][data-step="1"]`);
+  const field = page.get(`[data-skill-level="${id}"]`);
+  plus.focus();
+  plus.click();
+  plus.click();
+  assert.equal(page.profile().skillLevels[id], 2);
+  assert.deepEqual(ids(), initial);
+  assert.equal(page.window.document.activeElement, plus);
+  assert.ok(field.isConnected);
+  assert.equal(page.get('[data-scope="started"] span').textContent, '1');
+  toggle().click();
+  assert.equal(ids()[0], id);
+
+  page.get('[data-scope="started"]').click();
+  toggle().click();
+  const elite = page.get(`[data-skill-level="${id}"]`);
+  elite.value = '51';
+  elite.dispatchEvent(new page.window.Event('change', {bubbles:true}));
+  assert.equal(page.profile().skillLevels[id], 51);
+  assert.equal(page.get('[data-scope="elite"] span').textContent, '1');
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true');
+  toggle().click();
+  assert.deepEqual(ids(), []);
+  page.get('[data-scope="elite"]').click();
+  assert.deepEqual(ids(), [id]);
+  page.get('[data-scope="all"]').click();
+});
+
 test('reopening item details produces one watchlist change per click', async t => {
   const { get, profile, writes } = await browser(t)('items', { watchlist: [] });
   const item = get('main [data-ec-item]').dataset.ecItem;

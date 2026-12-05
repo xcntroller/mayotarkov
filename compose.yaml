@@ -1,6 +1,6 @@
 services:
   journal:
-    image: mayotarkov/journal:1.0.0-rc.1
+    image: mayotarkov/journal:1.0.0-rc.2
     pull_policy: never
     build:
       context: .
@@ -18,7 +18,7 @@ services:
     logging: &logs
       options: {max-size: 4m, max-file: '2'}
   certificates:
-    image: mayotarkov/https:1.0.0-rc.1
+    image: mayotarkov/https:1.0.0-rc.2
     pull_policy: never
     build: &tls-build
       context: .
@@ -43,7 +43,7 @@ services:
     pids_limit: 10
     logging: *logs
   https:
-    image: mayotarkov/https:1.0.0-rc.1
+    image: mayotarkov/https:1.0.0-rc.2
     pull_policy: never
     build: *tls-build
     restart: unless-stopped

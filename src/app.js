@@ -507,7 +507,8 @@ function applyProfileChange(latest, previous, patch) {
 }
 function update(patch, traderMeasurements) {
   const previous = state;
-  if ((hostedProfile.status().authenticated || previous.companionStreamId || typeof patch === 'function' || editsStoryBranch(previous,patch)) && window.navigator.locks) {
+  if ((hostedProfile.status().authenticated || previous.companionStreamId || typeof patch === 'function'
+    || Object.hasOwn(patch,'hideoutLevels') || editsStoryBranch(previous,patch)) && window.navigator.locks) {
     const key = storageKey;
     return window.navigator.locks.request(key + '.journal-write',() => {
       if (key === storageKey && !pendingMode) saveChange(previous,patch,traderMeasurements);

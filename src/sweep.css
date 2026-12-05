@@ -95,3 +95,6 @@
 .sw-linked p { margin:.28rem 0; }
 
 .sw-scopes { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem 1rem; }
+
+.sw-copy-status:not(:empty),.sw-copy-manual:not([hidden]) { display:block; margin:.6rem 0; color:var(--text); }
+.sw-copy-manual textarea { display:block; box-sizing:border-box; width:100%; margin-top:.3rem; padding:.5rem; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }

@@ -1,3 +1,4 @@
+import { bindSweepChecklist } from './sweep-checklist.js';
 import { storyStepAvailability } from './story-steps.js';
 import { reviewedRaidRoute } from './reviewed-raid-routes.js';
 import { objectiveMapNames } from './objective-maps.js';
@@ -488,9 +489,10 @@ function names(items, group) {
   return `<details class="sw-choices"><summary>${esc(group.label || 'Any of ' + number.format(links.length) + ' eligible items')}</summary><div>${links.join(' · ')}</div></details>`;
 }
 
-function prepRow(content, notes, packLabel = '') {
+function prepRow(content, notes, packLabel = '', attribution = []) {
   const check = packLabel ? `<input type="checkbox" class="sw-pack-check" aria-label="Packed ${esc(packLabel)}">` : '';
-  return `<li${check ? ' class="sw-pack-line"' : ''}>${check}<div class="sw-prep-row">${content}</div>${notes.length ? `<small>${notes.join(' · ')}</small>` : ''}</li>`;
+  const details = [notes.length ? '<span data-sweep-checklist-note>'+notes.join(' · ')+'</span>' : '', ...attribution].filter(Boolean);
+  return `<li${check ? ' class="sw-pack-line"' : ''}>${check}<div class="sw-prep-row">${content}</div>${details.length ? `<small>${details.join(' · ')}</small>` : ''}</li>`;
 }
 
 function groupLabel(items, group) {
@@ -504,14 +506,13 @@ function supplyRow(items, group, pack = false) {
   if (group.shared) notes.push('Collect before using it in this raid');
   if (group.unit === 'reusable') notes.push('Reusable');
   if (group.unlisted) notes.push('Quantity partly or wholly unlisted');
-  if (group.quests.size) notes.push([...group.quests].join(' · '));
-  return prepRow(`<b>${esc(count)}</b>${names(items,group)}`,notes.map(esc),pack ? count + groupLabel(items,group) : '');
+  return prepRow(`<b>${esc(count)}</b>${names(items,group)}`,notes.map(esc),pack ? count + groupLabel(items,group) : '', [...group.quests].map(esc));
 }
 
 function keyRow(items, group, pack = false) {
-  const notes = [...group.notes, ...group.quests].map(esc);
-  if (group.sourceUrl?.startsWith('https://')) notes.push(`<a href="${esc(group.sourceUrl)}" target="_blank" rel="noopener noreferrer">Access guide</a>`);
-  return prepRow(names(items,group),notes,pack ? groupLabel(items,group) : '');
+  const attribution = [...group.quests].map(esc);
+  if (group.sourceUrl?.startsWith('https://')) attribution.push(`<a href="${esc(group.sourceUrl)}" target="_blank" rel="noopener noreferrer">Access guide</a>`);
+  return prepRow(names(items,group),[...group.notes].map(esc),pack ? groupLabel(items,group) : '',attribution);
 }
 
 function prepGroup(label, rows, kind) {
@@ -577,7 +578,7 @@ function requiredLoadout(plan,items) {
     const category = categories.length === 1 && categories[0] && kits.every(group => group.length === 1) ? categories[0].toLowerCase() : '';
     const itemChoices = names.length > 1 ? `<details class="sw-choices"><summary>${esc(category ? 'Choose from ' + names.length + ' ' + category : 'Choose one of ' + names.length + ' compatible options')}</summary><ul>${names.map(name => '<li>' + name + '</li>').join('')}</ul></details>` : names[0];
     const notes = rows.map(row => questButton(row.q) + ' · ' + esc(row.o.description));
-    output.push(prepRow('<b>' + label + '</b> · ' + itemChoices,notes,label + ' for ' + unique(rows.map(row => row.q.name)).join(', ')));
+    output.push(prepRow('<b>' + label + '</b> · ' + itemChoices,[],label + ' for ' + unique(rows.map(row => row.q.name)).join(', '),notes));
   }
   return output;
 }
@@ -766,7 +767,9 @@ export function renderSweep(ctx) {
     <label class="sw-scope"><input type="checkbox" data-sweep-keyring${view.useKeyring ? ' checked' : ''}>Use my keyring</label></div></header>
     ${model.goal ? `<p class="sw-goal">Pinned goal · <a href="${esc(goalKey)}">${esc(model.goal.title)}</a> · ${model.plans[0]?.goalCount ? 'Eligible goal steps take priority.' : 'No eligible goal steps in this sweep.'}</p>` : ''}
     ${plan ? `<div class="sw-layout"><div><section class="sw-plan" aria-labelledby="sw-map"><span class="sw-caption">${plan === model.plans[0] ? 'Recommended map' : 'Alternative map'}</span>
-      <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button>${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}</div>
+      <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button><button type="button" class="btn" data-copy-raid-checklist>Copy raid checklist</button>${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}</div>
+      <span class="sw-copy-status" role="status" data-sweep-copy-status></span>
+      <label class="sw-copy-manual" data-sweep-manual-copy hidden>Raid checklist<textarea readonly rows="5"></textarea></label>
       ${ctx.state.raidPlan ? '<a href="#dashboard" class="sw-link">View saved raid plan</a>' : ''}<p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.${plan.goalCount ? ' ' + quantity(plan.goalCount,'goal objective') + '.' : ''}</p>
       ${routePicker(model,plan)}${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
       ${failureNotice(model,plan,items)}
@@ -781,6 +784,7 @@ export function bindSweep(ctx, container) {
   const prepared = prepViews.get(ctx), page = container.querySelector('.sw-page');
   prepViews.delete(ctx);
   if (prepared && page) {
+    bindSweepChecklist(page);
     const {plan} = prepared;
     const signature = JSON.stringify([plan.map,plan.rows.map(r => [r.q.id,r.o.id]).sort(),plan.choices]);
     if (view.packPlan !== signature) { view.packPlan = signature; view.packed = new Set(); }
@@ -809,6 +813,7 @@ export function bindSweep(ctx, container) {
       if (!access || !prepared) return;
       const map = atlas.maps.find(m => m.name === prepared.plan.map);
       access.innerHTML = accessSupplies(prepared.plan,prepared.items,map);
+      access.toggleAttribute('data-map-verified',Boolean(map));
     }).catch(() => { /* Keep the native objective assignments and supplies when the atlas is unavailable. */ });
   }
   for (const [selector,field] of [['[data-sweep-available]','includeAvailable'],['[data-sweep-keyring]','useKeyring']]) {

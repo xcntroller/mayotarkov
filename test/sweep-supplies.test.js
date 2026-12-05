@@ -125,6 +125,13 @@ test('the checklist opens actual item details and hydrates the selected extract 
   const section=root.querySelector('[data-sweep-group="access"]');
   assert.match(section.textContent,/5,000 × Roubles/);
   assert.match(section.textContent,/Scav karma/);
+  let shared;
+  t.mock.method(window.navigator.clipboard,'writeText',async value=>{shared=value;});
+  root.querySelector('[data-copy-raid-checklist]').click();
+  await Promise.resolve();
+  assert.match(shared,/Entry and extraction[\s\S]*5,000 × Roubles/);
+  assert.match(shared,/Police Cordon V-Ex/);
+  assert.doesNotMatch(shared,/Verify entry and extraction requirements/);
   section.querySelector('[data-sweep-item]').click();
   assert.deepEqual(visits,['5449016a4bdc2d6f028b456f']);
 });

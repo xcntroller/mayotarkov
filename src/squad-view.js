@@ -44,7 +44,7 @@ function comparisonMarkup(ctx, summary, people) {
   </div>`;
 }
 function hostedTools(state,ctx) {
-  if (state.owner) return `<section class="squad-section"><div class="squad-heading"><h2>${esc(state.roomName || 'Create a squad')}</h2><button type="button" data-squad-refresh class="btn">Refresh progress</button></div>
+  if (state.owner) return `<section class="squad-section"><h2>${esc(state.roomName || 'Create a squad')}</h2>
     <p class="squad-note">Share one invite link with your friends. They join from their own browser and choose which character to share.</p>
     <form data-squad-room class="squad-actions">
       <label>Squad name <input name="name" type="text" maxlength="60" required value="${esc(state.roomName || '')}"></label>
@@ -52,9 +52,12 @@ function hostedTools(state,ctx) {
     </form>
     ${state.roomLink ? `<div class="squad-invitation"><label>Squad invite link <input type="text" readonly data-squad-code value="${esc(state.roomLink)}"></label>
     <div class="squad-actions"><button type="button" class="btn" data-squad-copy-code>Copy invite link</button><button type="button" class="btn" data-squad-revoke-link>Revoke invite link</button></div>
-    <p class="squad-note">Anyone with this link can request to join this squad. Send it privately. The link is shown when created. Creating another revokes the previous link. Revoke it when removing a friend who should not rejoin.</p></div>` : state.roomName ? '<button type="button" class="btn" data-squad-revoke-link>Revoke existing invite link</button>' : ''}
+    <p class="squad-note">Anyone with this link can join this squad. Send it privately. The link is shown when created. Creating another revokes the previous link. Revoke it when removing a friend who should not rejoin.</p></div>` : state.roomName ? '<button type="button" class="btn" data-squad-revoke-link>Revoke existing invite link</button>' : ''}
   </section>`;
-  if (!state.hosted) return '';
+  if (!state.hosted) return `<section class="squad-section"><h2>Squad invites</h2>
+    <p class="squad-note">Create a squad and invite friends from a journal running the Mayotarkov server.</p>
+    <a class="btn" href="https://github.com/xcntroller/mayotarkov/blob/main/docs/hosting.md#share-quest-progress-and-prepare-squad-raids">Squad hosting guide</a>
+  </section>`;
   if (state.sharing) {
     const sharing=state.sharing;
     const [mode,season]=sharing.scope.split('/');
@@ -68,16 +71,21 @@ function hostedTools(state,ctx) {
         <button type="button" class="btn" data-squad-leave>Leave squad</button>
       </div></section>`;
   }
-  if (ctx.readOnly) return '<p class="squad-note">Switch to an active character to share its progress.</p>';
-  return `<section class="squad-section"><h2>Join a hosted squad</h2>
-    <p class="squad-note">${state.pendingInvite ? 'Your invitation is ready. Choose an alias and confirm sharing to join.' : 'Open an invitation link from your squad owner.'} Keep tracking your character on this browser. While sharing is enabled the host owner receives the selected character’s alias, task counts, available tasks and raid options, including updates as your progress changes. The host owner can revoke access.</p>
+  const joinForm = `<p class="squad-note">While sharing is enabled, the squad owner receives this character’s alias, task counts, available tasks and raid options as your progress changes.</p>
     <form data-squad-join class="squad-form">
-      <label>Your squad name <input type="text" name="name" maxlength="40" required autocomplete="off"></label>
-      ${state.pendingInvite ? '' : '<details><summary>Have an older invitation code?</summary><label>Invitation code <input type="password" name="code" required maxlength="43" autocomplete="off"></label></details>'}
+      <label>Your squad alias <input type="text" name="name" maxlength="40" required autocomplete="off"></label>
+      ${state.pendingInvite ? '' : '<label>Invitation code <input type="password" name="code" required maxlength="43" autocomplete="off"></label>'}
       <label class="squad-consent"><input type="checkbox" name="consent" required> I agree to automatically share this character’s progress.</label>
       <label class="squad-consent"><input type="checkbox" name="preparation"> Include raid preparation and my recorded keyring</label>
       <button class="btn primary" type="submit">Join and share progress</button>
-    </form></section>`;
+    </form>`;
+  if (state.pendingInvite) return `<section class="squad-section"><h2>Join a squad</h2>
+    ${ctx.readOnly ? '<p class="squad-note">Switch to an active character to join this squad.</p>' : joinForm}</section>`;
+  return `<section class="squad-section"><h2>Create a squad</h2>
+    <p class="squad-note">Sign in with the journal owner key to create a squad and share an invite link. If a friend invited you, open their link in this browser.</p>
+    <button class="btn primary" type="button" data-squad-sign-in>Sign in to create a squad</button>
+    ${ctx.readOnly ? '' : `<details class="squad-legacy-invite"><summary>Join with an older invitation code</summary>${joinForm}</details>`}
+  </section>`;
 }
 export function renderSquad(ctx) {
   const state=ctx.squad.state(ctx);
@@ -91,18 +99,19 @@ export function renderSquad(ctx) {
   return `<section class="squad-page" data-squad-page>
     <header class="squad-heading"><h1>Squad</h1><p class="squad-mine">${snapshot?`<b>${snapshot.completed} / ${snapshot.total}</b> tasks completed · Your character`:'Progress unavailable for this catalogue'}</p></header>
     <p class="squad-note">Compare progress with friends and plan a raid for the tasks you have in common.</p>
+    ${hostedTools(state,ctx)}
+    <p class="squad-message" data-squad-status role="status" tabindex="-1">${esc(state.message)}</p>
     <section class="squad-section">
-      <div class="squad-heading"><h2>Friends</h2><span>${state.selected.length} / ${SQUAD_MAX_FRIENDS} selected</span></div>
-      ${state.members.length?`<ul class="squad-member-list">${state.members.map(row=>memberRow(row,state.selected.length)).join('')}</ul>`:'<p class="squad-note">No friend progress yet. Invite friends or import a progress snapshot below.</p>'}
+      <div class="squad-heading"><h2>Friends</h2><div class="squad-controls"><span>${state.selected.length} / ${SQUAD_MAX_FRIENDS} selected</span>${state.owner ? '<button type="button" data-squad-refresh class="btn">Refresh progress</button>' : ''}</div></div>
+      ${state.members.length?`<ul class="squad-member-list">${state.members.map(row=>memberRow(row,state.selected.length)).join('')}</ul>`:'<p class="squad-note">No friend progress yet.</p>'}
       ${comparisonMarkup(ctx,summary,state.selected.length)}
     </section>
-    ${hostedTools(state,ctx)}
     <details class="squad-transfer" data-squad-transfer>
       <summary>Copy or import progress</summary>
       <p class="squad-note">Exchange a progress snapshot if friends use a different host or an offline journal. A snapshot includes only the chosen alias, game mode, season, task counts, available tasks and raid options. Importing again with the same alias and character mode or season updates that friend.</p>
-      <form data-squad-copy class="squad-actions">
-        <label>Your squad name <input name="name" type="text" maxlength="40" required autocomplete="off"></label>
-        <label><input type="checkbox" name="preparation"> Include raid preparation and my recorded keyring</label>
+      <form data-squad-copy class="squad-form">
+        <label>Your squad alias <input name="name" type="text" maxlength="40" required autocomplete="off"></label>
+        <label class="squad-consent"><input type="checkbox" name="preparation"> Include raid preparation and my recorded keyring</label>
         <button type="submit" class="btn">Copy progress</button>
       </form>
       <div data-squad-copy-fallback hidden>
@@ -113,7 +122,6 @@ export function renderSquad(ctx) {
         <div class="squad-actions"><button type="submit" class="btn">Import progress</button></div>
       </form>
     </details>
-    <p class="squad-message" data-squad-status role="status" tabindex="-1">${esc(state.message)}</p>
   </section>`;
 }
 
@@ -194,7 +202,8 @@ export function bindSquad(ctx,container) {
     const button=event.target.closest('button');
     if (!button) return;
     try {
-      if (button.hasAttribute('data-squad-refresh')) await service.refresh(ctx,true);
+      if (button.hasAttribute('data-squad-sign-in')) ctx.openVault();
+      else if (button.hasAttribute('data-squad-refresh')) await service.refresh(ctx,true);
       else if (button.hasAttribute('data-squad-copy-code')) {
         const field=get('[data-squad-code]');
         await copy(field.value,field);

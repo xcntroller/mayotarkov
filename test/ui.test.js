@@ -635,10 +635,12 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   await window.happyDOM.waitUntilComplete();
 
   assert.equal(get('.q-dossier-head .q-status').textContent.trim(),'Locked');
+  await waitForState(() => window.document.querySelector(`[data-show-map="${quest}"]`),'The quest atlas should finish indexing');
   get(`[data-show-map="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
   assert.equal(get('[data-qm-scope="all"]').getAttribute('aria-pressed'),'true');
   assert.match(get(`[data-qm-quest="${quest}"] summary`).textContent,/Locked/);
+  get('[data-qm-panel="filters"]').click();
   get('[data-qm-scope="available"]').click();
   assert.equal(window.document.querySelector(`[data-qm-quest="${quest}"]`),null);
 
@@ -655,7 +657,9 @@ test('a mapped starter quest opens its Ground Zero objective and returns to the 
   assert.equal(get('[data-qm-scope="active"]').getAttribute('aria-pressed'),'true');
   assert.ok(get('[data-qm-pin][aria-pressed="true"]'));
 
-  get(`.qm-picked [data-qm-open="${quest}"]`).click();
+  assert.ok(get('#qm-directory').hidden);
+  get('[data-qm-pin][aria-pressed="true"]').click();
+  get(`[data-pinned] [data-qm-open="${quest}"]`).click();
   await window.happyDOM.waitUntilComplete();
   assert.equal(window.location.hash.split('?')[0], '#quests/side');
   assert.equal(get('[data-quest-tab="side"]').getAttribute('aria-current'), 'page');
@@ -702,6 +706,30 @@ test('a mixed sweep opens both playable statuses on the map and excludes locked 
   assert.ok(get(`[data-qm-quest="${active.id}"]`));
   assert.ok(get(`[data-qm-quest="${available.id}"]`));
   assert.equal(window.document.querySelector(`[data-qm-quest="${locked.id}"]`),null);
+});
+
+test('browser history restores maps and floors independently of camera actions',async t => {
+  const page = await browser(t)('quests/map?map=customs&scope=available');
+  const {window,get} = page;
+  const location = '[data-qm-select="map"]', floor = '[data-qm-select="floor"]';
+  await waitForState(() => window.document.querySelector(location),'Map should load');
+  const initial = get(location).value;
+  const ground = [...get(location).options].find(option => option.textContent === 'Ground Zero').value;
+  const initialHistory = window.history.length;
+  selectField(page,location,ground);
+  const base = get(floor).value;
+  selectField(page,floor,'2nd-floor');
+  get('[data-qm-camera="in"]').click();
+  assert.equal(window.history.length,initialHistory + 2);
+  window.history.back();
+  await waitForState(() => get(floor).value === base,'Back restores the previous floor');
+  assert.equal(get(location).value,ground);
+  window.history.back();
+  await waitForState(() => get(location).value === initial,'Back restores the previous map');
+  window.history.forward();
+  await waitForState(() => get(location).value === ground,'Forward restores the chosen map');
+  window.history.forward();
+  await waitForState(() => get(floor).value === '2nd-floor','Forward restores its floor');
 });
 
 test('a bookmarked untracked quest opens on its saved map after reload', async t => {

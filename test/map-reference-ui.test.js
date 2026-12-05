@@ -339,3 +339,43 @@ test('direct quest links reveal a known quest in its matching scope and respect 
     assert.equal(app.params().quest,'');
   }
 });
+
+test('the map key comparison recalculates per-character purchases, links to the dossier, and keeps ownership separate from markers',async t => {
+  const items = ['one','two','later'].map((id,index) => ({id,name:'Key '+id,price:1000*(index+1),fleaEligible:true,types:['keys'],
+    lastOfferCount:4,minFleaLevel:15,updatedAt:'2026-12-01T04:00:00Z'}));
+  const q = {id:'q',name:'Two keys required',objectives:[{id:'door',description:'Reach the office',maps:['Ground Zero'],
+    raid:{keyGroups:[['one'],['two']]}}]};
+  const later = {id:'later',name:'Later quest',objectives:[{id:'later-door',description:'Enter another door',maps:[city.name],raid:{keyGroups:[['later']]}}]};
+  const map = {...blank,locations:[{questId:'q',objectiveId:'door',x:10,y:15}]};
+  const app = await setup(t,[map,city],[q,later],new Map([['q',{status:'active'}],['later',{status:'blocked'}]]),'map=ground-zero&scope=active',items,'pve');
+  Object.assign(app.ctx.data,{source:{mode:'pve',status:'snapshot'},fleaMarket:{enabled:true,minPlayerLevel:15}});
+  Object.assign(app.ctx.state,{level:18,activeQuests:['q']});
+  app.ctx.update=patch=>{Object.assign(app.ctx.state,patch);app.render();};
+  app.render();
+  const panel='.qm-key-comparison';
+  app.find(panel+' > summary').click();
+  assert.ok(app.find(panel).open);
+  assert.equal(app.find('[data-qm-key-row="later"]'),null);
+  app.find('[data-qm-key-row="one"]').click();
+  assert.match(app.find('.qm-key-detail').textContent,/Needs another key[\s\S]*Also needs Key two/);
+  assert.match(app.find('.qm-key-detail').textContent,/PvE flea · Saved copy/);
+  assert.equal(app.find('.qm-key-detail .qm-ref-source').getAttribute('href'),'https://json.tarkov.dev/pve/items');
+  assert.equal(app.find('.qm-key-detail li a').getAttribute('href'),'#quests/side?quest=q');
+  app.find('.qm-key-detail [data-qm-item]').click();
+  assert.equal(app.opened(),'one');
+  app.find('[data-qm-own="one"]').click();
+  assert.deepEqual(app.ctx.state.ownedKeys,['one']);
+  assert.match(app.find('[data-qm-key-row="two"]').textContent,/1 now · 0 later/);
+  assert.equal(app.body.querySelectorAll('[data-qm-pin]').length,1);
+  assert.equal(app.find('.qm-locks-pin'),null);
+  const scope=app.find('[data-qm-key-scope]');
+  scope.value='all';
+  scope.dispatchEvent(new app.body.ownerDocument.defaultView.Event('change',{bubbles:true}));
+  assert.match(app.find('[data-qm-key-row="later"]').textContent,/0 now · 1 later/);
+  app.find('[data-qm-key-row="one"]').click();
+  app.find('[data-qm-own="one"]').click();
+  assert.deepEqual(app.ctx.state.ownedKeys,[]);
+  app.ctx.readOnly=true;
+  app.render();
+  assert.equal(app.find('[data-qm-own="one"]').disabled,true);
+});

@@ -230,3 +230,19 @@
     outline-offset: 2px;
   }
 }
+
+.qm-key-comparison{border-top:1px solid var(--line);background:var(--panel)}
+.qm-key-comparison>summary{display:flex;align-items:center;gap:.6rem;padding:.85rem 1rem;cursor:pointer;list-style:none;color:var(--text)}
+.qm-key-comparison>summary::-webkit-details-marker{display:none}
+.qm-key-comparison>summary>svg:first-child,.qm-key-summary b,.qm-key-stage{color:var(--accent)}
+.qm-key-comparison>summary strong{flex:1;font-family:var(--heading);font-size:1.15rem}
+.qm-key-comparison[open]>summary>svg:last-child,.qm-key-summary[aria-expanded=true]>svg{transform:rotate(180deg)}
+.qm-key-content{padding:0 1rem 1rem}.qm-key-content>label{display:flex;align-items:center;gap:.65rem;color:var(--muted);font-size:.87rem}
+.qm-key-content select{padding:.35rem .5rem;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.qm-key-content>p,.qm-key-detail>p{margin:.65rem 0;color:var(--muted);font-size:.85rem;line-height:1.5}
+.qm-key-row{border-top:1px solid var(--line)}.qm-key-summary{display:flex;width:100%;align-items:center;gap:.7rem;text-align:left;background:none;border:0;padding:.65rem .15rem;color:var(--text);cursor:pointer}
+.qm-key-summary>span{display:grid;gap:.2rem;flex:1;min-width:0}.qm-key-summary small,.qm-key-detail li small{color:var(--muted);font-size:.8rem}
+.qm-key-summary>.qm-key-price{flex:0 1 auto;text-align:right}.qm-key-summary b{font:500 .85rem var(--mono)}.qm-key-actions{display:flex;align-items:center;gap:.85rem;flex-wrap:wrap}
+.qm-key-detail{padding:0 .25rem .75rem}.qm-key-detail ul{list-style:none;margin:.65rem 0 0;padding:0}.qm-key-detail li{display:grid;grid-template-columns:8rem 1fr;gap:.65rem;margin-top:.5rem}
+.qm-key-stage{font:500 .75rem var(--mono)}.qm-key-detail li div{display:grid;gap:.18rem}.qm-key-detail a{color:var(--accent);text-underline-offset:.18em}.qm-key-detail .qm-ref-source{justify-self:start}
+@media(max-width:550px){.qm-key-content{padding:0 .65rem .7rem}.qm-key-detail li{grid-template-columns:1fr;gap:.15rem}.qm-key-summary{gap:.4rem}}

@@ -1,3 +1,4 @@
+import { renderDebrief } from './raid-debrief.js';
 import { MODES } from './modes.js';
 import { esc, icon, formatMoney, thumb } from './ui.js';
 
@@ -28,7 +29,7 @@ function characterRecord({data, state, mode, readOnly, availability, logWatching
   const tally = (label, value, total) => `<div><dt>${label}</dt><dd>${value.toLocaleString('en-US')} <small>/ ${total.toLocaleString('en-US')}</small></dd></div>`;
   return `<section class="character-record" aria-labelledby="record-title">
     <header class="journal-heading"><div class="record-title"><h2 id="record-title">Character record</h2><span>${esc(MODES[mode])} · ${esc(state.faction || 'All factions')}</span></div>
-      <div class="record-actions">${readOnly ? '' : `<button type="button" class="record-edit" data-overlay="log-sync">${icon('refresh-cw',14)} Game log sync<span data-log-watching${logWatching ? '' : ' hidden'}> · Watching</span></button>`}
+      <div class="record-actions"><a class="record-edit" href="#companion">${icon('binoculars',14)} Desktop companion</a>${readOnly ? '' : `<button type="button" class="record-edit" data-overlay="log-sync">${icon('refresh-cw',14)} Game log sync<span data-log-watching${logWatching ? '' : ' hidden'}> · Watching</span></button>`}
       <button type="button" class="record-edit" data-overlay="profile">${icon(readOnly ? 'user' : 'pencil',14)} ${readOnly ? 'View' : 'Edit'} character</button></div></header>
     <dl class="record-stats">
       <div><dt>Character level</dt><dd>${state.level}</dd></div>
@@ -59,6 +60,7 @@ export function renderOverview(ctx) {
     <span class="photo-caption">${icon('map-pin',14)} Ground Zero</span>
   </header>
   ${characterRecord(ctx)}
+  ${renderDebrief(ctx)}
   <section class="craft-ledger">${sectionHead('Profitable crafts',profitable.length,'crafts','Craft calculator')}
     ${profitable.length ? `<div class="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Station</th><th class="craft-duration" scope="col">Duration</th><th scope="col">Profit / hr</th></tr></thead><tbody>${profitable.slice(0,3).map(craftRow).join('')}</tbody></table></div>` : empty('No profitable recipes at current prices.','crafts','Browse crafts')}
   </section>`;

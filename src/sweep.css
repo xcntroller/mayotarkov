@@ -77,3 +77,5 @@
 .sw-pack-check { appearance:auto; width:15px; height:15px; margin:.2rem 0 0; accent-color:var(--green); cursor:pointer; }
 .sw-pack-line > small { grid-column:2; }
 .sw-pack-line:has(.sw-pack-check:checked) .sw-prep-row { color:var(--green); }
+.sw-goal{margin:.5rem 0 1rem;color:var(--muted);font-size:.92rem}.sw-goal a,.sw-list small.sw-goal-marker{color:var(--accent)}
+.sw-plan-head{flex-wrap:wrap}

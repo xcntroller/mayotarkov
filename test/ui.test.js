@@ -1014,7 +1014,8 @@ test('quest workspace connects trader goals, dossiers, the sweep map and item so
     el.value = value;
     el.dispatchEvent(new window.Event(event,{bubbles:true}));
   };
-  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,6);
+  assert.equal(window.document.querySelectorAll('nav[aria-label="Quest tools"] a').length,7);
+  assert.equal(get('[data-quest-tab="unlock"]').getAttribute('href'),'#quests/unlock');
   assert.equal(window.document.querySelector('[data-quest-tab="items"]'),null);
   assert.equal(window.document.querySelector('[data-nav="maps"]'),null);
   for (const [goal,tasks] of [['kappa',12],['kappa-options',29],['lightkeeper',9]]) {
@@ -1449,6 +1450,8 @@ test('Game log sync previews before applying, keeps the recorded quest time, and
   await waitForState(() => page.profile().completedQuests?.includes(logQuests.first),'The reviewed change should be saved');
   assert.equal(page.profile().questCompletedAt[logQuests.first],finishedAt);
   assert.deepEqual(page.profile().activeQuests,[logQuests.cans]);
+  assert.ok(page.profile().raidReport.changes.some(r => r.id === logQuests.first && r.status === 'completed' && r.source === 'log'));
+  assert.match(page.get('.rb-report').textContent,/Game log/);
   assert.deepEqual(page.profile().hideoutLevels,character.hideoutLevels);
   assert.doesNotMatch(page.window.localStorage.getItem(profileKey),/a{24}|AccountId|12345678|ChatMessageReceived|push-notifications/);
 
@@ -1600,4 +1603,66 @@ test('a legacy Fence reading includes earlier quests and follows later quest cha
   calibrated.get(`[data-complete="${decisions}"]`).click();
   assert.ok(!calibrated.profile().completedQuests.includes(decisions));
   assert.equal(openStanding(calibrated).valueAsNumber,1.08,'Undoing the hand-in restores its deduction against the new reading');
+});
+
+
+test('a saved sweep follows manual objective changes and remains separate across modes',async t=>{
+  const load=browser(t);
+  const page=await load('quests/sweep',{name:'Operator',edition:'standard',faction:'USEC',activeQuests:[logQuests.first]});
+  const includeAvailable=page.get('[data-sweep-available]');
+  if (includeAvailable.checked) includeAvailable.click();
+  page.get('[data-save-raid-plan]').click();
+  await waitForState(()=>page.window.document.querySelector('.rb-plan'),'Saved sweep appears in the Journal');
+  const plan=page.profile().raidPlan;
+  assert.ok(plan.map && plan.rows.length);
+  const editable=page.get('[data-rb-obj]:not([disabled])');
+  const {rbQ,rbObj}=editable.dataset;
+  editable.click();
+  assert.ok(page.profile().completedObjectives[rbQ].includes(rbObj));
+  const reloaded=await load('dashboard',undefined,page.window.localStorage);
+  assert.match(reloaded.get('.rb-plan h3').textContent,new RegExp(plan.map));
+  selectMode(reloaded,'pve');
+  await waitForState(()=>reloaded.window.document.title.includes('PvE') && reloaded.window.document.querySelector('.rb-section'),'PvE Journal loads');
+  assert.equal(reloaded.window.document.querySelector('.rb-plan'),null);
+  selectMode(reloaded,'regular');
+  await waitForState(()=>reloaded.window.document.querySelector('.rb-plan'),'PvP plan restored');
+  reloaded.get('[data-rb-archive]').click();
+  assert.equal(reloaded.profile().raidPlan,null);
+});
+
+test('the desktop companion is reachable from the Journal and scanner search',async t=>{
+  const page=await browser(t)('dashboard');
+  page.get('a[href="#companion"]').click();
+  await waitForState(()=>page.window.document.querySelector('[data-rb-export]'),'Character export is available');
+  assert.equal(page.get('.rb-companion a[download]').getAttribute('href'),'/downloads/tarkov-buddy-companion.zip');
+  globalSearch(page,'scanner');
+  assert.equal(page.get('dialog [data-result="companion"]').dataset.kind,'Tool');
+});
+
+test('a dossier unlock goal survives reload, prioritizes its prerequisite in Sweep and stays with the selected character',async t => {
+  const datasets = await gameDataByMode();
+  const target = datasets.regular.quests.find(q => q.slug === 'health-care-privacy-part-2');
+  const first = datasets.regular.quests.find(q => q.slug === 'health-care-privacy-part-1');
+  const load = browser(t);
+  const page = await load('quests/side?quest='+target.id,{level:18,edition:'standard',faction:'USEC',activeQuests:[first.id]});
+  const link = page.get('.q-links a[href^="#quests/unlock?quest="]');
+  page.window.location.hash = link.hash;
+  await waitForState(() => page.window.document.querySelector('[data-pin-unlock]'),'Open the quest’s unlock preview');
+  assert.equal(page.get('#up-goal-name').textContent,target.name);
+  assert.equal(page.profile().unlockGoal,undefined);
+  page.get('[data-pin-unlock]').click();
+  assert.deepEqual(page.profile().unlockGoal,{kind:'quest',id:target.id});
+  const saved = await load('quests/unlock',undefined,page.window.localStorage);
+  assert.equal(saved.get('#up-goal-name').textContent,target.name);
+  saved.window.location.hash = saved.get('.up-actions a[href="#quests/sweep"]').hash;
+  await waitForState(() => saved.window.document.querySelector('.sw-goal-marker'),'Next Sweep shows a compatible objective for the pinned goal');
+  assert.equal(saved.get('.sw-goal-marker').closest('.sw-quest').querySelector('[data-sweep-quest]').dataset.sweepQuest,first.id);
+  saved.window.location.hash = '#quests/unlock';
+  await waitForState(() => saved.window.document.querySelector('[data-unpin-unlock]'),'Return to the saved plan');
+  selectMode(saved,'pve');
+  await waitForState(() => saved.window.document.querySelector('.up-empty') && !saved.window.document.querySelector('[data-unpin-unlock]'),'PvE has a separate unlock goal');
+  selectMode(saved,'regular');
+  await waitForState(() => saved.window.document.querySelector('[data-unpin-unlock]'),'PvP restores its saved goal');
+  saved.get('[data-unpin-unlock]').click();
+  assert.equal(saved.profile().unlockGoal,null);
 });

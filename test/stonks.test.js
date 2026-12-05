@@ -56,7 +56,7 @@ test('mode rules keep FiR-only flips, missing fees, incomparable items and listi
   assert.deepEqual(stonksAnalysis(ctx,now).rows.map(r=>r.strategy),['discount']);
 });
 test('prefers an eligible profitable trader, keeps quest and PMC requirements visible for planning',()=>{
-  const ctx=character({state:{level:1},item:{buyOffers:[offer('Skier',1000,{taskUnlock:'intro'}),offer('Prapor',2000,{level:3}),offer('Skier',20000)]}});
+  const ctx=character({state:{level:1},item:{buyOffers:[offer('Skier',1000,{taskUnlock:'intro',unlockStages:['finish']}),offer('Prapor',2000,{level:3}),offer('Skier',20000)]}});
   let row=find(stonksAnalysis(ctx,now),'trader');
   assert.equal(row.buy,20000); assert.deepEqual(row.gates,['PMC level 15']);
   ctx.data.items[0].buyOffers.splice(2,1);
@@ -180,7 +180,7 @@ test('Kord M67 retains its observed shop gates and cap after closure, while earl
   const ctx=character({mode:'seasonal',source:{season,updatedAt:'2026-12-04T22:41:09Z'},state:{level:1,seasonalNoFlea:false},item:{
     id:'58d3db5386f77426186285a0',name:'M67 hand grenade',minFleaLevel:25,updatedAt:iso(captured),
     price:4444,averagePrice:62620,basePrice:8020,lastOfferCount:41,
-    buyOffers:[offer(trader,15,{vendor:'Peacekeeper',nativePrice:1,currency:'USD',level:3,taskUnlock:task})],sellOffers:[]}});
+    buyOffers:[offer(trader,15,{vendor:'Peacekeeper',nativePrice:1,currency:'USD',level:3,taskUnlock:task,unlockStages:['finish']})],sellOffers:[]}});
   ctx.data.quests=[{id:task,name:'Spa Tour - Part 2'}];
   ctx.traderProgress = new Map([[trader,{level:1,accessible:true}]]);
   const filter={access:'unlocked',sort:'rank',search:'M67',strategy:'trader'};
@@ -256,4 +256,12 @@ test('unsolicited history updates preserve the focused quote action or toolbar, 
     fetcher.mock.restore();
   }
   await win.happyDOM.abort();
+});
+
+test('active quests open start-stage purchases while unpublished reward stages still need verification',()=>{
+  const ctx=character({state:{activeQuests:['intro']},item:{buyOffers:[offer('Skier',1000,{taskUnlock:'intro',unlockStages:['start']})]}});
+  assert.deepEqual(find(stonksAnalysis(ctx,now),'trader').gates,[]);
+  ctx.data.items[0].buyOffers[0].unlockStages = [];
+  ctx.state.completedQuests=['intro'];
+  assert.match(find(stonksAnalysis(ctx,now),'trader').gates[0],/Verify the in-game offer linked to Introduction/);
 });

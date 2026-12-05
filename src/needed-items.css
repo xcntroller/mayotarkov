@@ -88,3 +88,7 @@
   .ni-total { grid-column:2; grid-row:1; }.ni-arrow { grid-column:3;grid-row:1; }
   .ni-breakdown { display:block; padding:12px; }.ni-option-panel { margin-top:15px; border-left:0; border-top:1px solid var(--line); padding:11px 0 0; }
 }
+.ni-shopping-link { display:inline-flex; align-items:center; gap:.35rem; min-height:2rem; color:var(--accent); font-size:.94rem; }
+.ni-shopping-link:hover { text-decoration:underline; text-underline-offset:.2em; }
+
+.ni-coverage a { text-decoration:underline; text-underline-offset:.18em; }

@@ -1,3 +1,4 @@
+import { offerQuestRule } from './market-data.js';
 import { fleaFee } from './data.js';
 import { KORD_SEASON_ID, KORD_FINALE_START, KORD_FINALE_END } from './modes.js';
 
@@ -50,7 +51,7 @@ function inKordFinale(time) {
   return time >= KORD_FINALE_START && time < KORD_FINALE_END;
 }
 
-function marketState(ctx, now) {
+export function marketState(ctx, now) {
   const source = ctx.data.source || {};
   const rules = ctx.data.fleaMarket || {};
   const season = source.season;
@@ -69,7 +70,7 @@ export function recentlyRetrieved(source, now) {
   return source.status === 'live' || source.status === 'cached' && age >= 0 && age <= 15 * 60_000;
 }
 
-function quoteStatus(market, scan, count) {
+export function quoteStatus(market, scan, count) {
   if (market.closed) return 'Season archive';
   if (market.finaleActive && market.feedTime < KORD_FINALE_START) return 'Before finale';
   if (!recentlyRetrieved(market.source,market.now)) return market.source.status === 'offline' ? 'Offline copy' : 'Saved copy';
@@ -80,7 +81,7 @@ function quoteStatus(market, scan, count) {
   return 'Recent scan';
 }
 
-function fleaGates(ctx, market, item) {
+export function fleaGates(ctx, market, item) {
   const gates = [];
   if (market.kord && market.seasonalNoFlea !== false) {
     gates.push(market.seasonalNoFlea === true ? 'No Flea Market modifier' : 'Confirm seasonal flea access');
@@ -92,20 +93,26 @@ function fleaGates(ctx, market, item) {
   return gates;
 }
 
-function traderGates(offer, selling, env) {
+export function traderGates(offer, selling, env) {
   const gates = [];
   if (env.market.finaleFeed) return gates; // Shop gates belong to the quoted offer, including in an archive.
   const trader = env.traders?.get(offer.traderId);
   if (!trader?.accessible) gates.push('Unlock ' + offer.vendor);
   if (!selling && !Number.isInteger(offer.level)) gates.push(offer.vendor + ' loyalty unverified');
   else if (!selling && offer.level > (trader?.level || 0)) gates.push(offer.vendor + ' LL' + offer.level);
-  if (!selling && offer.taskUnlock && !env.completed.has(offer.taskUnlock)) {
-    gates.push('Complete ' + (env.quests.get(offer.taskUnlock) || 'trader unlock quest ' + offer.taskUnlock));
+  if (!selling && offer.taskUnlock) {
+    const rule = offerQuestRule(offer);
+    const id = offer.taskUnlock;
+    const status = env.completed.has(id) ? 'completed' : env.failed?.has(id) ? 'failed' : env.active?.has(id) ? 'active' : '';
+    if (!rule.states.includes(status)) {
+      const action = rule.action || 'Verify the in-game offer linked to';
+      gates.push(action + ' ' + (env.quests.get(id) || 'trader unlock quest ' + id));
+    }
   }
   return gates;
 }
 
-function validOffer(offer, selling) {
+export function validOffer(offer, selling) {
   return offer.traderId && positive(offer.price) && positive(offer.nativePrice) &&
     (selling ? offer.currency === 'RUB' : ['RUB','USD','EUR'].includes(offer.currency));
 }
@@ -141,6 +148,7 @@ export function stonksAnalysis(ctx, now = Date.now()) {
   const analysis = {market, rows, totals, benchmarkCount:0};
   if (market.modeMismatch || market.rules.enabled !== true) return analysis;
   const env = { market, traders:ctx.traderProgress, completed:new Set(ctx.state.completedQuests),
+    active:new Set(ctx.state.activeQuests), failed:new Set(ctx.state.failedQuests),
     quests:new Map((ctx.data.quests || []).map(q => [q.id,q.name])) };
   const rates = market.rules;
   // fleaFee validates both published coefficients and returns null for missing terms.

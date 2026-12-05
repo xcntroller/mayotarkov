@@ -10,7 +10,7 @@ import storyReference from './story-chapters.json' with { type: 'json' };
 const FEED_ROOT = 'https://json.tarkov.dev/';
 const FEEDS = ['items', 'items_en', 'tasks', 'tasks_en', 'traders', 'traders_en', 'crafts', 'hideout', 'hideout_en', 'maps_en'];
 const QUEST_SCHEMA = 4;
-export const MARKET_SCHEMA = 1;
+export const MARKET_SCHEMA = 3;
 const REFRESH_INTERVAL = 15 * 60 * 1000;
 const REFERENCE_PATH = '/data/skill-reference.json';
 
@@ -96,7 +96,7 @@ function normalizeItems(feeds, traderNames, bundled) {
       category: localize(language, category?.name, title(category?.normalizedName) || 'Other'),
       description: localize(language, raw.description),
       image: imageUrl(raw.baseImageLink || raw.iconLink, bundled), inspectImage: imageUrl(raw.inspectImageLink, bundled),
-      ...itemMarket(raw, traderNames, rules),
+      ...itemMarket(raw, traderNames, rules, feeds.tasks.tasks),
       basePrice: raw.basePrice, weight: raw.weight, width: raw.width, height: raw.height,
       url: 'https://tarkov.dev/item/' + raw.normalizedName,
       types: raw.types, ...(preset ? { preset } : {}),

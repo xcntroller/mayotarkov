@@ -1,0 +1,20 @@
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { zipSync } from 'fflate';
+
+export async function buildCompanionZip(root, dist) {
+  const app = new URL('companion/',root);
+  const files = ['Start Tarkov Buddy.cmd','buddy.py','capture_windows.py','companion_core.py','recognition.py',
+    'prepare_templates.py','requirements.txt','starter-items.txt','README.md'];
+  const templates = JSON.parse(await readFile(new URL('item-templates/manifest.json',app),'utf8'));
+  files.push('item-templates/manifest.json',...templates.items.map(row => 'item-templates/' + row.file));
+  const entries = {};
+  for (const name of files.sort()) {
+    if (name.includes('..') || name.startsWith('/')) throw new Error('Invalid companion archive path');
+    entries[name] = await readFile(new URL(name,app));
+  }
+  for (const name of await readdir(app)) {
+    if (/^(?:LICENSE|CREDITS)(?:\.|$)/.test(name)) entries[name] = await readFile(new URL(name,app));
+  }
+  await mkdir(new URL('downloads/',dist),{recursive:true});
+  await writeFile(new URL('downloads/tarkov-buddy-companion.zip',dist),zipSync(entries,{level:5,mtime:new Date(2020,0,1)}));
+}

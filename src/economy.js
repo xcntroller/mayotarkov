@@ -1,3 +1,5 @@
+import { bindKeepSell, renderKeepSell } from './keep-sell-view.js';
+
 const PAGE_SIZE = 24;
 const filters = {
   market: { query: '', category: '', sort: 'name', watched: false, page: 0 },
@@ -151,10 +153,11 @@ export function renderItem(ctx, id) {
         <div>
           <div class="ec-kicker">${ctx.esc(item.category || 'Item')}</div><h2>${ctx.esc(item.name)}</h2></div>${watchButton(ctx, item)}
       </header><p class="ec-description">${ctx.esc(item.description || '')}</p>
+      ${renderKeepSell(ctx,id)}
       <dl class="ec-metrics">${[['Flea price', fleaAllowed(item) ? money(ctx, fleaPrice(item)) : 'Restricted'], ['24h average', money(ctx, fleaAllowed(item) && positive(item.averagePrice) ? item.averagePrice : null)], ['48h change', fleaAllowed(item) ? change(item.change) : '—'], ['Base value', money(ctx, item.basePrice)], ['Dimensions', `${item.width ?? '—'} × ${item.height ?? '—'}`], ['Weight', missing(item.weight) ? '—' : `${item.weight} kg`]].map(([k,v]) => `
         <div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <div class="ec-offer-grid">${offers(item.buyOffers, 'Buy from traders')}${offers(item.sellOffers, 'Sell to traders')}
-      </div>${presetParts(ctx, item)}${quoteTime ? `<p class="ec-note">Last flea scan · ${ctx.esc(quoteTime)}</p>` : ''}<a class="ec-source" href="${url}" target="_blank" rel="noopener noreferrer">View item on tarkov.dev</a>
+      </div>${item.buyOffers?.some(offer=>offer.traderId && offer.taskUnlock) ? `<a class="ec-source" href="#quests/unlock?item=${encodeURIComponent(item.id)}">Plan trader purchase</a>` : ''}${presetParts(ctx, item)}${quoteTime ? `<p class="ec-note">Last flea scan · ${ctx.esc(quoteTime)}</p>` : ''}<a class="ec-source" href="${url}" target="_blank" rel="noopener noreferrer">View item on tarkov.dev</a>
     </div>`;
 }
 function duration(seconds) {
@@ -373,6 +376,7 @@ export function bindEconomy(ctx, container) {
   const controller = new AbortController();
   activeBindings.set(container, controller);
   const opts = {signal: controller.signal};
+  bindKeepSell(ctx,container,opts);
   container.addEventListener('error', event => {
     if (event.target.matches?.('.ec-image img')) event.target.hidden = true;
   }, {...opts,capture:true});

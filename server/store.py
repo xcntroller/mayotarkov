@@ -11,6 +11,7 @@ import secrets
 import sqlite3
 import sys
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -23,6 +24,9 @@ MIB = 1024 * 1024
 SNAPSHOT_LIMIT = 12 * MIB
 BACKUP_LIMIT = 8 * MIB
 BATCH_LIMIT = 256 * 1024
+SQUAD_LIMIT = 512 * 1024
+SQUAD_TOTAL_LIMIT = 4 * MIB
+SQUAD_MEMBER_LIMIT = 24
 SESSION_TTL = 30 * 86400
 CODE_TTL = 300
 SCHEMA = """
@@ -37,6 +41,8 @@ CREATE TABLE IF NOT EXISTS packs (stream TEXT UNIQUE NOT NULL, payload BLOB NOT 
 CREATE TABLE IF NOT EXISTS batches (seq INTEGER PRIMARY KEY, id TEXT NOT NULL, stream TEXT NOT NULL,
     digest TEXT NOT NULL, inbox BLOB, UNIQUE(stream,id));
 CREATE INDEX IF NOT EXISTS pending ON batches(stream,seq) WHERE inbox IS NOT NULL;
+CREATE TABLE IF NOT EXISTS squad_members (id TEXT PRIMARY KEY, name TEXT NOT NULL,
+    token_digest TEXT UNIQUE NOT NULL, received_at INTEGER, snapshot BLOB);
 """
 
 
@@ -164,6 +170,83 @@ def validate_backup(profile):
         raise invalid("Unsupported fields or nesting in backup.")
 
 
+def squad_label(value, maximum):
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and value == value.strip()
+        and not any(ord(c) < 32 or 127 <= ord(c) <= 159 or 0xD800 <= ord(c) <= 0xDFFF for c in value)
+        and len(value.encode("utf-16-le")) // 2 <= maximum
+    )
+
+
+SQUAD_RESERVED_IDS = frozenset({
+    "__proto__", "prototype", "constructor", "toString", "toLocaleString", "valueOf",
+    "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "__defineGetter__",
+    "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
+})
+
+
+def squad_id(value):
+    return (
+        isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,100}", value))
+        and value not in SQUAD_RESERVED_IDS
+    )
+
+
+def validate_squad(snapshot, now):
+    """Only quest IDs and their playable map/time choices may cross the sharing boundary."""
+    def require(condition):
+        if not condition:
+            raise invalid("Choose a valid Mayotarkov squad progress snapshot.")
+
+    require(isinstance(snapshot, dict) and set(snapshot) == {
+        "format", "version", "name", "mode", "seasonId", "updatedAt", "completed", "total",
+        "ready", "raids",
+    })
+    require(snapshot["format"] == "mayotarkov-squad-progress"
+            and type(snapshot["version"]) is int and snapshot["version"] == 1
+            and squad_label(snapshot["name"], 40))
+    mode, season = snapshot["mode"], snapshot["seasonId"]
+    require(mode in ("regular", "pve", "seasonal")
+            and (squad_id(season) if mode == "seasonal" else season is None))
+    require(type(snapshot["updatedAt"]) is int and 1 <= snapshot["updatedAt"] <= min(8640000000000000, now + 300000))
+    require(type(snapshot["completed"]) is int and type(snapshot["total"]) is int
+            and 0 <= snapshot["completed"] <= snapshot["total"] <= 5000)
+    require(isinstance(snapshot["ready"], list)
+            and len(snapshot["ready"]) <= min(1000, snapshot["total"] - snapshot["completed"]))
+    require(isinstance(snapshot["raids"], list) and len(snapshot["raids"]) <= 200)
+
+    ready = {}
+    for quest in snapshot["ready"]:
+        require(isinstance(quest, dict) and set(quest) == {"questId", "objectives"})
+        quest_id, objectives = quest["questId"], quest["objectives"]
+        require(squad_id(quest_id) and quest_id not in ready)
+        require(isinstance(objectives, list) and len(objectives) <= 100
+                and all(squad_id(obj) for obj in objectives))
+        ready[quest_id] = set(objectives)
+        require(len(ready[quest_id]) == len(objectives))
+
+    for raid in snapshot["raids"]:
+        require(isinstance(raid, dict) and set(raid) == {"map", "objectives", "windows"})
+        require(squad_label(raid["map"], 80))
+        require(isinstance(raid["objectives"], list) and 1 <= len(raid["objectives"]) <= 500)
+        require(isinstance(raid["windows"], list) and 1 <= len(raid["windows"]) <= 24)
+        refs = set()
+        for ref in raid["objectives"]:
+            require(isinstance(ref, list) and len(ref) == 2 and all(squad_id(part) for part in ref))
+            pair = tuple(ref)
+            require(ref[1] in ready.get(ref[0], ()) and pair not in refs)
+            refs.add(pair)
+        end = 0
+        for window in raid["windows"]:
+            require(isinstance(window, list) and len(window) == 2)
+            left, right = window
+            require(type(left) in (int, float) and type(right) in (int, float)
+                    and end <= left < right <= 24)
+            end = right
+
+
 class Store:
     def __init__(self, path, *, clock=time.time):
         path = Path(path)
@@ -198,6 +281,7 @@ class Store:
                 db.execute("UPDATE owner SET key=?", (secrets.token_urlsafe(32),))
                 db.execute("DELETE FROM sessions")
                 db.execute("UPDATE streams SET code=NULL,device=NULL,expiry=NULL")
+                db.execute("DELETE FROM squad_members")
             return db.execute("SELECT key FROM owner").fetchone()[0]
 
     def login(self, key):
@@ -228,6 +312,79 @@ class Store:
     def logout(self, token):
         with self.db(write=True) as db:
             db.execute("DELETE FROM sessions WHERE digest=?", (credential(token),))
+
+    def squad_members(self):
+        with self.db() as db:
+            return {
+                "members": [{
+                    "id": row["id"],
+                    "name": row["name"],
+                    "receivedAt": row["received_at"],
+                    "snapshot": json.loads(row["snapshot"]) if row["snapshot"] is not None else None,
+                } for row in db.execute(
+                    "SELECT id,name,received_at,snapshot FROM squad_members ORDER BY rowid"
+                )]
+            }
+
+    def create_squad_member(self, body):
+        name = body.get("name")
+        if set(body) != {"name"} or not isinstance(name, str) or not squad_label(name.strip(), 60):
+            raise invalid("Enter a name for this squad invitation (up to 60 characters).")
+        name = name.strip()
+        sid, token = str(uuid.uuid4()), secrets.token_urlsafe(32)
+        with self.db(write=True) as db:
+            if db.execute("SELECT count(*) FROM squad_members").fetchone()[0] >= SQUAD_MEMBER_LIMIT:
+                raise APIError(409, "squad_limit", "Remove an invitation before creating another.")
+            db.execute(
+                "INSERT INTO squad_members(id,name,token_digest) VALUES(?,?,?)",
+                (sid, name, credential(token)),
+            )
+        return {"id": sid, "name": name, "token": token, "receivedAt": None, "snapshot": None}
+
+    def check_squad(self, token):
+        with self.db() as db:
+            self.squad_member(db, token)
+
+    @staticmethod
+    def squad_member(db, token):
+        cred = credential(token)
+        if not db.execute("SELECT 1 FROM squad_members WHERE token_digest=?", (cred,)).fetchone():
+            raise APIError(401, "unauthorized", "This squad invitation is no longer valid.")
+        return cred
+
+    def publish_squad(self, token, snapshot):
+        now = int(self.clock() * 1000)
+        with self.db(write=True) as db:
+            cred = self.squad_member(db, token)
+            validate_squad(snapshot, now)
+            raw = encoded(snapshot)
+            if len(raw) > SQUAD_LIMIT:
+                raise APIError(413, "too_large", "This squad progress snapshot is too large.")
+            stored = db.execute(
+                "SELECT coalesce(sum(length(snapshot)),0) FROM squad_members WHERE token_digest<>?",
+                (cred,),
+            ).fetchone()[0]
+            if stored + len(raw) > SQUAD_TOTAL_LIMIT:
+                raise APIError(409, "squad_limit", "The host's shared progress budget is full.")
+            db.execute(
+                "UPDATE squad_members SET snapshot=?,received_at=? WHERE token_digest=?",
+                (raw, now, cred),
+            )
+        return {"receivedAt": now}
+
+    def revoke_squad_member(self, sid):
+        with self.db(write=True) as db:
+            db.execute("DELETE FROM squad_members WHERE id=?", (stream_id(sid),))
+        return {"ok": True}
+
+    def leave_squad(self, token):
+        with self.db(write=True) as db:
+            removed = db.execute(
+                "DELETE FROM squad_members WHERE token_digest=?", (credential(token),)
+            )
+            if not removed.rowcount:
+                raise APIError(401, "unauthorized", "This squad invitation is no longer valid.")
+        return {"ok": True}
 
     @contextmanager
     def read_backup(self, since=None, expected=None, previous=False):

@@ -116,7 +116,8 @@ test('real edition stash levels and actual passive effects resolve in the bundle
   const wall = data.hideoutStations.find(s => s.slug === 'defective-wall');
   ctx.hideoutParams = new URLSearchParams({station:wall.id,level:1});
   render();
-  assert.match(find('.ho-conditions').textContent,/wall stage.*visible/i);
+  assert.match(find('.ho-conditions').textContent,/0 \/ 2 met/);
+  assert.match(find('.ho-timing-note').textContent,/about 30 minutes after both rooms/);
   assert.equal(find('[data-ho-build]'),null);
 });
 
@@ -212,4 +213,59 @@ test('level tabs stay in numeric order and show each tier’s status while stati
     field.value = '';
     field.dispatchEvent(new window.Event('input'));
   }
+});
+
+test('Wall displays an approximate appearance and separates an immediate upgrade start from its construction time', t => {
+  const data = withHideoutCatalog({items:[],source:{mode:'pve'}});
+  const station = slug => data.hideoutStations.find(row => row.slug === slug).id;
+  const wall = station('defective-wall');
+  const {ctx,find} = page(t,{data,mode:'pve',hideoutParams:new URLSearchParams({station:wall}),
+    state:{hideoutLevels:{[station('medstation')]:1,[station('water-collector')]:1}}});
+  assert.match(find('.ho-conditions').textContent,/2 \/ 2 met/);
+  assert.match(find('.ho-time').textContent,/Appears after ~30 min/);
+  assert.match(find('[data-ho-build]').textContent,/Record wall appearance/);
+  find('[data-ho-build]').click();
+  assert.equal(ctx.state.hideoutLevels[wall],1);
+  assert.match(find('.ho-time').textContent,/Build time 12h/);
+  assert.match(find('.ho-timing-note').textContent,/Construction can start as soon as the previous wall stage/);
+  assert.match(find('[data-ho-build]').textContent,/Mark level 2 built/);
+});
+
+test('station materials show qualified stock and missing counts, with pinned copies allocated only once', t => {
+  const state = {hideoutLevels:{},materialStock:{bolt:{total:2,fir:0},fir:{total:10,fir:1},[rub]:{total:501,fir:0}}};
+  const {ctx,find,container,render,record} = page(t,{state,hideoutParams:new URLSearchParams({station:'bench',level:1})});
+  const quantities = () => [...container.querySelectorAll('td.ho-qty')].map(td => td.textContent);
+  assert.match(find('.ho-materials thead').textContent,/On hand \/ required/);
+  assert.match(quantities()[0],/2 \/ 3.*1 missing/);
+  assert.match(quantities()[1],/1 \/ 2.*1 missing/);
+  assert.match(quantities()[2],/500 \/ 500.*Covered/);
+  const security = ctx.data.hideoutStations.find(s => s.id === 'security');
+  security.levels[0].itemRequirements = [{itemId:'bolt',count:1,foundInRaid:false}];
+  state.hideoutPins = ['security/1','bench/1'];
+  render();
+  assert.match(find('.ho-materials thead').textContent,/Allocated \/ required/);
+  assert.match(quantities()[0],/1 \/ 3.*2 missing/);
+  record('1');
+  assert.match(find('.ho-materials thead').textContent,/ItemRequiredListed cost/);
+  assert.doesNotMatch(quantities().join(' '),/missing|Covered/);
+});
+
+test('internal station and tier links retain list scroll and keyboard focus across render', t => {
+  const {ctx,find,render,window} = page(t,{hideoutEntry:Symbol(),hideoutParams:new URLSearchParams({station:'bench'})});
+  const doc = window.document;
+  find('.ho-stations').scrollTop = 168;
+  const security = find('[data-ho-station="security"]');
+  security.dispatchEvent(new window.MouseEvent('click',{button:0,bubbles:true}));
+  ctx.hideoutEntry=Symbol(); ctx.hideoutParams.set('station','security'); render();
+  assert.equal(find('.ho-stations').scrollTop,168);
+  assert.equal(doc.activeElement,find('[data-ho-station="security"]'));
+  const tier = find('.ho-tiers a');
+  tier.dispatchEvent(new window.MouseEvent('click',{button:0,bubbles:true}));
+  ctx.hideoutEntry=Symbol(); ctx.hideoutParams.set('level',1); render();
+  assert.equal(find('.ho-stations').scrollTop,168);
+  assert.equal(doc.activeElement,find('.ho-tiers a'));
+  const chooser = find('[data-ho-choose]');
+  chooser.value = 'bench'; chooser.dispatchEvent(new window.Event('change'));
+  ctx.hideoutEntry=Symbol(); ctx.hideoutParams=new URLSearchParams({station:'bench'}); render();
+  assert.equal(doc.activeElement,find('[data-ho-choose]'));
 });

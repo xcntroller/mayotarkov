@@ -1,5 +1,6 @@
 import { hideoutShopping, shoppingBuildPatch, upgradeKey } from './hideout-shopping.js';
 import { renderHideoutShopping, bindHideoutShopping, shoppingLink } from './hideout-shopping-view.js';
+import { materialStockFor } from './material-stock.js';
 import { hideoutProgress } from './hideout-progress.js';
 import { formatMoney, thumb } from './ui.js';
 
@@ -14,7 +15,7 @@ const percentages = new Set(['ExperienceRate','SkillGroupLevelingBoost','EnergyR
 const counts = new Intl.NumberFormat('en-US', {maximumFractionDigits:2});
 const percent = new Intl.NumberFormat('en-US', {style:'percent',maximumFractionDigits:2,signDisplay:'exceptZero'});
 const roubles = '5449016a4bdc2d6f028b456f';
-let lastFocusedEntry;
+const stationViews = new WeakMap();
 let defaultStation;
 const stationSearches = new Map();
 
@@ -107,7 +108,20 @@ function offerFor(item, material) {
     || (Number.isFinite(item.price) && item.price > 0 ? {price:item.price,vendor:'Flea market'} : null);
 }
 
-function materials(ctx, tier, items) {
+function materialQuantity(ctx, tier, material, target) {
+  const count = material.count;
+  if (!Number.isSafeInteger(count) || count < 1) return 'Unlisted';
+  if (tier.status === 'built') return counts.format(count);
+  const stock = materialStockFor(ctx.state,material.itemId);
+  const line = target?.lines.find(l => l.stock.id === material.itemId && l.fir === (material.foundInRaid ?? null));
+  if (target && !line) return 'Unconfirmed';
+  const qualified = line ? count - line.missing : Math.min(count,material.foundInRaid === false ? stock.total : stock.fir);
+  const detail = qualified === count ? 'Covered' : material.foundInRaid == null && stock.total > stock.fir
+    ? 'Check FiR requirement' : counts.format(count - qualified) + ' missing';
+  return `<strong>${counts.format(qualified)} <span>/</span> ${counts.format(count)}</strong><small class="${qualified === count ? 'ho-met' : 'ho-shortfall'}">${detail}</small>`;
+}
+
+function materials(ctx, tier, items, target) {
   const { esc } = ctx;
   const money = ctx.formatMoney || formatMoney;
   const rows = tier.materials.map(m => {
@@ -119,15 +133,16 @@ function materials(ctx, tier, items) {
   const quoted = rows.filter(r => Number.isFinite(r.total));
   const cost = quoted.reduce((sum,r) => sum + r.total,0);
   const estimate = quoted.length ? `<span>${quoted.length < rows.length || tier.upgrade.incomplete ? 'Priced subtotal' : 'Estimated cost'} <b>${money(cost)}</b></span>` : '';
+  const quantityLabel = tier.status === 'built' ? 'Required' : target ? 'Allocated / required' : 'On hand / required';
   return `<section class="ho-materials"><div class="ho-section-head"><h4>Materials</h4>${estimate}</div>
-    ${rows.length ? `<table><thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Listed cost</th></tr></thead><tbody>${rows.map(({ m, item, offer, total }) => {
+    ${rows.length ? `<table><thead><tr><th scope="col">Item</th><th scope="col">${quantityLabel}</th><th scope="col">Listed cost</th></tr></thead><tbody>${rows.map(({ m, item, offer, total }) => {
       const qualification = m.foundInRaid === true ? 'Found in raid' : m.foundInRaid !== false ? 'FiR unconfirmed' : '';
       const name = esc(item?.name || 'Unlisted item');
       const vendor = offer?.vendor || 'Offer';
       const source = offer?.level ? vendor + (vendor === 'Flea market' ? ' · PMC ' : ' · LL') + offer.level : vendor;
       return `<tr><td>${item ? `<button type="button" class="ho-item" data-ho-item="${esc(item.id)}">${thumb(item.image,'','ho-thumb')}<span>${name}${qualification ? '<small>' + qualification + '</small>' : ''}</span></button>` : `<span>${name}${qualification ? ' · ' + qualification : ''}</span>`}</td>
-        <td>${Number.isFinite(m.count) ? counts.format(m.count) : 'Unlisted'}</td>
-        <td>${total != null ? `<b>${money(total)}</b><small>${esc(source)}${item.id !== roubles ? ' · ' + money(offer.price) + ' each' : ''}</small>` : m.foundInRaid === true ? 'Raid find' : 'Unpriced'}</td></tr>`;
+        <td class="ho-qty"><span class="ho-mobile-label" aria-hidden="true">${quantityLabel}</span>${materialQuantity(ctx,tier,m,target)}</td>
+        <td><span class="ho-mobile-label" aria-hidden="true">Listed cost</span>${total != null ? `<b>${money(total)}</b><small>${esc(source)}${item.id !== roubles ? ' · ' + money(offer.price) + ' each' : ''}</small>` : m.foundInRaid === true ? 'Raid find' : 'Unpriced'}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="ho-muted">No materials listed.</p>'}
     </section>`;
 }
@@ -135,7 +150,8 @@ function materials(ctx, tier, items) {
 function requirements(ctx, row, tier, stations) {
   const { esc } = ctx;
   const labels = {met:'Met',unmet:'Unmet',unknown:'Unconfirmed'};
-  return `<section class="ho-conditions"><h4>Prerequisites</h4>${tier.requirements.length ? `<ul>${tier.requirements.map(req => {
+  const met = tier.requirements.filter(req => req.state === 'met').length;
+  return `<section class="ho-conditions"><div class="ho-section-head"><h4>Prerequisites</h4>${tier.requirements.length ? `<span><b>${met} / ${tier.requirements.length}</b> met</span>` : ''}</div>${tier.requirements.length ? `<ul>${tier.requirements.map(req => {
     const station = req.kind === 'station' && stations.find(r => r.station.id === req.targetId);
     const label = station && station.station.id !== row.station.id
       ? `<a href="${esc(stationLink(req.targetId,req.required))}">${esc(req.label)} ${ctx.icon('arrow-up-right',12)}</a>` : esc(req.label);
@@ -174,7 +190,9 @@ function dossier(ctx, row, tier, stations) {
   if (tier && tier === row.next) params.set('scope','next');
   const pin = tier && upgradeKey(station.id,tier.level);
   const pinned = pin && ctx.state.hideoutPins?.includes(pin);
-  const readyStock = pinned && hideoutShopping(ctx).targets.find(t => t.key === pin)?.readyNow;
+  const target = pinned ? hideoutShopping(ctx).targets.find(t => t.key === pin) : null;
+  const readyStock = target?.readyNow;
+  const appearance = tier?.wallTiming?.appearanceMinutes;
   return `<article class="ho-dossier"><header class="ho-station-head"><div class="ho-title">${stationImage(ctx,station)}
     <div><h2 tabindex="-1">${esc(station.name)}</h2><p>${row.level ? (row.editionStash ? 'Construction level ' : 'Built level ') + row.level + ' of ' + row.maxLevel : 'Unbuilt'}${row.level === row.maxLevel && row.maxLevel ? ' · Maximum ' + (row.editionStash ? 'buildable level' : 'level') : ''}</p></div></div>
     <label class="ho-record">Recorded level<select data-ho-level="${esc(station.id)}" aria-label="Recorded level for ${esc(station.name)}"${ctx.readOnly ? ' disabled' : ''}>
@@ -183,13 +201,14 @@ function dossier(ctx, row, tier, stations) {
     ${row.editionStash ? `<p class="ho-evidence">Unheard starting stash · ${row.editionStash.columns} × ${row.editionStash.rows} slots (edition level ${row.editionStash.level}) ${sourceLink(ctx,row.editionStash.source,'Edition capacity')}</p>` : ''}
     ${tier ? `<nav class="ho-tiers" aria-label="Upgrade levels">${row.levels.map(l => `<a href="${esc(stationLink(station.id,l.level))}"${l.level === tier.level ? ' aria-current="true"' : ''}>Level ${l.level} ${buildIndicator(ctx,l.status)}</a>`).join('')}</nav>
       <div class="ho-upgrade-head"><div><h3>Level ${tier.level}</h3>${buildIndicator(ctx,tier.status,buildStates[tier.status].detail)}</div>
-      <span class="ho-time">${ctx.icon('timer',17)} Build time <b>${duration(tier.upgrade.constructionTime)}</b></span></div>
+      <span class="ho-time">${ctx.icon('timer',17)} ${appearance ? `Appears after <b>~${appearance} min</b>` : `Build time <b>${duration(tier.upgrade.constructionTime)}</b>`}</span></div>
       ${tier.upgrade.description ? '<p class="ho-description">' + esc(tier.upgrade.description) + '</p>' : ''}
+      ${appearance ? '<p class="ho-timing-note">The wall appears about ' + appearance + ' minutes after both rooms reach level 1.</p>' : tier.wallTiming?.canStartImmediately && tier.status !== 'built' ? '<p class="ho-timing-note">Construction can start as soon as the previous wall stage and listed requirements are met.</p>' : ''}
       <div class="ho-tier-actions">
       ${tier.status !== 'built' || pinned ? `<button class="btn" type="button" data-ho-pin="${esc(pin)}" aria-pressed="${Boolean(pinned)}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('pin',15)} ${pinned ? 'Pinned to shopping list' : 'Pin to shopping list'}</button>` : ''}
-      ${row.next?.level === tier.level && tier.status === 'eligible' && (!pinned || readyStock) ? `<button type="button" class="btn primary ho-mark" data-ho-build="${esc(station.id)}" data-ho-tier="${tier.level}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('check',15)} ${readyStock ? 'Record built &amp; use stock' : `Mark level ${tier.level} built`}</button>` : ''}
+      ${row.next?.level === tier.level && tier.status === 'eligible' && (!pinned || readyStock) ? `<button type="button" class="btn primary ho-mark" data-ho-build="${esc(station.id)}" data-ho-tier="${tier.level}"${ctx.readOnly ? ' disabled' : ''}>${ctx.icon('check',15)} ${appearance ? 'Record wall appearance' : readyStock ? 'Record built &amp; use stock' : `Mark level ${tier.level} built`}</button>` : ''}
       </div>
-      <div class="ho-upgrade-grid">${materials(ctx,tier,items)}<div>${requirements(ctx,row,tier,stations)}${effects(ctx,tier.upgrade,items)}</div></div>`
+      <div class="ho-upgrade-grid">${materials(ctx,tier,items,target)}<div>${requirements(ctx,row,tier,stations)}${effects(ctx,tier.upgrade,items)}</div></div>`
       : '<p class="ho-muted">No upgrade levels are listed for this station.</p>'}
     <footer><a class="ho-source" data-ho-needed href="#needed-items?${esc(params.toString())}">${ctx.icon('list-checks',15)} Open station materials in Needed items ${ctx.icon('arrow-right',13)}</a>${sourceLink(ctx,ctx.data.hideoutSource?.url,'Station data')}</footer></article>`;
 }
@@ -208,11 +227,44 @@ export function bindHideout(ctx, container) {
   if (!root) return;
   const { selected, requested } = view(ctx);
   const entry = ctx.hideoutEntry ?? ctx.hideoutParams?.toString();
-  if (requested && lastFocusedEntry !== entry) {
-    const heading = root.querySelector('.ho-station-head h2');
-    root.ownerDocument.defaultView.requestAnimationFrame(() => { if (heading?.isConnected) heading.focus(); });
+  const doc = root.ownerDocument;
+  const list = root.querySelector('.ho-stations');
+  const mode = searchKey(ctx);
+  let position = stationViews.get(container);
+  if (!position || position.mode !== mode) {
+    position = {mode,top:0};
+    stationViews.set(container,position);
   }
-  lastFocusedEntry = entry;
+  if (list) {
+    list.scrollTop = position.top;
+    list.addEventListener('scroll',() => { position.top = list.scrollTop; });
+  }
+  const route = '#hideout?' + ctx.hideoutParams;
+  if (requested && position.entry !== entry) {
+    const source = position.pending?.route === route && position.pending.control;
+    const active = root.querySelector('[data-ho-station][aria-current]');
+    const focus = source === 'station' ? active : source === 'picker' ? root.querySelector('[data-ho-choose]')
+      : source === 'tier' ? root.querySelector('.ho-tiers [aria-current]') : root.querySelector('.ho-station-head h2');
+    focus?.focus({preventScroll:true});
+    // A deep link or history change can select an off-screen station. Reveal it
+    // inside its own index without scrolling the surrounding page.
+    if (!source && active && !active.hidden && list?.clientHeight) {
+      const row = active.getBoundingClientRect(), box = list.getBoundingClientRect();
+      list.scrollTop += row.top < box.top ? row.top - box.top : Math.max(0,row.bottom - box.bottom);
+      position.top = list.scrollTop;
+    }
+  }
+  position.entry = entry;
+  position.pending = null;
+  function remember(route,control) {
+    position.top = list?.scrollTop || 0;
+    position.pending = {route,control};
+  }
+  root.addEventListener('click',event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a');
+    if (link?.matches('[data-ho-station],.ho-tiers a')) remember(link.hash,link.hasAttribute('data-ho-station') ? 'station' : 'tier');
+  });
   root.querySelector('[data-ho-search]')?.addEventListener('input',event => {
     const text = event.target.value;
     if (text) stationSearches.set(searchKey(ctx),text);
@@ -225,7 +277,10 @@ export function bindHideout(ctx, container) {
   const chooser = root.querySelector('[data-ho-choose]');
   if (chooser) chooser.value = selected?.station.id || '';
   chooser?.addEventListener('change',event => {
-    if (event.target.value) root.ownerDocument.defaultView.location.hash = stationLink(event.target.value);
+    if (!event.target.value) return;
+    const route = stationLink(event.target.value);
+    remember(route,'picker');
+    doc.defaultView.location.hash = route;
   });
   if (!selected) return;
   const { station } = selected;

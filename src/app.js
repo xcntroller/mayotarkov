@@ -905,14 +905,17 @@ window.addEventListener('storage', e => {
   if (dialog.open && overlay === 'item') preserveInteraction(dialog,fillItem);
   if (dialog.open && overlay === 'log-sync') preserveInteraction(dialog,fillLogSync);
 });
-window.addEventListener('hashchange',() => {
+window.addEventListener('hashchange',event => {
+  // Moving within the station index changes the journal entry, not the page.
+  const stationView = hash => hash.split('?')[0] === '#hideout' && new URLSearchParams(hash.split('?')[1]).get('view') !== 'shopping';
+  const keepStationPosition = event.oldURL && stationView(new URL(event.oldURL).hash) && stationView(location.hash);
   readRoute();
   routeEntry = Symbol('route entry');
   setNav(false); if (dialog.open && overlay !== 'setup') dialog.close();
   const target = linkedMode();
   if (target && target !== (pendingMode || mode)) void switchMode(target);
   else renderPage();
-  window.scrollTo(0,0);
+  if (!keepStationPosition) window.scrollTo(0,0);
 });
 renderShell();
 await switchMode(linkedMode() || preferredMode(),Boolean(linkedMode()));

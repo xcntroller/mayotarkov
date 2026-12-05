@@ -105,6 +105,13 @@ test('budget includes the upfront fee, and text, accessible, strategy and ROI fi
   filters.search='another'; assert.equal(selectStonks(all,filters).length,0);
   assert.equal(selectStonks(stonksAnalysis(character({state:{level:1}}),now).rows,{...filters,search:''}).length,0);
 });
+test('listing sorts order observed offers in both directions and retain unreported rows last',()=>{
+  const base=stonksAnalysis(character(),now).rows.find(row=>row.strategy==='trader');
+  const offers=[null,12,2].map(n=>({...base,item:{...base.item,lastOfferCount:n}}));
+  const order=sort=>selectStonks(offers,{strategy:'all',search:'',access:'all',sort}).map(row=>row.item.lastOfferCount);
+  assert.deepEqual(order('listingsHigh'),[12,2,null]);
+  assert.deepEqual(order('listingsLow'),[2,12,null]);
+});
 test('all bundled mode snapshots support a useful level-one desk with real item references',()=>{
   for(const mode of ['regular','pve','seasonal']) {
     const data=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/snapshot'+(mode==='regular'?'':'-'+mode)+'.json.gz',import.meta.url))));

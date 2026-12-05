@@ -98,3 +98,15 @@ test('unpublished ordering stays unknown; confirming the live journal never bypa
   assert.equal(confirmed.get('y').status,'blocked');
   assert.equal(flags(q,{confirmedGates},{status:'unavailable'}).get('x').status,'excluded');
 });
+
+test('the first Ticket intercom visit follows the card on the chosen route', () => {
+  const q = chapter('the-ticket');
+  const contact = '68dc2693e3ba78b216aa93bd';
+  const visit = '67bdafe5be7a35664013f1ad';
+  const stage = (choice, ...receipts) => flags(q, { ...recorded(q, contact, ...receipts), storyChoices:{'ticket-offer':choice} }).get(visit);
+  assert.equal(stage('refuse').status, 'available');
+  assert.equal(stage('accept').status, 'blocked');
+  for (const id of ['67bc943b38c9039da6e5a284','67bc9a1bee1bde80279ca7d4','67bca11cf4b9a801e92f1958']) {
+    assert.equal(stage('accept',id).status, 'available');
+  }
+});

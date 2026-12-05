@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { rename, writeFile } from 'node:fs/promises';
-import { MODES, providerMode } from '../src/modes.js';
+import { KORD_SEASON_ID, MODES, providerMode } from '../src/modes.js';
 
 const tracker = 'https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=';
 const native = 'https://json.tarkov.dev/';
@@ -52,7 +52,10 @@ const reviewNotes = {
 async function fetchJson(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'Mayotarkov/1.0' } });
   if (!response.ok) throw new Error('HTTP ' + response.status + ' fetching ' + url);
-  return response.json();
+  const result = await response.json();
+  const modified = Date.parse(response.headers.get('last-modified'));
+  if (Number.isFinite(modified)) result.modified = new Date(modified).toISOString();
+  return result;
 }
 
 function normalizedTrader(req, name) {
@@ -176,11 +179,18 @@ function collect(mode, raw, trackerData, seasonId, observed) {
 
     const level = Number(tt.minPlayerLevel);
     if (q.minPlayerLevel === 0 && level > 0) {
-      if (q.id === help && mode !== 'seasonal' && level === 20) {
+      if (q.id === help && level === 20 && (mode !== 'seasonal' || seasonId === KORD_SEASON_ID)) {
         patch.minimum = { value: level, source: wiki + 'A_Helping_Hand' };
+        // Both the Wiki and this season's tracker record publish the level.
+        // Neither seasonal feed independently verifies the reported LL2 offer.
+        if (mode === 'seasonal') patch.offerCheck = {id:q.id + ':verify-offer',
+          label:'Confirm Mechanic offers A Helping Hand on this seasonal character. The required PMC level is verified. The trader requirement is unconfirmed.', source:guideUrl('a-helping-hand')};
       } else {
         addNote(patch, 'TarkovTracker lists PMC level ' + level + ' for this mode. Tarkov.dev publishes no minimum for this task.', url, { nativeLevel: 0 });
       }
+    } else if (mode === 'seasonal' && seasonId === KORD_SEASON_ID && q.id === '5c51aac186f77432ea65c552'
+      && q.minPlayerLevel === 40 && level === 40 && q.traderRequirements?.some(r => r.trader === '5ac3b934156ae10c4430e83c' && r.requirementType === 'level' && r.value === 4)) {
+      addNote(patch,'Collector requires PMC level 40 in Kord Breach. Ragman LL4 is a separate condition and normally requires PMC level 42.',wiki + 'Collector', {nativeLevel:40});
     } else if (q.minPlayerLevel > 0 && level > 0 && level !== q.minPlayerLevel) {
       patch.conflicts = [{ id: 'start-level:' + q.id, kind: 'alternateLevel', nativeLevel: q.minPlayerLevel,
         alternateLevel: level, source: url }];
@@ -204,7 +214,7 @@ function collect(mode, raw, trackerData, seasonId, observed) {
   const overlay = trackerData.dataOverlay;
   assert.ok(overlay?.sha256 && overlay.generated && overlay.version);
   return { source: { name: 'TarkovTracker quest starts', url, primaryUrl: native + api + '/tasks',
-    mode, asOf: overlay.generated, version: overlay.version, revision: overlay.sha256,
+    mode, asOf: overlay.generated, tasksModifiedAt:raw.modified, trackerModifiedAt:trackerData.modified, version: overlay.version, revision: overlay.sha256,
     inspected: Object.keys(raw.data.tasks).length, incomplete, unlisted },
     ...(seasonId ? { seasonId } : {}), pools, tasks };
 }

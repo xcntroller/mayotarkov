@@ -1,3 +1,4 @@
+import { boreasMaterialObjectives } from './boreas-materials.js';
 import { withEventCatalog } from './event-catalog.js';
 import { withKappaRoute } from './kappa.js';
 import { withQuestStartReference } from './quest-start-reference.js';
@@ -82,7 +83,7 @@ export function withTaskCatalog(data, reference) {
     const nativeMaps = (native?.maps || []).filter(map => !hiddenMaps.has(map));
     const maps = [...new Set([...nativeMaps, ...objectives.flatMap(objective => objective.maps || [])])];
     return {
-      ...native, ...chapter, kind: 'story', objectives, maps,
+      ...native, ...chapter, kind: 'story', objectives:boreasMaterialObjectives(chapter,objectives,mode,season), maps,
       map: maps.length === 1 ? maps[0] : 'Various maps',
       chapterOrder: chapter.order ?? index + 1, chapterPrerequisites: chapter.requires || [],
       wikiUrl: chapter.url,

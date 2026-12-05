@@ -2,6 +2,9 @@ import { materialStockFor, stockItemId } from './material-stock.js';
 
 const rules = ['required','unknown','unrestricted'];
 
+// A dedicated quest-inventory object has no interchangeable market copy.
+const stockRule = row => row.fir === 'unknown' && row.need.role?.startsWith('quest-') ? 'unrestricted' : row.fir;
+
 function claimsFor(group) {
   const claims = [];
   const shared = new Set(), tools = {required:0,unknown:0,unrestricted:0};
@@ -14,10 +17,11 @@ function claimsFor(group) {
       shared.add(batch);
     }
     const check = Boolean(row.restrictions?.length);
+    const rule = stockRule(row);
     if (row.need.consumed === false) {
-      tools[row.fir] = Math.max(tools[row.fir],row.count);
+      tools[rule] = Math.max(tools[rule],row.count);
       checkTool ||= check;
-    } else claims.push({count:row.count,rule:row.fir,check});
+    } else claims.push({count:row.count,rule,check});
   }
   // One reusable set can cover several objectives; keep it in addition to
   // material that will leave the stash. Stricter copies cover looser tool rules.
@@ -127,10 +131,11 @@ export function neededStock(groups,state) {
   for (const {summary,row,eligible} of conditional) {
     const remaining = kind => eligible[kind].reduce((n,node) => n + node.remaining.capacity,0);
     const fir = Math.min(row.count,remaining('fir'));
-    const ordinary = row.fir === 'required' ? 0 : Math.min(row.count-fir,remaining('ordinary'));
+    const rule = stockRule(row);
+    const ordinary = rule === 'required' ? 0 : Math.min(row.count-fir,remaining('ordinary'));
     const missing = row.count - fir - ordinary;
-    summary.ifChosen = {missing, missingFir:row.fir === 'required' ? missing : 0,
-      verify:row.restrictions?.length ? fir + ordinary : row.fir === 'unknown' ? ordinary : 0};
+    summary.ifChosen = {missing, missingFir:rule === 'required' ? missing : 0,
+      verify:row.restrictions?.length ? fir + ordinary : rule === 'unknown' ? ordinary : 0};
   }
   return summaries;
 }

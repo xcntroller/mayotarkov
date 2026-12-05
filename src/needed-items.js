@@ -16,7 +16,7 @@ import { remainingHideoutMaterials } from './hideout-progress.js';
 const pageSize = 24;
 const choicePage = 20;
 const number = new Intl.NumberFormat('en-US');
-const firLabels = {required:'FiR required', unrestricted:'No FiR requirement', unknown:'FiR unconfirmed'};
+const firLabels = {required:'FiR required', unrestricted:'No FiR requirement', quest:'Quest inventory', unknown:'FiR unconfirmed'};
 const roleLabels = {
   find:'Find', handover:'Hand over', plant:'Place', marker:'Mark', use:'Use', sell:'Sell', build:'Base for a modified build',
   'quest-find':'Find quest item', 'quest-handover':'Hand over quest item', 'quest-plant':'Place quest item', 'quest-use':'Use quest item'
@@ -25,6 +25,9 @@ const isFind = role => role === 'find' || role === 'quest-find';
 const isDelivery = role => ['handover','quest-handover','plant','quest-plant','marker'].includes(role);
 const normalize = text => String(text ?? '').toLowerCase().trim();
 const firOf = value => value === true ? 'required' : value === false ? 'unrestricted' : 'unknown';
+// Fixed-spawn quest objects use the game's separate quest inventory. The
+// missing market-item flag does not make their stash origin an open question.
+const displayFir = row => row.fir === 'unknown' && row.need.role.startsWith('quest-') ? 'quest' : row.fir;
 const kindOf = quest => quest.kind || 'side';
 const sources = {all:'All sources', quests:'All quests', side:'Side tasks', story:'Story chapters', event:'Event tasks', hideout:'Hideout construction'};
 function scopeChoices(kind) {
@@ -248,7 +251,7 @@ export function groupNeededItems(demands, filters = {}) {
     if (filters.station && filters.station !== row.station?.id) continue;
     if (filters.scope === 'pinned' && !row.pinned) continue;
     if (filters.scope === 'active' && !row.active || filters.scope === 'tracked' && !row.tracked || filters.scope === 'next' && !row.next) continue;
-    if (filters.fir && filters.fir !== 'all' && filters.fir !== row.fir) continue;
+    if (filters.fir && filters.fir !== 'all' && filters.fir !== displayFir(row)) continue;
     const sourceTerms = row.station ? [row.station.name, row.station.name + ' level ' + row.level]
       : [row.quest.name,row.quest.trader,row.quest.eventName,row.need.groupLabel];
     if (search && !sourceTerms.some(s => normalize(s).includes(search)) && !row.options.some(item => normalize(item.name).includes(search) || normalize(item.shortName).includes(search))) continue;
@@ -261,7 +264,7 @@ export function groupNeededItems(demands, filters = {}) {
     group.rows.push(row);
     if (row.station) group.upgrades.add(row.station.id + '/' + row.level);
     else group.quests.add(row.quest.id);
-    group.fir.add(row.fir);
+    group.fir.add(displayFir(row));
     if (row.need.batchId?.startsWith('story-shared/')) {
       if (group.shared.has(row.need.batchId)) continue;
       group.shared.add(row.need.batchId);
@@ -292,7 +295,7 @@ function filters(ctx, view) {
     ${selector(ctx,'fir','Found in raid',{all:'All FiR rules',...firLabels},view.fir)}`;
 }
 const quantity = count => count === null ? 'Unlisted' : number.format(count);
-const firBadge = (ctx, fir) => `<span class="ni-tag ni-${fir}">${ctx.icon(fir === 'required' ? 'check-check' : fir === 'unknown' ? 'circle-help' : 'circle-dot',12)}${firLabels[fir]}</span>`;
+const firBadge = (ctx, fir) => `<span class="ni-tag ni-${fir}">${ctx.icon(fir === 'required' ? 'check-check' : fir === 'quest' ? 'briefcase' : fir === 'unknown' ? 'circle-help' : 'circle-dot',12)}${firLabels[fir]}</span>`;
 
 function stockForm(ctx,item) {
   const {esc} = ctx, {total,fir} = materialStockFor(ctx.state,item.id);
@@ -336,7 +339,7 @@ function upgradeDetails(ctx, rows) {
   return `<section class="ni-quest ni-upgrade"><div class="ni-byline">${ctx.icon('hammer',15)}
     <span>Hideout construction · ${next ? 'Next upgrade' : 'Later upgrade'}</span></div>
     <a class="ni-quest-link" data-ni-station="${ctx.esc(station.id)}" href="#hideout?${ctx.esc(params.toString())}">${ctx.esc(station.name)} · Level ${level}${ctx.icon('arrow-up-right',14)}</a>
-    <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)} ×</b><span>${type[row.need.role]}</span>${firBadge(ctx,row.fir)}</div></li>`).join('')}</ul></section>`;
+    <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)} ×</b><span>${type[row.need.role]}</span>${firBadge(ctx,displayFir(row))}</div></li>`).join('')}</ul></section>`;
 }
 function breakdown(ctx, group, view) {
   const byQuest = new Map(), byUpgrade = new Map();
@@ -353,7 +356,7 @@ function breakdown(ctx, group, view) {
     return `<section class="ni-quest"><div class="ni-byline">${ctx.icon(story ? 'book-open' : 'clipboard-list',15)}
       <span>${ctx.esc(label)}${active ? ' · Active' : ''}${tracked ? ' · Tracked' : ''}</span></div>
       <button type="button" class="ni-quest-link" data-ni-quest="${ctx.esc(quest.id)}">${ctx.esc(quest.name)}${ctx.icon('arrow-up-right',14)}</button>
-      <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)}${row.count ? ' ×' : ''}</b><span>${ctx.esc(roleLabels[row.need.role] || 'Obtain')}${row.conditional ? ' · ' + ctx.esc(row.conditional) : ''}</span>${firBadge(ctx,row.fir)}</div>
+      <ul>${rows.map(row => `<li><div class="ni-step"><b>${quantity(row.count)}${row.count ? ' ×' : ''}</b><span>${ctx.esc(roleLabels[row.need.role] || 'Obtain')}${row.conditional ? ' · ' + ctx.esc(row.conditional) : ''}</span>${firBadge(ctx,displayFir(row))}</div>
         ${row.steps.slice().reverse().map(step => stepText(ctx,step,row)).join('')}
         ${row.need.consumed === false ? '<small>Reusable equipment. The same item can serve multiple objectives.</small>' : ''}
         ${row.restrictions.length ? `<small>${ctx.esc(row.restrictions.join(' · '))}</small>` : ''}</li>`).join('')}</ul></section>`;

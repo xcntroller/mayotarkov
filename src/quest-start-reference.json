@@ -38,6 +38,33 @@
           }
         ]
       },
+      "6a763df2161e4b45b1015663": {
+        "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/a-familiar-face/",
+        "notes": [
+          {
+            "text": "Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.",
+            "source": "https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face..."
+          }
+        ]
+      },
+      "6a763f35ce9a947b4d0918b6": {
+        "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/scope-the-clearing/",
+        "notes": [
+          {
+            "text": "The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.",
+            "source": "https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing"
+          }
+        ]
+      },
+      "6a764462e432ba0a190a7fe9": {
+        "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/ease-the-move/",
+        "notes": [
+          {
+            "text": "The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.",
+            "source": "https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move"
+          }
+        ]
+      },
       "64f5deac39e45b527a7c4232": {
         "traders": [
           {
@@ -3897,6 +3924,8 @@
         "primaryUrl": "https://json.tarkov.dev/regular/tasks",
         "mode": "regular",
         "asOf": "2026-12-04T12:33:23.973Z",
+        "tasksModifiedAt": "2026-12-05T16:43:15.000Z",
+        "trackerModifiedAt": "2026-12-05T05:47:15.000Z",
         "version": "1.213",
         "revision": "511c6cd09b3c797d5c915b9d8857c43fe4f599c9cf6ec7552b0a9209819a984c",
         "inspected": 506,
@@ -3905,33 +3934,6 @@
       },
       "pools": {},
       "tasks": {
-        "6a763df2161e4b45b1015663": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/a-familiar-face/",
-          "notes": [
-            {
-              "text": "Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.",
-              "source": "https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face..."
-            }
-          ]
-        },
-        "6a763f35ce9a947b4d0918b6": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/scope-the-clearing/",
-          "notes": [
-            {
-              "text": "The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.",
-              "source": "https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing"
-            }
-          ]
-        },
-        "6a764462e432ba0a190a7fe9": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/ease-the-move/",
-          "notes": [
-            {
-              "text": "The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.",
-              "source": "https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move"
-            }
-          ]
-        },
         "675c15fbf7da9792a4059871": {
           "notes": [
             {
@@ -4097,6 +4099,10 @@
         },
         "5a68661a86f774500f48afb0": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/",
+          "completionQuota": {
+            "variableId": "6a4e4ab3ecd1145894d00990",
+            "value": 3
+          },
           "traders": [
             {
               "id": "review.5a68661a86f774500f48afb0.ll1",
@@ -4107,11 +4113,7 @@
               "value": 1,
               "source": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/"
             }
-          ],
-          "completionQuota": {
-            "variableId": "6a4e4ab3ecd1145894d00990",
-            "value": 3
-          }
+          ]
         },
         "5fd9fad9c1ce6b1a3b486d00": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/search-mission/",
@@ -4240,6 +4242,8 @@
         "primaryUrl": "https://json.tarkov.dev/pve/tasks",
         "mode": "pve",
         "asOf": "2026-12-04T12:33:23.973Z",
+        "tasksModifiedAt": "2026-12-05T16:43:22.000Z",
+        "trackerModifiedAt": "2026-12-05T05:45:15.000Z",
         "version": "1.213",
         "revision": "511c6cd09b3c797d5c915b9d8857c43fe4f599c9cf6ec7552b0a9209819a984c",
         "inspected": 502,
@@ -4248,33 +4252,6 @@
       },
       "pools": {},
       "tasks": {
-        "6a763df2161e4b45b1015663": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/a-familiar-face/",
-          "notes": [
-            {
-              "text": "Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.",
-              "source": "https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face..."
-            }
-          ]
-        },
-        "6a763f35ce9a947b4d0918b6": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/scope-the-clearing/",
-          "notes": [
-            {
-              "text": "The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.",
-              "source": "https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing"
-            }
-          ]
-        },
-        "6a764462e432ba0a190a7fe9": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/ease-the-move/",
-          "notes": [
-            {
-              "text": "The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.",
-              "source": "https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move"
-            }
-          ]
-        },
         "61904daa7d0d857927447b9c": {
           "notes": [
             {
@@ -4443,6 +4420,10 @@
         },
         "5a68661a86f774500f48afb0": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/",
+          "completionQuota": {
+            "variableId": "6a4e4ab3ecd1145894d00990",
+            "value": 3
+          },
           "traders": [
             {
               "id": "review.5a68661a86f774500f48afb0.ll1",
@@ -4453,11 +4434,7 @@
               "value": 1,
               "source": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/"
             }
-          ],
-          "completionQuota": {
-            "variableId": "6a4e4ab3ecd1145894d00990",
-            "value": 3
-          }
+          ]
         },
         "5fd9fad9c1ce6b1a3b486d00": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/search-mission/",
@@ -4671,6 +4648,8 @@
         "primaryUrl": "https://json.tarkov.dev/pvp-season/tasks",
         "mode": "seasonal",
         "asOf": "2026-12-04T12:33:23.973Z",
+        "tasksModifiedAt": "2026-12-05T16:43:27.000Z",
+        "trackerModifiedAt": "2026-12-05T06:48:15.000Z",
         "version": "1.213",
         "revision": "511c6cd09b3c797d5c915b9d8857c43fe4f599c9cf6ec7552b0a9209819a984c",
         "inspected": 465,
@@ -4707,19 +4686,10 @@
           ]
         },
         "5c51aac186f77432ea65c552": {
-          "conflicts": [
-            {
-              "id": "start-level:5c51aac186f77432ea65c552",
-              "kind": "alternateLevel",
-              "nativeLevel": 40,
-              "alternateLevel": 42,
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season"
-            }
-          ],
           "notes": [
             {
-              "text": "Tarkov.dev lists PMC level 40. TarkovTracker lists level 42.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
+              "text": "Collector requires PMC level 40 in Kord Breach. Ragman LL4 is a separate condition and normally requires PMC level 42.",
+              "source": "https://escapefromtarkov.fandom.com/wiki/Collector",
               "nativeLevel": 40
             }
           ]
@@ -4785,159 +4755,6 @@
             }
           ]
         },
-        "5ac244eb86f7741356335af1": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6615141bfda04449120269a7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "66151401efb0539ae10875ae": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 27 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5e383a6386f77465910ce1f3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6a45208043b8d7604d00b8d5": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "626bdcc3a371ee3a7a3514c5": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 33 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "639136e84ed9512be67647db": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "669fa3a08b4a64b332041ff7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25e4d586f77443e625e388": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "66b38e144f2ab7cc530c3fe7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "63a9b36cc31b00242d28a99f": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 33 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6a4532e48e82d8ffea0c3eae": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 33 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25d2c186f77443e35162e5": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25b6be86f77444001e1b89": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25aed386f77442734d25d2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25bfd086f77442734d3007": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5eaaaa7c93afa0558f3b5a1c": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 33 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
         "66b38c7bf85b8bf7250f9cb6": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/rough-tarkov/",
           "notes": [
@@ -4959,259 +4776,11 @@
         "675c15fbf7da9792a4059871": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/provide-viewership/"
         },
-        "5c0be13186f7746f016734aa": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "665eeacf5d86b6c8aa03c79b": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25e4b786f77408251c4bfc": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
         "61904daa7d0d857927447b9c": {
           "notes": [
             {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            },
-            {
               "text": "TarkovTracker omits a preceding quest listed by tarkov.dev.",
               "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season"
-            }
-          ]
-        },
-        "6942b44f891369fc790e385a": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5ae3270f86f77445ba41d4dd": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "669fa39b91b0a8c9680fc467": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6089732b59b92115597ad789": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "63913715f8e5dd32bf4e3aaa": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5ac346a886f7744e1b083d67": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "626bd75e47ea7f506e5493c5": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "639136fa9444fb141f4e6eee": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6089736efa70fc097863b8f6": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "60e71d23c1bfa3050473b8e6": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "65734c186dc1e402c80dc19e": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "675c085d59b0575973005f52": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "639135bbc115f907b14700a6": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 27 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5c1141f386f77430ff393792": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "64f5e20652fc01298e2c61e3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5c0bc91486f7746ab41857a2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 38 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "65802b627b44fa5e14638899": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5b4795fb86f7745876267770": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "66aa61663aa37705c5024277": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 27 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "638fcd23dc65553116701d33": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "608974d01a66564e74191fc0": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 27 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6179b4f16e9dd54ac275e407": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 22 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6a5cd2178fd7c2b201032f3f": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 19 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5c0bbaa886f7746941031d82": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 38 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
             }
           ]
         },
@@ -5230,96 +4799,6 @@
             {
               "text": "The starter guide lists this task once the trader opens. A seasonal offer has not been independently confirmed.",
               "source": "https://tarkov.aquapado.com/guide/en/start/"
-            }
-          ]
-        },
-        "671a49f77d49aea42c029b5f": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 22 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27b75b86f7742e97191958": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 8 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6179b4d1bca27a099552e04e": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 19 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a03153686f77442d90e2171": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 8 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27b9de86f77464e5044585": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 8 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27bb3d86f77411ea361a21": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 19 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "597a171586f77405ba6887d3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "60896bca6ee58f38c417d4f2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 21 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "59675d6c86f7740a842fc482": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 6 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5c0d190cd09282029f5390d8": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 6 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
             }
           ]
         },
@@ -5345,277 +4824,16 @@
             }
           ]
         },
-        "6179ac7511973d018217d0b9": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 21 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "59c50c8886f7745fed3193bf": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 21 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "64f5aac4b63b74469b6c14c2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 6 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67b45467814ab0ffa000c7e7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 36 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "59ca264786f77445a80ed044": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 36 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "59ca29fb86f77445ab465c87": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 36 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5ede55112c95834b583f052a": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 21 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "669fa395c4c5c04798002497": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d4bec3486f7743cac246665": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 36 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "597a160786f77477531d39d2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6086c852c945025d41566124": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 19 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "60896888e4a85c72ef3fa300": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 22 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "639135d89444fb141f4e6eea": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 5 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "66aba85403e0ee3101042877": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 37 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "59c9392986f7742f6923add2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 5 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a68665c86f774255929b4c7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 5 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314b2a9290f9e0806cca3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 21 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "669fa3a3ad7f1eac2607ed48": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 37 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a68667486f7742607157d28": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 18 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "669fa39ee749756c920d02c8": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 5 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a68669a86f774255929b4d4": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 18 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a68663e86f774501078f78a": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 5 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5edac020218d181e29451446": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 37 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
         "5a68661a86f774500f48afb0": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/",
+          "completionQuota": {
+            "variableId": "6a4e4ab3ecd1145894d00990",
+            "value": 3
+          },
           "notes": [
             {
               "text": "The community guide lists Therapist loyalty level 1. This condition has no separate seasonal verification.",
               "source": "https://tarkov.aquapado.com/guide/en/quest/health-care-privacy-part-1/"
-            }
-          ],
-          "completionQuota": {
-            "variableId": "6a4e4ab3ecd1145894d00990",
-            "value": 3
-          }
-        },
-        "5969f90786f77420d2328015": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 18 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6179afd0bca27a099552e040": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 18 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5c0d1c4cd0928202a02a6f5c": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 37 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5edab736cc183c769d778bc2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 18 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6663149f1d3ec95634095e75": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6663149cfd5ca9577902e037": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
             }
           ]
         },
@@ -5653,85 +4871,17 @@
             {
               "text": "Some guides list Saving the Mole before this job. The current mode feeds omit that task edge.",
               "source": "https://tarkovquestie.com/tarkov/btr/quests"
-            },
-            {
-              "text": "TarkovTracker lists PMC level 20 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
             }
-          ]
-        },
-        "5bc47dbf86f7741ee74e93b9": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "597a0e5786f77426d66c0636": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "639872fe8871e1272b10ccf6": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314b4d7f171c4c20226c3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "597a0f5686f774273b74f676": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5bc4836986f7740c0152911c": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314b0acf8442f8b0531a1": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6574e0dedc0d635f633a5805": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 36 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
+          ],
+          "minimum": {
+            "value": 20,
+            "source": "https://escapefromtarkov.fandom.com/wiki/A_Helping_Hand"
+          },
+          "offerCheck": {
+            "id": "6752f6d83038f7df520c83e8:verify-offer",
+            "label": "Confirm Mechanic offers A Helping Hand on this seasonal character. The required PMC level is verified. The trader requirement is unconfirmed.",
+            "source": "https://tarkov.aquapado.com/guide/en/quest/a-helping-hand/"
+          }
         },
         "5a0327ba86f77456b9154236": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/fuel-shortage/",
@@ -5742,612 +4892,12 @@
             }
           ]
         },
-        "63a9b229813bba58a50c9ee5": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 37 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25cf2686f77443e75488d4": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25e2d886f77442734d335e": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27bbf886f774333a418eeb": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 8 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25e29d86f7740a22516326": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5d25c81b86f77443e625dd71": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27bb8386f7741c770d2d0a": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 8 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "60e71dc67fcf9c556f325056": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 27 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5bc480a686f7741af0342e29": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5bc479e586f7747f376c7da3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "63987301e11ec11ff5504036": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27bc6986f7741c7358402b": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 37 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27bc8586f7741b543d8ea4": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 37 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5b477f7686f7744d1b23c4d2": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "64f83bcdde58fc437700d8fa": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314a1920800278d0f6746": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "64f83bd983cfca080a362c82": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "665eec4a4dfc83b0ed0a9dca": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "665eeca92f7aedcc900b0437": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "64f83bb69878a0569d6ecfbe": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "665eeca45d86b6c8aa03c79d": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314a50aa5c7436c00908a": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "671a59e43d73dac1360765cc": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 38 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "665eec1f5e47a79f8605565a": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 9 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5e4d515e86f77438b2195244": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "639136df4b15ca31f76bc31f": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "64ee99639878a0569d6ec8c9": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67a0972e77dd677f600804bd": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67d03be712fb5f8fd2096332": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6391372c8ba6894d155e77d7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67a09724972c11a3f5077324": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67a097379f2068e74603c6ac": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67a0970f05d1611ed90be75d": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67a0970744893b9f3f0d9b68": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "63a511ea30d85e10e375b045": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 17 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27bc1586f7741f6d40fa2f": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 19 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5a27bc3686f7741c73584026": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 19 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "59ca2eb686f77445a80ed049": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 36 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5bc4856986f77454c317bea7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 33 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5bc4893c86f774626f5ebf3e": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 33 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "676529af9c90953d090882e7": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314a31cd52e3d040a2e76": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5ac242ab86f77412464f68b4": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5b47825886f77468074618d3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5b477b6f86f7747290681823": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5b47749f86f7746c5d6a5fd4": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5ac244c486f77413e12cf945": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "639873003693c63d86328f25": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 40 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "67a09761e720611a6a01f288": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 26 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314bc1d3ec95634095e77": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314b696a9349baa021bac": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314b8312343839d032d24": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314bafd5ca9577902e03a": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314bd920800278d0f6748": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314c10aa5c7436c00908c": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314c3acf8442f8b0531a3": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314c5a9290f9e0806cca5": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "666314bf1cd52e3d040a2e78": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 12 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6613f3007f6666d56807c929": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 27 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
         "639136d68ba6894d155e77cf": {
           "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/green-corridor-bear/",
           "notes": [
             {
               "text": "The community guide lists Prapor loyalty level 2. This condition has no separate seasonal verification.",
               "source": "https://tarkov.aquapado.com/guide/en/quest/green-corridor-bear/"
-            }
-          ]
-        },
-        "6613f307fca4f2f386029409": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5e4d4ac186f774264f758336": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "5e381b0286f77420e3417a74": {
-          "notes": [
-            {
-              "text": "TarkovTracker lists PMC level 42 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6a763df2161e4b45b1015663": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/a-familiar-face/",
-          "notes": [
-            {
-              "text": "Skier offers the current task at loyalty level 2. The earlier Shifting Balance version followed All-Inclusive Support.",
-              "source": "https://wikiwiki.jp/eft/Skier/A%20Familiar%20Face..."
-            },
-            {
-              "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6a763f35ce9a947b4d0918b6": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/scope-the-clearing/",
-          "notes": [
-            {
-              "text": "The current version follows Skier’s A Familiar Face… and also appears in the historical Shifting Balance journal.",
-              "source": "https://wikiwiki.jp/eft/Skier/Scope%20the%20Clearing"
-            },
-            {
-              "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
-            }
-          ]
-        },
-        "6a764462e432ba0a190a7fe9": {
-          "reviewUrl": "https://tarkov.aquapado.com/guide/en/quest/ease-the-move/",
-          "notes": [
-            {
-              "text": "The current side task follows Scope the Clearing. The earlier Shifting Balance version followed Callsign Malachite.",
-              "source": "https://wikiwiki.jp/eft/Peacekeeper/Ease%20the%20Move"
-            },
-            {
-              "text": "TarkovTracker lists PMC level 7 for this mode. Tarkov.dev publishes no minimum for this task.",
-              "source": "https://tarkovtracker.org/api/tarkov/tasks-core?gameMode=pvp-season",
-              "nativeLevel": 0
             }
           ]
         }

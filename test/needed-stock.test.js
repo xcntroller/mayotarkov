@@ -151,3 +151,13 @@ test('one optional route previews only spare eligible stock and leaves other rou
     assert.deepEqual(result.get(id).ifChosen,{missing:2,missingFir:2,verify:0});
   }
 });
+
+test('a dedicated quest item needs no stock origin check and an ordinary unverified item still does', () => {
+  const demand = [
+    group('pouch',['case'],row(1,'unknown',{need:{role:'quest-handover'}})),
+    group('blank',['card'],row(1,'unknown',{need:{role:'find'}})),
+  ];
+  const coverage = neededStock(demand,state([['case',1],['card',1]]));
+  assert.equal(coverage.get('pouch').verify,0);
+  assert.equal(coverage.get('blank').verify,1);
+});

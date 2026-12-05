@@ -221,6 +221,14 @@ class Handler(BaseHTTPRequestHandler):
             "; Secure" if self.server.secure else ""
         )
 
+    def require_guest_session(self):
+        # Sharing must not export a browser that currently syncs the owner's journal.
+        try:
+            self.server.store.check_session(self.session_token())
+        except APIError:
+            return
+        raise APIError(403, "owner_session", "Guest sharing is unavailable in an owner session.")
+
     def api_request(self, path, query):
         store = self.server.store
         origin = self.one("Origin")
@@ -240,6 +248,13 @@ class Handler(BaseHTTPRequestHandler):
             token = store.login(self.body(4096).get("key"))
             self.reply(200, {"ok": True}, **{"Set-Cookie": self.session_header(token, SESSION_TTL)})
             return
+        if path == "/squad/join":
+            if method != "POST":
+                raise APIError(405, "method_not_allowed", "Unsupported squad join operation.")
+            self.server.auth_attempt("squad_join", limit=40)
+            self.require_guest_session()
+            self.reply(200, self.large_write(SQUAD_LIMIT + 4096, store.join_squad))
+            return
         if path == "/squad/publish":
             if method not in ("PUT", "DELETE"):
                 raise APIError(405, "method_not_allowed", "Unsupported squad publication.")
@@ -252,17 +267,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = store.leave_squad(token)
             else:
                 store.check_squad(token)
-                # Never export a browser that currently syncs the owner's journal,
-                # even when it retains a valid friend invitation from an earlier session.
-                session = self.session_token()
-                try:
-                    store.check_session(session)
-                except APIError:
-                    pass
-                else:
-                    raise APIError(
-                        403, "owner_session", "Guest sharing is unavailable in an owner session."
-                    )
+                self.require_guest_session()
                 result = self.large_write(SQUAD_LIMIT, lambda body: store.publish_squad(token, body))
             self.reply(200, result)
             return
@@ -303,6 +308,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/session" and method == "DELETE":
             store.logout(token)
             self.reply(200, {"ok": True}, **{"Set-Cookie": self.session_header("", 0)})
+            return
+        if path == "/squad/room" and method == "POST":
+            self.reply(200, store.create_squad_room(self.body(4096)))
+            return
+        if path == "/squad/room/invite" and method == "DELETE":
+            self.reply(200, store.revoke_squad_room_invite())
             return
         if path == "/squad/members" and method == "GET":
             self.reply(200, store.squad_members())

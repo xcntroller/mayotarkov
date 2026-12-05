@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS packs (stream TEXT UNIQUE NOT NULL, payload BLOB NOT 
 CREATE TABLE IF NOT EXISTS batches (seq INTEGER PRIMARY KEY, id TEXT NOT NULL, stream TEXT NOT NULL,
     digest TEXT NOT NULL, inbox BLOB, UNIQUE(stream,id));
 CREATE INDEX IF NOT EXISTS pending ON batches(stream,seq) WHERE inbox IS NOT NULL;
+CREATE TABLE IF NOT EXISTS squad_room (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, invite_digest TEXT);
 CREATE TABLE IF NOT EXISTS squad_members (id TEXT PRIMARY KEY, name TEXT NOT NULL,
     token_digest TEXT UNIQUE NOT NULL, received_at INTEGER, snapshot BLOB);
 """
@@ -319,6 +320,7 @@ class Store:
                 db.execute("DELETE FROM sessions")
                 db.execute("UPDATE streams SET code=NULL,device=NULL,expiry=NULL")
                 db.execute("DELETE FROM squad_members")
+                db.execute("UPDATE squad_room SET invite_digest=NULL")
             return db.execute("SELECT key FROM owner").fetchone()[0]
 
     def login(self, key):
@@ -352,7 +354,9 @@ class Store:
 
     def squad_members(self):
         with self.db() as db:
+            room = db.execute("SELECT name FROM squad_room WHERE id=1").fetchone()
             return {
+                "roomName": room["name"] if room else None,
                 "members": [{
                     "id": row["id"],
                     "name": row["name"],
@@ -362,6 +366,54 @@ class Store:
                     "SELECT id,name,received_at,snapshot FROM squad_members ORDER BY rowid"
                 )]
             }
+
+    def create_squad_room(self, body):
+        name = body.get("name")
+        if set(body) != {"name"} or not isinstance(name, str) or not squad_label(name.strip(), 60):
+            raise invalid("Enter a squad name (up to 60 characters).")
+        name = name.strip()
+        invite = secrets.token_urlsafe(32)
+        with self.db(write=True) as db:
+            db.execute(
+                "INSERT INTO squad_room(id,name,invite_digest) VALUES(1,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET name=excluded.name,invite_digest=excluded.invite_digest",
+                (name, credential(invite)),
+            )
+        return {"name": name, "token": invite}
+
+    def revoke_squad_room_invite(self):
+        with self.db(write=True) as db:
+            db.execute("UPDATE squad_room SET invite_digest=NULL")
+        return {"ok": True}
+
+    def join_squad(self, body):
+        if set(body) != {"invite", "token", "snapshot"}:
+            raise invalid("Supply the squad invitation and the new member's progress.")
+        invite, member = credential(body["invite"]), credential(body["token"])
+        if hmac.compare_digest(invite, member):
+            raise invalid("Use a separate member credential.")
+        now = int(self.clock() * 1000)
+        snapshot = body["snapshot"]
+        with self.db(write=True) as db:
+            previous = db.execute(
+                "SELECT id,snapshot,received_at FROM squad_members WHERE token_digest=?", (member,)
+            ).fetchone()
+            if previous is None:
+                room = db.execute("SELECT invite_digest FROM squad_room WHERE id=1").fetchone()
+                if not room or not room["invite_digest"] or not hmac.compare_digest(room["invite_digest"], invite):
+                    raise APIError(401, "unauthorized", "This squad link is no longer active.")
+                if db.execute("SELECT count(*) FROM squad_members").fetchone()[0] >= SQUAD_MEMBER_LIMIT:
+                    raise APIError(409, "squad_limit", "This squad has no free member slots.")
+            validate_squad(snapshot, now)
+            if previous is None:
+                sid = str(uuid.uuid4())
+                db.execute("INSERT INTO squad_members(id,name,token_digest) VALUES(?,?,?)",
+                           (sid, snapshot["name"], member))
+                previous = {"id": sid, "snapshot": None, "received_at": None}
+            # An already-joined member holds its own independent capability.
+            # A lost join reply can be retried even after the shared link rotates.
+            receipt = self.write_squad_progress(db, member, snapshot, previous, now)
+        return {"id": previous["id"], **receipt}
 
     def create_squad_member(self, body):
         name = body.get("name")
@@ -394,30 +446,32 @@ class Store:
         with self.db(write=True) as db:
             cred = self.squad_member(db, token)
             validate_squad(snapshot, now)
-            raw = encoded(snapshot)
-            if len(raw) > SQUAD_LIMIT:
-                raise APIError(413, "too_large", "This squad progress snapshot is too large.")
             previous = db.execute(
                 "SELECT snapshot,received_at FROM squad_members WHERE token_digest=?", (cred,)
             ).fetchone()
-            if previous["snapshot"] is not None:
-                if previous["snapshot"] == raw:
-                    return {"receivedAt": previous["received_at"]}
-                last = json.loads(previous["snapshot"])
-                if (last["mode"], last["seasonId"]) != (snapshot["mode"], snapshot["seasonId"]):
-                    raise APIError(409, "scope_mismatch", "Create another squad invitation for this mode or season.")
-                if snapshot["updatedAt"] <= last["updatedAt"]:
-                    raise APIError(409, "stale_squad_progress", "This invitation already has newer progress.")
-            stored = db.execute(
-                "SELECT coalesce(sum(length(snapshot)),0) FROM squad_members WHERE token_digest<>?",
-                (cred,),
-            ).fetchone()[0]
-            if stored + len(raw) > SQUAD_TOTAL_LIMIT:
-                raise APIError(409, "squad_limit", "The host's shared progress budget is full.")
-            db.execute(
-                "UPDATE squad_members SET snapshot=?,received_at=? WHERE token_digest=?",
-                (raw, now, cred),
-            )
+            return self.write_squad_progress(db, cred, snapshot, previous, now)
+
+    @staticmethod
+    def write_squad_progress(db, cred, snapshot, previous, now):
+        raw = encoded(snapshot)
+        if len(raw) > SQUAD_LIMIT:
+            raise APIError(413, "too_large", "This squad progress snapshot is too large.")
+        if previous["snapshot"] is not None:
+            if previous["snapshot"] == raw:
+                return {"receivedAt": previous["received_at"]}
+            last = json.loads(previous["snapshot"])
+            if (last["mode"], last["seasonId"]) != (snapshot["mode"], snapshot["seasonId"]):
+                raise APIError(409, "scope_mismatch", "Create another squad invitation for this mode or season.")
+            if snapshot["updatedAt"] <= last["updatedAt"]:
+                raise APIError(409, "stale_squad_progress", "This invitation already has newer progress.")
+        stored = db.execute(
+            "SELECT coalesce(sum(length(snapshot)),0) FROM squad_members WHERE token_digest<>?", (cred,)
+        ).fetchone()[0]
+        if stored + len(raw) > SQUAD_TOTAL_LIMIT:
+            raise APIError(409, "squad_limit", "The host's shared progress budget is full.")
+        db.execute(
+            "UPDATE squad_members SET snapshot=?,received_at=? WHERE token_digest=?", (raw, now, cred)
+        )
         return {"receivedAt": now}
 
     def revoke_squad_member(self, sid):

@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import secrets
 import tempfile
 import threading
 import time
@@ -147,7 +148,105 @@ class Squad(unittest.TestCase):
         self.server.store.owner_key(rotate=True)
         self.call("PUT", PREFIX + "publish", good, token=token, status=401)
         self.call("GET", PREFIX + "members", owner=True, status=401)
-        self.assertEqual(self.server.store.squad_members(), {"members":[]})
+        self.assertEqual(self.server.store.squad_members(), {"roomName":None, "members":[]})
+
+    def room(self, name):
+        return self.call("POST", PREFIX + "room", {"name":name}, owner=True)[1]
+
+    def test_reusable_room_link_creates_independent_member_capabilities(self):
+        self.assertIsNone(self.server.store.squad_members()["roomName"])
+        self.call("POST", PREFIX + "room", {"name":"Raid night"}, status=401)
+        self.call("DELETE", PREFIX + "room/invite", status=401)
+        room = self.room("Raid night")
+        first_token, second_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        data = snapshot(name="Ash")
+        first = {"invite":room["token"], "token":first_token, "snapshot":data}
+        self.call("POST", PREFIX + "join", first, owner=True, status=403)
+        self.call("POST", PREFIX + "join", first, origin="https://other.test", status=403)
+        self.call("POST", PREFIX + "join", {**first, "token":room["token"]}, status=400)
+        self.call("POST", PREFIX + "join", {**first, "snapshot":{**data,"private":"no"}}, status=400)
+        self.assertEqual(self.members(), [])
+        receipt = self.call("POST", PREFIX + "join", first)[1]
+        self.assertEqual(self.call("POST", PREFIX + "join", first)[1], receipt)
+
+        # New guests can use the exact same invitation and share v2 preparation.
+        preparation = {
+            "keys":[{"kind":"door","ids":["key1"],"note":"Access"}],
+            "supplies":[{"kind":"bring","ids":["item1"],"label":"","count":2,
+                         "unit":"units","unlisted":False,"rules":[]}],
+            "equipment":[{"axis":"outfit","kits":[["item2"]]}],
+        }
+        raid = {"map":"Woods","objectives":[["q1","o1"]],
+                "windows":[[0,24]],"preparation":preparation}
+        second_data = snapshot(name="Birch",mode="regular",version=2,keyring=["key1"],raids=[raid])
+        second = {"invite":room["token"], "token":second_token, "snapshot":second_data}
+        for malformed in (
+            {**second_data,"keyring":["key1","key1"]},
+            {**second_data,"raids":[{**raid,"preparation":{**preparation,"private":"no"}}]},
+            {**second_data,"raids":[{**raid,"preparation":{**preparation,
+                "supplies":[{**preparation["supplies"][0],"count":-1}]}}]},
+        ):
+            with self.subTest(payload=malformed):
+                self.call("POST", PREFIX + "join", {**second,"snapshot":malformed}, status=400)
+        self.assertEqual(len(self.members()),1)
+        other = self.call("POST", PREFIX + "join", second)[1]
+        self.assertNotEqual(receipt["id"], other["id"])
+        visible = self.call("GET", PREFIX + "members", owner=True)[1]
+        self.assertEqual(visible, {"roomName":"Raid night","members":[
+            {"id":receipt["id"],"name":"Ash","snapshot":data,"receivedAt":receipt["receivedAt"]},
+            {"id":other["id"],"name":"Birch","snapshot":second_data,"receivedAt":other["receivedAt"]},
+        ]})
+        self.assertFalse(any(secret in json.dumps(visible) for secret in (room["token"],first_token,second_token)))
+        self.assertEqual(Store(self.data).squad_members(), visible)
+        with self.server.store.db() as db:
+            self.assertEqual(db.execute("SELECT invite_digest FROM squad_room").fetchone()[0],credential(room["token"]))
+            self.assertEqual(db.execute("SELECT token_digest FROM squad_members WHERE id=?",(receipt["id"],)).fetchone()[0],
+                             credential(first_token))
+
+        # Each member can publish only their own snapshot and in its original scope.
+        self.call("PUT", PREFIX + "publish", data, token=room["token"], status=401)
+        self.call("GET", PREFIX + "members", token=first_token, status=401)
+        self.call("GET", "/api/v2/profile", token=first_token, status=401)
+        self.call("DELETE", PREFIX + "members/" + other["id"], token=first_token, status=401)
+        self.call("POST", PREFIX + "join", {**first, "snapshot":{**data,"mode":"regular"}}, status=409)
+        self.call("POST", PREFIX + "join", {**first, "snapshot":{**data,"updatedAt":data["updatedAt"]-1}}, status=409)
+        fresh = {**data,"completed":3,"updatedAt":data["updatedAt"]+1}
+        self.call("PUT", PREFIX + "publish", fresh, token=first_token)
+        self.assertEqual(self.members()[0]["snapshot"],fresh)
+        self.assertEqual(self.members()[1]["snapshot"],second_data)
+
+    def test_room_invite_rotation_revocation_and_owner_rotation(self):
+        room = self.room("Our squad")
+        data = snapshot()
+        member = secrets.token_urlsafe(32)
+        joined = {"invite":room["token"],"token":member,"snapshot":data}
+        receipt = self.call("POST", PREFIX + "join", joined)[1]
+        renamed = self.room("New name")
+        self.assertNotEqual(room["token"], renamed["token"])
+        new_auth = {**joined,"token":secrets.token_urlsafe(32)}
+        self.call("POST", PREFIX + "join", new_auth, status=401)
+        self.assertEqual(self.call("POST", PREFIX + "join", joined)[1], receipt)
+        self.call("DELETE", PREFIX + "room/invite", owner=True)
+        self.call("POST", PREFIX + "join", {**new_auth,"invite":renamed["token"]}, status=401)
+        self.assertEqual(self.call("GET", PREFIX + "members", owner=True)[1]["roomName"],"New name")
+        self.call("PUT", PREFIX + "publish", data, token=member)
+        self.assertEqual(len(self.members()),1)
+        latest = self.room("New name")
+        self.server.store.owner_key(rotate=True)
+        self.assertEqual(self.server.store.squad_members(),{"roomName":"New name","members":[]})
+        self.call("POST", PREFIX + "join", {**new_auth,"invite":latest["token"]}, status=401)
+        self.call("PUT", PREFIX + "publish", data, token=member, status=401)
+
+    def test_room_link_and_individual_invites_share_capacity(self):
+        room = self.room("Full squad")
+        for index in range(SQUAD_MEMBER_LIMIT - 1):
+            self.invite(f"Friend {index}")
+        payload = {"invite":room["token"],"token":secrets.token_urlsafe(32),"snapshot":snapshot()}
+        receipt = self.call("POST", PREFIX + "join", payload)[1]
+        self.call("POST", PREFIX + "join", {**payload,"token":secrets.token_urlsafe(32)}, status=409)
+        self.assertEqual(self.call("POST", PREFIX + "join", payload)[1], receipt)
+        self.call("POST", PREFIX + "members", {"name":"Extra"}, owner=True, status=409)
+        self.assertEqual(len(self.members()), SQUAD_MEMBER_LIMIT)
 
     def test_invite_capacity(self):
         for i in range(SQUAD_MEMBER_LIMIT):

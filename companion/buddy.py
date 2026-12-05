@@ -8,11 +8,11 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from PIL import ImageTk
+from PIL import ImageDraw, ImageTk
 
 import capture_windows as native
 from companion_core import (confidence, cursor_region, drag_region, export_time, flea_label, load_pack, market_gate, matches, money, price_candidate_line,
-                            read_settings, region_advice, reserve_summary, reviewed_groups, sales, valid_region, visible_reason, write_settings)
+                            read_settings, region_advice, reserve_summary, reviewed_groups, sales, scan_feedback, scan_scale, valid_region, visible_reason, write_settings)
 
 APP_DIR = Path(__file__).resolve().parent
 USER_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "TarkovBuddy" / "Companion"
@@ -30,6 +30,7 @@ class Companion:
         self.items = {}
         self.engine = self.engine_stamp = None
         self.rows = []
+        self.last_price = self.unmatched_stash = None
         self.hud = self.selector = None
         self.profile = tk.StringVar(value="Choose a Buddy journal file to start.")
         self.status = tk.StringVar(value="Export or link your companion file from the Buddy journal.")
@@ -53,6 +54,8 @@ class Companion:
         ttk.Button(actions, text="Select stash area…", command=lambda: self.capture("select")).pack(side="left")
         ttk.Button(actions, text="Price lookup in 3s", command=self.delayed_price).pack(side="left", padx=5)
         ttk.Button(actions, text="Look up item…", command=lambda: self.edit_item(None)).pack(side="left")
+        self.price_review = ttk.Button(actions, text="Review last price…", state="disabled", command=lambda: self.edit_item(None, price=True))
+        self.price_review.pack(side="left", padx=5)
         ttk.Checkbutton(body, text="Reuse the last stash area with the stash hotkey", variable=self.reuse,
                         command=self.save_preferences).pack(anchor="w", pady=(8, 0))
         ttk.Label(body, textvariable=self.shortcuts).pack(anchor="w", pady=(2, 8))
@@ -63,7 +66,7 @@ class Companion:
         columns = ["name", "match", "count", "decision", "trader", "flea"]
         self.table = ttk.Treeview(table, columns=columns, show="headings", selectmode="browse", height=7)
         for col, label, width in zip(columns, ["Item", "Identity", "Qty / FiR", "Reviewed copies · keep / sell", "Trader net", "Flea net"],
-                                    [170, 100, 84, 220, 125, 92]):
+                                    [170, 133, 84, 220, 125, 92]):
             self.table.heading(col, text=label)
             self.table.column(col, width=width, minwidth=55)
         scroll = ttk.Scrollbar(table, orient="vertical", command=self.table.yview)
@@ -171,27 +174,40 @@ class Companion:
             self.root.iconify()
             self.root.after(3000, lambda: self.capture("price"))
 
-    def capture(self, action):
+    def capture(self, action, point=None):
         if self.busy or self.selector or self.root.grab_current():
             return
+        overlay_was_visible = self.hud is not None
         self.hide_hud()
         if not self.refresh_pack():
             self.root.deiconify()
             return
         self.busy = True
-        self.root.iconify()
-        # Let the compositor finish minimizing our window before reading the desktop.
-        self.root.after(180, lambda: self.start_capture(action))
+        try:
+            if action == "price" and point is None:
+                point = native.cursor()
+            # If Buddy already is minimized there is no transition to wait for.
+            delay = 0 if self.root.state() == "iconic" and not overlay_was_visible else 180
+            self.root.iconify()
+            self.root.after(delay, lambda: self.start_capture(action, point))
+        except (OSError, tk.TclError) as err:
+            self.problem(err)
 
-    def start_capture(self, action):
+    def start_capture(self, action, point=None):
         try:
             desktop = native.desktop_bounds()
             cell = int(self.config["cell_size"])
             if action == "price" and self.config["select_price"]:
                 self.select_region(native.screen_image(), desktop, price=True)
             elif action == "price":
-                point = native.cursor()
-                rect = cursor_region(point, desktop, cell)
+                point = point if point is not None else native.cursor()
+                monitor = native.monitor_bounds(point)
+                if not (monitor[0] <= point[0] < monitor[2] and monitor[1] <= point[1] < monitor[3]):
+                    raise ValueError("The display under the cursor changed. Hover over the item and try again.")
+                # Leave room to find several real slot borders even when the user's
+                # 1080p fallback is smaller than the current 1440p/4K inventory.
+                radius = max(cell, min(192, round((monitor[3]-monitor[1])*64/1080)))
+                rect = cursor_region(point, monitor, radius)
                 self.recognize(native.screen_image(rect), (point[0]-rect[0], point[1]-rect[1]), point)
             elif (action == "stash" and self.reuse.get() and self.config["desktop"] == list(desktop)
                   and valid_region(self.config["region"], desktop)):
@@ -202,6 +218,8 @@ class Companion:
             self.problem(err)
 
     def select_region(self, image, desktop, price=False):
+        if image.size != (desktop[2]-desktop[0], desktop[3]-desktop[1]):
+            raise ValueError("The display size changed during capture. Select the area again.")
         pop = self.selector = tk.Toplevel(self.root)
         pop.overrideredirect(True)
         pop.attributes("-topmost", True)
@@ -286,7 +304,22 @@ class Companion:
                             thumb.thumbnail((140, 90))
                             row["thumbnail"] = thumb
                         rows.append(row)
-                self.events.put(("result", (rows, screen_point, self.engine.template_count)))
+                diagnostic = dict(getattr(self.engine, "last_scan", {}) or {})
+                diagnostic["size"] = image.size
+                diagnostic["blank"] = not rows and all(high-low <= 1 for low, high in image.getextrema())
+                preview = None
+                if screen_point is not None or not rows:
+                    preview = image.copy()
+                    preview.thumbnail((340, 175))
+                    if point is not None:
+                        # Keep the original pixels for matching. Mark the sampled
+                        # pointer on the small review image only.
+                        x = round(point[0] * preview.width / image.width)
+                        y = round(point[1] * preview.height / image.height)
+                        draw = ImageDraw.Draw(preview)
+                        for size, color in [(6,"#161812"),(5,"#ffd063")]:
+                            draw.ellipse((x-size,y-size,x+size,y+size), outline=color)
+                self.events.put(("result", (rows, screen_point, self.engine.template_count, diagnostic, preview)))
             except Exception as err:
                 self.events.put(("error", str(err)))
         threading.Thread(target=worker, daemon=True).start()
@@ -296,7 +329,7 @@ class Companion:
             while True:
                 event, value = self.events.get_nowait()
                 if event == "shortcut":
-                    self.capture(value)
+                    self.capture(*value)
                 elif event == "result":
                     self.finish_result(*value)
                 elif event == "error":
@@ -316,35 +349,42 @@ class Companion:
             pass
         self.root.after(60, self.poll)
 
-    def finish_result(self, rows, point, template_count):
+    def finish_result(self, rows, point, template_count, diagnostic, preview):
         self.busy = False
         profile = self.pack["profile"]
         mode = profile.get("seasonName") or profile.get("mode", "")
         if market_gate(self.pack):
             mode += " · " + market_gate(self.pack)
-        if point:
+        details, help_text = scan_feedback(diagnostic, self.config["cell_size"], template_count, len(self.items))
+        if point is not None:
             self.hide_hud()
+            self.last_price = {"rows": rows, "preview": preview, "details": details}
+            self.price_review.configure(state="normal")
+            scale = scan_scale(diagnostic, self.config["cell_size"])
             if rows:
-                lines = []
-                for row in rows[:3]:
-                    item = self.items[row["itemId"]]
-                    lines.append(price_candidate_line(item,row,self.pack))
+                lines = [price_candidate_line(self.items[row["itemId"]], row, self.pack) for row in rows[:3]]
                 first = self.items[rows[0]["itemId"]]
-                lines.append((market_gate(self.pack) or reserve_summary(first)) + f" · Access at export {export_time(self.pack)}")
-                self.toast(f"Price candidates · {mode}", "\n\n".join(lines), point)
-                self.status.set("Last cursor lookup: " + self.items[rows[0]["itemId"]]["name"] + " · " + confidence(rows[0]))
+                if len(rows) == 1:
+                    lines.append((market_gate(self.pack) or reserve_summary(first)) + f" · Access at export {export_time(self.pack)}")
+                self.toast(f"Price candidates · {mode} · {scale}", "\n\n".join(lines), point)
+                self.status.set(f"Last price lookup: {first['name']} · {confidence(rows[0])}. {details} Use Review last price to check the item.")
             else:
-                self.toast("Item unrecognized", "Hover over the item icon, adjust slot size, or use Look up item in Buddy.", point)
-                self.status.set("No cursor match. Open Settings to add templates or use Look up item.")
+                self.toast(f"No confident price match · {scale}", help_text + " Open Review last price in Buddy to look it up.", point)
+                self.status.set(f"No price match. {help_text} {details}")
         else:
             self.rows = rows
+            self.unmatched_stash = None if rows else preview
             self.draw_rows()
             self.root.deiconify()
-            self.status.set(f"{len(rows)} candidate(s) · {template_count:,} available item templates. "
-                            "Review matches and quantities; add missed items with Look up item.")
+            if rows:
+                self.status.set(f"{len(rows)} possible item locations. {details} Double-click a row to check its identity. Other slots may be unrecognized.")
+            else:
+                self.status.set(f"No item identified. {help_text} {details} Look up item shows the captured selection.")
 
     def clear_rows(self):
         self.rows.clear()
+        self.last_price = self.unmatched_stash = None
+        self.price_review.configure(state="disabled")
         if hasattr(self, "table"):
             self.draw_rows()
 
@@ -414,20 +454,27 @@ class Companion:
             self.rows.pop(index)
             self.draw_rows(index)
 
-    def edit_item(self, index):
+    def edit_item(self, index, price=False):
         if self.busy:
             return
         if not self.items and not self.refresh_pack():
             return
-        row = self.rows[index] if index is not None else {}
+        if price and not self.last_price:
+            return
+        if price:
+            row = next(iter(self.last_price["rows"]), {})
+        else:
+            row = self.rows[index] if index is not None else {}
         entry = self.items.get(row.get("itemId"), {})
         pop = tk.Toplevel(self.root)
-        pop.title("Review item" if row else "Look up item")
+        pop.title("Review last price" if price else "Review item" if row else "Look up item")
         pop.transient(self.root)
         pop.grab_set()
         box = ttk.Frame(pop, padding=14)
         box.pack(fill="both", expand=True)
-        thumb = row.get("thumbnail")
+        thumb = self.last_price["preview"] if price else row.get("thumbnail") if row else self.unmatched_stash
+        if price:
+            ttk.Label(box, text=self.last_price["details"], wraplength=410).pack(anchor="w")
         if thumb is not None:
             pop.preview = ImageTk.PhotoImage(thumb)
             ttk.Label(box, image=pop.preview).pack(anchor="w")
@@ -446,7 +493,27 @@ class Companion:
             if found:
                 current = next((i for i,v in enumerate(found) if v["id"] == entry.get("id")), 0)
                 results.selection_set(current)
+            if price:
+                show_price()
         text.trace_add("write", search)
+        if price:
+            quote = tk.StringVar()
+            def show_price(*_):
+                selected = results.curselection()
+                if not selected:
+                    quote.set("Select an item to see its exported prices.")
+                    return
+                item = found[selected[0]]
+                observed = next((r for r in self.last_price["rows"] if r["itemId"] == item["id"]), {"method":"manual"})
+                quote.set(price_candidate_line(item, observed, self.pack) + "\n" + reserve_summary(item))
+            results.bind("<<ListboxSelect>>", show_price)
+            ttk.Label(box, textvariable=quote, wraplength=410).pack(anchor="w", pady=6)
+            search()
+            ttk.Button(box, text="Close", command=pop.destroy).pack(anchor="e")
+            pop.bind("<Escape>", lambda _: pop.destroy())
+            field.focus_set()
+            field.selection_range(0,"end")
+            return
         search()
         fields = ttk.Frame(box)
         fields.pack(fill="x", pady=5)
@@ -489,12 +556,12 @@ class Companion:
         box = ttk.Frame(pop, padding=14)
         box.pack(fill="both", expand=True)
         fields = {}
-        for key,label in (("stash_hotkey","Stash hotkey"),("price_hotkey","Cursor price hotkey"),("cell_size","Inventory slot width (screen pixels)")):
+        for key,label in (("stash_hotkey","Stash hotkey"),("price_hotkey","Cursor price hotkey"),("cell_size","Fallback slot width (physical screen pixels)")):
             ttk.Label(box,text=label).pack(anchor="w")
             fields[key] = ttk.Entry(box,width=38)
             fields[key].insert(0,str(self.config[key]))
             fields[key].pack(fill="x",pady=(0,5))
-        ttk.Label(box,text="Example: Ctrl+Shift+F8 · Default slot width: 64 px").pack(anchor="w")
+        ttk.Label(box,text="Slot width is detected for each stash or hover scan. The fallback applies when the grid cannot be measured.", wraplength=330).pack(anchor="w")
         select_price = tk.BooleanVar(value=self.config["select_price"])
         ttk.Checkbutton(box, text="Draw a price area instead of using the cursor", variable=select_price).pack(anchor="w",pady=4)
         ttk.Button(box, text="Download more item templates…", command=lambda: self.prepare(pop)).pack(anchor="w",pady=8)

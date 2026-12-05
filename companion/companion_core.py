@@ -199,6 +199,27 @@ def reserve_summary(item, include_future=True):
     return " · ".join(parts)
 
 
+def scan_scale(diagnostic, fallback):
+    if diagnostic.get("gridDetected"):
+        return f"detected {diagnostic['pitch']} px slots"
+    if diagnostic.get("method") in ("title", "hover-title"):
+        return "read title text"
+    return f"no measured grid · {fallback} px fallback"
+
+
+def scan_feedback(diagnostic, fallback, template_count, item_count):
+    width, height = diagnostic["size"]
+    grid = scan_scale(diagnostic, fallback)
+    details = f"{width} × {height} px · {grid} · {template_count:,} visual templates / {item_count:,} journal items."
+    if diagnostic["blank"]:
+        return details, "The selected pixels have no visible detail. Use a visible, borderless or windowed inventory and retry."
+    if not template_count:
+        return details, "No visual templates for this journal. Extract the full companion ZIP or download templates in Settings."
+    if not diagnostic.get("gridDetected"):
+        return details, "Include several complete slot borders or select an item title. Settings lets you enter a measured fallback slot width."
+    return details, "Try a closer selection or look up the item by name."
+
+
 def price_candidate_line(item, candidate, pack, now=None):
     trader, _, quote = sales(item,pack,now)
     detail = (f"{item['name']} · {confidence(candidate)}\nTrader {trader}  |  Flea net {flea_label(quote)}"
@@ -212,7 +233,8 @@ def confidence(candidate):
         return "Manual"
     value = candidate.get("score")
     if isinstance(value, (int, float)) and math.isfinite(value):
-        return f"{value:.0%} match" if 0 <= value <= 1 else f"score {value:.2f}"
+        kind = "Title" if candidate.get("method") in ("title", "hover-title") else "Icon"
+        return f"{kind} similarity {value:.0%}" if 0 <= value <= 1 else f"score {value:.2f}"
     return "Unrated match"
 
 def flea_label(quote):

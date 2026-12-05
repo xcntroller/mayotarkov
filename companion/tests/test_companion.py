@@ -15,7 +15,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 from capture_windows import Hotkeys
 from companion_core import (allocate_holdings, reviewed_groups, region_advice, cursor_region, drag_region, flea_label, load_pack, matches, parse_hotkey,
-                            price_candidate_line, reserve_summary, sales, valid_region, read_settings)
+                            price_candidate_line, reserve_summary, sales, scan_feedback, valid_region, read_settings)
 
 
 class DesktopRules(unittest.TestCase):
@@ -35,6 +35,16 @@ class DesktopRules(unittest.TestCase):
             path.write_text('{"cell_size":20}')
             self.assertEqual(read_settings(path)["cell_size"],20)
         self.assertEqual(cursor_region((-1900,-160),desktop,64),(-1920,-180,-1580,32))
+
+    def test_scan_feedback_distinguishes_capture_failures_from_unmatched_art(self):
+        base = {"size":(840,504),"blank":False}
+        text, suggestion = scan_feedback(base,64,5375,5498)
+        self.assertIn("no measured grid · 64 px fallback",text)
+        self.assertIn("complete slot borders",suggestion)
+        self.assertIn("no visible detail",scan_feedback(dict(base,blank=True),64,0,10)[1])
+        self.assertIn("No visual templates",scan_feedback(base,64,0,10)[1])
+        self.assertIn("read title text",scan_feedback(dict(base,method="hover-title"),64,10,10)[0])
+        self.assertIn("detected 84 px",scan_feedback(dict(base,gridDetected=True,pitch=84),64,10,10)[0])
 
     def test_hotkeys_validate_and_rollback_on_collision(self):
         self.assertEqual(parse_hotkey("Ctrl+Shift+F8"),(6,119))
@@ -57,6 +67,7 @@ class DesktopRules(unittest.TestCase):
                 if self.pending.empty():
                     return 0
                 ptr._obj.wParam = self.pending.get_nowait()
+                ptr._obj.pt.x, ptr._obj.pt.y = -432, 317
                 return 1
         keyboard = Keyboard()
         events = Queue()
@@ -68,7 +79,7 @@ class DesktopRules(unittest.TestCase):
                 old = dict(keyboard.active)
                 for key,action in zip(old,("stash","price")):
                     keyboard.pending.put(key)
-                    self.assertEqual(events.get(timeout=2),("shortcut",action))
+                    self.assertEqual(events.get(timeout=2),("shortcut",(action,(-432,317))))
                 hotkeys.configure("F10","Ctrl+Z")
                 self.assertEqual(events.get(timeout=2)[0],"hotkey_error")
                 self.assertEqual(keyboard.active,old)
@@ -108,7 +119,7 @@ class MarketClock(unittest.TestCase):
         line = price_candidate_line(item,{"score":0.97},pack,now)
         self.assertIn("remaining uses",line)
         self.assertIn("Older scan · 7d old",line)
-        self.assertIn("97% match",line)
+        self.assertIn("Icon similarity 97%",line)
         pack.update(profile={"mode":"seasonal"},seasonEndsAt="2026-12-08T11:00:00Z")
         trader,net,closed = sales(item,pack,now)
         self.assertEqual((trader,net,closed["reason"]),("—","—","Season ended"))

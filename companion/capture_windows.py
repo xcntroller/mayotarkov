@@ -40,7 +40,7 @@ class MonitorInfo(ctypes.Structure):
                 ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
 
 
-def monitor_workarea(point):
+def _monitor_rect(point, work=False):
     user = ctypes.windll.user32
     user.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
     user.MonitorFromPoint.restype = wintypes.HANDLE
@@ -48,12 +48,21 @@ def monitor_workarea(point):
     info = MonitorInfo()
     info.size = ctypes.sizeof(info)
     if user.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info)):
-        return info.work.left, info.work.top, info.work.right, info.work.bottom
+        rect = info.work if work else info.monitor
+        return rect.left, rect.top, rect.right, rect.bottom
     return desktop_bounds()
 
 
+def monitor_bounds(point):
+    return _monitor_rect(point)
+
+
+def monitor_workarea(point):
+    return _monitor_rect(point, work=True)
+
+
 def screen_image(region=None):
-    return ImageGrab.grab(bbox=region, all_screens=True).convert("RGB")
+    return ImageGrab.grab(bbox=region, all_screens=True, include_layered_windows=True).convert("RGB")
 
 
 def place_window(widget, rect, passive=False):
@@ -124,6 +133,9 @@ class Hotkeys:
             message = wintypes.MSG()
             while user.PeekMessageW(ctypes.byref(message), None, 0x0312, 0x0312, 1):
                 if message.wParam in ids:
-                    self.events.put(("shortcut", "stash" if message.wParam == ids[0] else "price"))
+                    action = "stash" if message.wParam == ids[0] else "price"
+                    # MSG.pt is the screen position when Windows posted WM_HOTKEY.
+                    # The player may already be hovering another slot by Tk's next poll.
+                    self.events.put(("shortcut", (action, (message.pt.x, message.pt.y))))
         for shortcut in ids:
             user.UnregisterHotKey(None, shortcut)

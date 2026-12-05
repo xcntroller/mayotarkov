@@ -29,7 +29,9 @@ class WindowsDesktop(unittest.TestCase):
                     if time.monotonic()>deadline:
                         self.fail("Windows hotkey thread did not own a message queue")
                     time.sleep(.01)
-                self.assertEqual(events.get(timeout=3),("shortcut",action))
+                event, (received, point) = events.get(timeout=3)
+                self.assertEqual((event,received),("shortcut",action))
+                self.assertEqual(len(point), 2)
         finally:
             hotkeys.close()
 

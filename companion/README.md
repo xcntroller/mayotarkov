@@ -6,17 +6,26 @@ The Windows companion reads visible inventory pixels when you press a shortcut. 
 
 1. Open **Journal → Desktop companion** on the website. Download the Windows companion ZIP and extract the entire folder.
 2. Double-click **Start Mayotarkov.cmd**. The first launch prepares a private Python environment and installs the image libraries. If Python is missing, the launcher offers to install the official Python 3.12 runtime through Windows Package Manager. Alternatively, install 64-bit Python 3.12 with Tcl/Tk from the [Python Windows downloads page](https://www.python.org/downloads/windows/) and rerun the launcher.
-3. In the browser, export a companion file for the character and game mode you want. Where supported, linking a writable file from the journal lets the site update the same file while the page is open.
-4. Choose **Open journal…** in the desktop app and select that JSON. The window shows the character, mode and export time. The companion checks for updates to this file before each capture. Run the launcher again to reopen the companion.
+3. In the desktop app, choose **Link journal… → Get pairing code**. On the same PC, open the journal in its own browser tab, choose the correct game mode, then open **Journal → Desktop companion**. Enter the code and select **Pair this character**. The code expires after five minutes.
+4. Allow the journal to connect to local applications or devices if your browser asks. Once the journal shows **Connected**, the desktop receives the character, quest and item data. Future journal edits update the scanner while both apps are open.
+
+Each PvP, PvE and Seasonal journal pairs separately. To use another paired character in the desktop app, choose **Link journal… → Use selected journal**. Use **Forget device** on the website or **Unpair…** in the desktop app to disconnect a pairing.
+
+### If the browser cannot connect
+
+Open the journal as a top-level tab on the PC running the companion. An embedded site preview can prevent local connections even after you have given the full site permission. In recent Chrome versions, check the journal’s site permissions for local-network or loopback access, then use **Check connection** or request a new pairing code. The companion listens on `127.0.0.1:43129` on this PC. A phone or a browser running on another computer cannot connect to it. [Chrome local network access permissions](https://developer.chrome.com/blog/local-network-access)
 
 ## Review game log changes
 
-1. Open a character export in the desktop app and choose **Game logs**. Select the game’s **Logs** folder. Select the EFT character for this journal mode and the earliest local date to include.
-2. Choose a separate JSON changes file and click **Start watching**. Use the suggested filename to link its folder from the web journal. The companion watches while it is running, including when you close the Game logs window. **Pause watching** stops the connection.
-3. When **Game logs** shows a count, review the quest names, statuses and times. Select the notifications you want and click **Send to journal**. Unreviewed notifications stay in the companion’s local review queue across game log rotation and app restarts. Only approved notifications are written to the changes file. You can reopen that file after restarting the app.
-4. In the web journal’s **Game log sync**, choose the companion inbox or link its folder where supported. Review the proposed changes before applying them. The journal checks your current progress and flags conflicts with manual edits.
+1. With the paired character open in the desktop app, choose **Game logs** and select EFT’s **Logs** folder. Select the matching EFT character and the earliest local date to include. Choosing the main Logs folder also picks up later sessions.
+2. Select **Start watching**. You can close the Game logs window while the desktop app watches. Select **Pause watching** to stop.
+3. Review the quest names, statuses and times. Select the notifications you want and choose **Send to journal**. Approved changes wait on this PC if the browser is closed. When the paired character’s web journal reconnects, it applies matching updates and sends its refreshed item needs back to the scanner. Open **Journal → Desktop companion** to resolve conflicts with recorded progress.
 
-Choose the main **Logs** directory to follow new game sessions. An individual session folder only tracks that session. Quest notifications without a confirmed character and mode are left unassigned. The inbox carries quest IDs, statuses, game profile ID and timestamps. Raw log lines, mail text, account IDs and network addresses stay out of it.
+Unreviewed notifications stay in the local review queue. The journal receives quest IDs, statuses, the EFT profile ID and timestamps. Raw log lines, mail text, account IDs and network addresses stay on the PC.
+
+### Using files instead
+
+On **Journal → Desktop companion**, download the character file or link a file for updates. In the desktop app, use **Open journal file…** to select it. For quest updates in file mode, choose a separate changes file in **Game logs**, then open the approved inbox in the website’s **Game log sync**. This option also works with browsers that cannot connect to the desktop app directly.
 
 ## Scan a stash or container
 
@@ -37,7 +46,7 @@ The companion measures repeating slot borders at the current resolution for stas
 ## Coverage, quotes and storage
 
 - The ZIP includes a compact catalogue of visual signatures and a smaller set of item artwork. Visual matching works offline for items represented in your journal and the included library. **Settings → Download more item templates…** lets you refresh the local artwork for the current export from Tarkov.dev. A full catalogue download may take several minutes. Install Tesseract for Windows, with English recognition data, to also match visible inspect titles and readable stack counts.
-- A match score measures visual similarity. Confirm similar variants and stack counts in the review window. Amounts and character access reflect the export time shown. Each cursor result shows the age of its own flea quote. Re-export or keep the linked file current for fresh quotes. After the exported seasonal cutoff, the companion suppresses sale offers. FiR eligibility and used-item condition can also change the payout.
+- A match score measures visual similarity. Confirm similar variants and stack counts in the review window. Amounts and character access reflect the last journal snapshot. Each cursor result shows the age of its own flea quote. Open the paired web journal to refresh the snapshot, or update your character file in file mode. After the seasonal cutoff, the companion suppresses sale offers. FiR eligibility and used-item condition can also change the payout.
 - Screenshots and candidate crops stay in memory. Preferences, the last selected rectangle and optional item images live in `%LOCALAPPDATA%\Mayotarkov\Companion`. To remove the companion, close it and delete that directory and the extracted app folder. Upgraded installations can also reuse preferences, templates and the Python runtime from `%LOCALAPPDATA%\TarkovBuddy\Companion`. Delete that folder too for a complete removal.
 - If first-run installation fails, rerun the launcher from a terminal to see the installation output. The first dependency install and optional artwork download require internet access. Local matching uses the saved pack and installed templates.
 

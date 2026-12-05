@@ -1,3 +1,4 @@
+import { normalizeWatchTargets } from './flea-targets.js';
 import { characterKey as storedCharacterKey, isBackupKey, profilePrefix, readBackup } from './profile-backup.js';
 import { createHostedProfile } from './hosted-profile.js';
 import { bindVault, paintVault } from './profile-vault.js';
@@ -340,7 +341,7 @@ function readProfile(fallback) {
     ownedKeys:[],receivedQuestKeys:[],keyLootRuns:[],unlockGoal:null,raidPlan:null,raidReport:null,...normalizeHideoutShopping({}),
     seasonalNoFlea:null, trackedQuests:[],
     [storyProfileMode]:mode, storyChoices:{}, completedQuests:[], questCompletedAt:{}, questInboxProfile:'', companionStreamId:'', companionReview:[], manualQuestTimes:{}, clearedQuestTimes:{}, questLogReceipts:{}, completedObjectives:{}, objectiveCounts:{}, skillLevels:{}, hideoutLevels:{}, cultistSlots:[],
-    watchlist:[]
+    watchlist:[], watchTargets:{}
   };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
@@ -361,6 +362,7 @@ function readProfile(fallback) {
     for (const key of [...selections, ...questStates]) {
       if (Array.isArray(saved[key])) initial[key] = [...new Set(saved[key].filter(id => typeof id === 'string'))];
     }
+    initial.watchTargets = normalizeWatchTargets(saved.watchTargets,initial.watchlist);
     const assigned = new Set();
     for (const key of questStates) {
       initial[key] = initial[key].filter(id => !assigned.has(id));

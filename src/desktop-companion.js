@@ -1,3 +1,4 @@
+import { renderHostedLink,bindHostedLink } from './hosted-companion.js';
 import { renderCompanionApi,bindCompanionApi } from './companion-api-view.js';
 import { companionSnapshot, makeCompanionPack } from './companion-snapshot.js';
 import { esc, icon } from './ui.js';
@@ -82,7 +83,8 @@ export function renderCompanion(ctx) {
   return `<section class="rb-companion"><a class="rb-back" href="#dashboard">← Raid journal</a><h1>Desktop companion</h1>
     <section><h2>Install on Windows</h2><p>Extract the ZIP and open <strong>Start Mayotarkov.cmd</strong>. The launcher sets up the scanner on first use.</p>
     <a class="btn primary" href="/downloads/mayotarkov-companion.zip" download>${icon('package',16)} Download companion</a> <small>Windows 10 / 11 · x64</small></section>
-    ${ctx.companionApi ? renderCompanionApi(ctx) + '<details class="rb-manual"><summary>Manual file tools</summary>' : ''}
+    ${ctx.hostedProfile ? renderHostedLink() : ''}
+    ${ctx.companionApi ? (ctx.hostedProfile ? '<div data-host-legacy>'+renderCompanionApi(ctx,true)+'</div><div data-rb-api-review></div>' : renderCompanionApi(ctx)) + '<details class="rb-manual"><summary>Manual file tools</summary>' : ''}
     <section><h2>Character file</h2><p><strong>${esc(ctx.state.name)}</strong> · ${esc(ctx.data.source.season?.name || MODES[ctx.mode])}</p>
     <p>Open this file in the companion for prices and item allocations from your journal.</p>
     <div class="rb-actions"><button type="button" class="btn" data-rb-export>Download character file</button>
@@ -112,6 +114,7 @@ export function paintLinkStatus(container, state) {
 
 export function bindCompanion(ctx, container) {
   bindCompanionApi(ctx,container);
+  bindHostedLink(ctx,container);
   ctx.bindCompanionReview?.(container);
   const bridge = ctx.companionBridge;
   paintLinkStatus(container,bridge.status());

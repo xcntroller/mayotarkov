@@ -1,7 +1,7 @@
 import { esc,icon } from './ui.js';
 import { MODES } from './modes.js';
 
-export function renderCompanionApi(ctx) {
+export function renderCompanionApi(ctx,externalReview=false) {
   const who = [ctx.state.name,MODES[ctx.mode],ctx.data.source.season?.name].filter(Boolean).map(esc).join(' · ');
   return `<section class="ca-connection" aria-labelledby="ca-title"><header><h2 id="ca-title">Journal connection</h2><strong data-ca-status role="status">Unpaired</strong></header>
     <p class="ca-character">${who}</p>
@@ -14,7 +14,7 @@ export function renderCompanionApi(ctx) {
       <button type="button" class="btn" data-ca-forget>Forget device</button></div>
       <div class="ca-confirm" data-ca-forget-confirm hidden><p>Disconnect this journal from the desktop app?</p><div class="rb-actions">
       <button type="button" class="btn" data-ca-confirm-forget>Forget this device</button><button type="button" class="btn" data-ca-cancel>Keep connection</button></div></div></div>
-    <p data-ca-detail aria-live="polite"></p><small data-ca-last></small><div data-rb-api-review></div></section>`;
+    <p data-ca-detail aria-live="polite"></p><small data-ca-last></small>${externalReview ? '' : '<div data-rb-api-review></div>'}</section>`;
 }
 const labels={unpaired:'Unpaired',pairing:'Pairing…',connecting:'Connecting…',connected:'Connected',offline:'Disconnected · retrying',attention:'Needs attention',expired:'Pair again'};
 export function paintCompanionApi(container,status) {

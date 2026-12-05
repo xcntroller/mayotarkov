@@ -33,7 +33,7 @@ if not exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" goto manual
 "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -m venv "%MAYOTARKOV_ENV%"
 if errorlevel 1 goto failed
 :dependencies
-"%MAYOTARKOV_ENV%\Scripts\python.exe" -c "import cv2,numpy,PIL.ImageTk,tkinter" >nul 2>nul
+"%MAYOTARKOV_ENV%\Scripts\python.exe" "%~dp0check_runtime.py" >nul 2>nul
 if errorlevel 1 (
   echo Installing the companion's image libraries into its private runtime...
   "%MAYOTARKOV_ENV%\Scripts\python.exe" -m pip install --only-binary=:all: -r "%~dp0requirements.txt"

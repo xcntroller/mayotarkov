@@ -1,4 +1,4 @@
-"""Tarkov Buddy desktop companion. Run with the included Windows launcher."""
+"""Mayotarkov desktop companion. Run with the included Windows launcher."""
 import os
 from pathlib import Path
 from queue import Empty, Queue
@@ -11,25 +11,29 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import ImageDraw, ImageTk
 
 import capture_windows as native
-from companion_core import (POOL_LABELS, allocation_sections, confidence, cursor_region, drag_region, export_time, flea_label,
+import desktop_style as theme
+from companion_core import (CATEGORIES, POOL_LABELS, allocation_sections, confidence, cursor_region, drag_region, export_detail_level, export_time, flea_label,
                             group_quantity, load_pack, market_gate, matches, money, price_candidate_line, read_settings,
-                            reserve_summary, sales, scan_feedback, scan_scale, stash_groups, valid_region, write_settings)
+                            reserve_summary, sales, scan_feedback, scan_scale, source_notes, source_rows, source_title, stash_groups, valid_region, write_settings)
 
 from stash_choices import stash_decisions
 
 APP_DIR = Path(__file__).resolve().parent
-USER_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "TarkovBuddy" / "Companion"
+APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+USER_DIR = APP_DATA / "Mayotarkov" / "Companion"
+LEGACY_DIR = APP_DATA / "TarkovBuddy" / "Companion"
 
 
 class Companion:
     def __init__(self, root):
         self.root = root
-        self.config = read_settings(USER_DIR / "settings.json")
+        self.config = read_settings(USER_DIR / "settings.json", LEGACY_DIR / "settings.json")
         self.events = Queue()
         self.hotkeys = native.Hotkeys(self.events)
         self.busy = False
         self.pack = {}
         self.pack_stamp = None
+        self.detail_level = None
         self.items = {}
         self.engine = self.engine_stamp = None
         self.rows = []
@@ -37,63 +41,96 @@ class Companion:
         self.decisions = {}
         self.last_price = self.unmatched_stash = None
         self.hud = self.selector = None
-        self.profile = tk.StringVar(value="Choose a Buddy journal file to start.")
-        self.status = tk.StringVar(value="Export or link your companion file from the Buddy journal.")
+        theme.configure(root)
+        self.profile = tk.StringVar(value="No character linked")
+        self.status = tk.StringVar()
         self.reuse = tk.BooleanVar(value=self.config["reuse_region"])
         self.include_future = tk.BooleanVar(value=self.config["include_future"])
         self.shortcuts = tk.StringVar()
-        root.title("Tarkov Buddy · Raid companion")
-        root.geometry("950x615")
-        root.minsize(630, 430)
+        self.scan_count = tk.StringVar()
+        self.selected_name = tk.StringVar(value="Item details")
+        self.detail_notice = tk.StringVar()
+        root.title("Mayotarkov · Desktop companion")
+        root.geometry("980x620")
+        root.minsize(700, 500)
         root.protocol("WM_DELETE_WINDOW", self.close)
-        body = ttk.Frame(root, padding=14)
+        body = ttk.Frame(root, padding=(18, 12, 18, 8))
         body.pack(fill="both", expand=True)
         head = ttk.Frame(body)
         head.pack(fill="x")
-        ttk.Label(head, text="Raid companion", font=("Segoe UI", 19, "bold")).pack(side="left")
+        ttk.Label(head, text="Mayotarkov", style="Brand.TLabel").pack(side="left")
         ttk.Button(head, text="Settings", command=self.settings).pack(side="right")
-        ttk.Button(head, text="Open journal file…", command=self.choose_pack).pack(side="right", padx=5)
-        ttk.Label(body, textvariable=self.profile, wraplength=800).pack(anchor="w", pady=(5, 12))
+        self.journal_button = ttk.Button(head, text="Open journal…", command=self.choose_pack, style="Primary.TButton")
+        self.journal_button.pack(side="right", padx=(0, 7))
+        ttk.Label(body, textvariable=self.profile, style="Muted.TLabel").pack(anchor="w", pady=(1, 5))
+        self.notice = ttk.Label(body, textvariable=self.detail_notice, style="Warning.TLabel", wraplength=590)
+        self.divider = ttk.Separator(body)
+        self.divider.pack(fill="x", pady=(5, 11))
         actions = ttk.Frame(body)
         actions.pack(fill="x")
-        ttk.Button(actions, text="Select stash area…", command=lambda: self.capture("select")).pack(side="left")
-        ttk.Button(actions, text="Price lookup in 3s", command=self.delayed_price).pack(side="left", padx=5)
-        ttk.Button(actions, text="Look up item…", command=lambda: self.edit_item(None)).pack(side="left")
-        self.price_review = ttk.Button(actions, text="Review last price…", state="disabled", command=lambda: self.edit_item(None, price=True))
-        self.price_review.pack(side="left", padx=5)
-        ttk.Checkbutton(body, text="Reuse the last stash area with the stash hotkey", variable=self.reuse,
-                        command=self.save_preferences).pack(anchor="w", pady=(8, 0))
-        ttk.Label(body, textvariable=self.shortcuts).pack(anchor="w", pady=(2, 8))
-        self.scope_toggle = ttk.Checkbutton(body, text="Include Hideout Next", variable=self.include_future, command=self.change_scope)
-        self.scope_toggle.pack(anchor="w", pady=(1, 4))
-        table = ttk.Frame(body)
-        table.pack(fill="both", expand=True)
+        self.scan_button = ttk.Button(actions, text="Scan stash", command=lambda: self.capture("select"), state="disabled")
+        self.scan_button.pack(side="left")
+        self.price_button = ttk.Button(actions, text="Price lookup in 3s", command=self.delayed_price, state="disabled")
+        self.price_button.pack(side="left", padx=(7, 0))
+        self.lookup_button = ttk.Button(actions, text="Item lookup…", command=lambda: self.edit_item(None), state="disabled")
+        self.lookup_button.pack(side="left", padx=(7, 0))
+        self.price_review = ttk.Button(actions, text="Last price…", state="disabled", command=lambda: self.edit_item(None, price=True))
+        self.price_review.pack(side="left", padx=(7, 0))
+        ttk.Label(body, textvariable=self.shortcuts, style="Muted.TLabel").pack(anchor="w", pady=(6, 12))
+        section = ttk.Frame(body)
+        section.pack(fill="x", pady=(0, 6))
+        ttk.Label(section, text="Scanned inventory", style="Section.TLabel").pack(side="left")
+        ttk.Label(section, textvariable=self.scan_count, style="Muted.TLabel").pack(side="left", padx=8)
+        self.scope_toggle = ttk.Checkbutton(section, text="Include Hideout Next", variable=self.include_future, command=self.change_scope)
+        self.scope_toggle.pack(side="right")
+        workspace = ttk.Frame(body)
+        workspace.pack(fill="both", expand=True)
+        workspace.columnconfigure(0, weight=3, minsize=320)
+        workspace.columnconfigure(1, weight=1, minsize=225)
+        workspace.rowconfigure(0, weight=1)
+        table = ttk.Frame(workspace, style="Panel.TFrame")
+        table.grid(row=0, column=0, sticky="nsew", padx=(0, 9))
         columns = ["name", "count", "decision"]
-        self.table = ttk.Treeview(table, columns=columns, show="headings", selectmode="browse", height=8)
-        for col, label, width in zip(columns, ["Item", "Qty", "Keep / Sell"], [320, 90, 200]):
-            self.table.heading(col, text=label)
-            self.table.column(col, width=width, minwidth=55)
+        self.table = ttk.Treeview(table, columns=columns, show="headings", selectmode="browse", height=7)
+        for col,label,width,minimum in zip(columns,["Item", "Qty", "Keep / Sell"],[280,55,125],[120,45,95]):
+            self.table.heading(col, text=label, anchor="center" if col == "count" else "w")
+            self.table.column(col, width=width, minwidth=minimum, stretch=col != "count", anchor="center" if col == "count" else "w")
+        self.table.tag_configure("alternate", background=theme.ROW_ALT)
         scroll = ttk.Scrollbar(table, orient="vertical", command=self.table.yview)
-        horizontal = ttk.Scrollbar(table, orient="horizontal", command=self.table.xview)
-        self.table.configure(yscrollcommand=scroll.set, xscrollcommand=horizontal.set)
+        self.table.configure(yscrollcommand=scroll.set)
         self.table.grid(row=0, column=0, sticky="nsew")
         scroll.grid(row=0, column=1, sticky="ns")
-        horizontal.grid(row=1, column=0, sticky="ew")
         table.rowconfigure(0, weight=1)
         table.columnconfigure(0, weight=1)
+        self.empty = ttk.Label(table, text="Open your character export to scan a stash.", style="PanelMuted.TLabel", wraplength=240, justify="center")
+        self.empty.place(relx=.47, rely=.5, anchor="center")
         self.table.bind("<<TreeviewSelect>>", lambda _: self.show_detail())
         self.table.bind("<ButtonRelease-1>", self.cell_clicked)
         self.table.bind("<Return>", lambda _: self.open_allocation())
         self.table.bind("<F2>", lambda _: self.review())
         self.table.bind("<Double-1>", lambda event: self.review() if self.table.identify_column(event.x) != "#3" else None)
-        footer = ttk.Frame(body)
-        footer.pack(fill="x", pady=6)
-        ttk.Button(footer, text="Allocation details…", command=self.open_allocation).pack(side="left")
-        ttk.Button(footer, text="Review stacks…", command=self.review).pack(side="left", padx=5)
-        self.detail = tk.Text(body, height=5, wrap="word", borderwidth=0, background="#f3f2ed", padx=6, pady=4)
-        self.detail.pack(fill="x")
+        sidebar = ttk.Frame(workspace, style="Panel.TFrame", padding=12)
+        sidebar.grid(row=0, column=1, sticky="nsew")
+        sidebar.columnconfigure(0, weight=1)
+        sidebar.rowconfigure(1, weight=1)
+        self.selected_title = ttk.Label(sidebar,textvariable=self.selected_name, style="PanelTitle.TLabel", wraplength=230)
+        self.selected_title.grid(row=0,column=0,sticky="ew",pady=(0,5))
+        self.detail = tk.Text(sidebar,height=4,width=24,wrap="word",background=theme.PANEL,foreground=theme.TEXT,
+                              highlightthickness=0, borderwidth=0, cursor="arrow", takefocus=True)
+        self.detail.grid(row=1,column=0,sticky="nsew")
+        self.detail.tag_configure("label", foreground=theme.MUTED, font=theme.SMALL, spacing1=5)
+        self.detail.tag_configure("value", foreground=theme.ACCENT, font=(theme.BODY[0],11,"bold"))
         self.detail.configure(state="disabled")
-        ttk.Label(body, textvariable=self.status, wraplength=770).pack(anchor="w", pady=(6, 0))
+        self.allocation_button = ttk.Button(sidebar, text="Allocation details…", command=self.open_allocation)
+        self.allocation_button.grid(row=2,column=0,sticky="ew",pady=(5,2))
+        self.review_button = ttk.Button(sidebar, text="Review stacks…", command=self.review)
+        self.review_button.grid(row=3,column=0,sticky="ew",pady=2)
+        sidebar.bind("<Configure>", lambda e:self.selected_title.configure(wraplength=max(140,e.width-26)))
+        self.status_label = ttk.Label(body, textvariable=self.status, style="Muted.TLabel", wraplength=650)
+        self.status_label.pack(anchor="w",fill="x", pady=(7,0))
+        body.bind("<Configure>", lambda e:self.status_label.configure(wraplength=max(300,e.width-40)))
+        root.bind("<Control-o>", lambda _: self.choose_pack() if not root.grab_current() else None)
+        self.show_detail()
         self.update_shortcuts()
         try:
             self.hotkeys.configure(self.config["stash_hotkey"], self.config["price_hotkey"])
@@ -105,7 +142,7 @@ class Companion:
         root.after(30_000, self.refresh_quotes)
 
     def update_shortcuts(self):
-        self.shortcuts.set(f"Stash  {self.config['stash_hotkey']}       Cursor price  {self.config['price_hotkey']}")
+        self.shortcuts.set(f"Scan  {self.config['stash_hotkey']}     ·     Price under cursor  {self.config['price_hotkey']}")
 
     def change_scope(self):
         self.config["include_future"] = self.include_future.get()
@@ -119,11 +156,11 @@ class Companion:
         except OSError as err:
             self.status.set(f"Preferences could not be saved: {err}")
 
-    def refresh_pack(self):
+    def refresh_pack(self, filename=None):
         try:
-            filename = self.config["pack_path"]
+            filename = filename or self.config["pack_path"]
             if not filename:
-                raise ValueError("Choose the companion JSON file exported from your Buddy journal.")
+                raise ValueError("Choose the character export from Journal → Desktop companion in Mayotarkov.")
             canonical = os.path.normcase(str(Path(filename).resolve()))
             stat = Path(canonical).stat()
             stamp = (canonical,stat.st_size,stat.st_mtime_ns)
@@ -133,15 +170,25 @@ class Companion:
             pack, items = load_pack(filename)
             self.pack_stamp = stamp
         except (OSError, ValueError, TypeError) as err:
-            self.items = {}
-            self.profile.set("Journal file unavailable.")
-            self.clear_rows()
-            self.status.set(str(err))
+            if not self.items:
+                self.profile.set("No character linked")
+            self.status.set(f"Journal could not be opened. {err}")
             return False
         old_profile = self.pack.get("profile")
         self.pack, self.items = pack, items
-        modern = any("reservationPlan" in (item.get("advice") or {}) for item in items.values())
-        self.scope_toggle.configure(text="Include Hideout Next" if modern else "Include future plans (older journal)")
+        self.scan_button.configure(style="Primary.TButton", state="normal")
+        self.price_button.configure(state="normal")
+        self.lookup_button.configure(state="normal")
+        self.journal_button.configure(style="TButton")
+        self.detail_level = export_detail_level(pack, items)
+        detailed = self.detail_level == "detailed"
+        self.scope_toggle.configure(text="Include Hideout Next" if detailed else "Include future plans")
+        if detailed:
+            self.notice.pack_forget()
+        else:
+            reason = "This export contains reservation totals only." if self.detail_level == "summary" else "This export has no reservation totals."
+            self.detail_notice.set(reason + " For task and hideout details, export your character from Journal → Desktop companion and open the new file.")
+            self.notice.pack(before=self.divider, anchor="w", fill="x", pady=(2, 4))
         profile = pack["profile"]
         if old_profile != profile or previous_file != canonical:
             self.clear_rows()
@@ -157,8 +204,7 @@ class Companion:
         gate = market_gate(self.pack)
         if gate:
             season += " · " + gate
-        self.profile.set(f"{profile.get('name') or 'Operator'} · {season} · {len(self.items):,} items"
-                         f" · Prices and access at export: {export_time(self.pack)}")
+        self.profile.set(f"{profile.get('name') or 'Operator'}    /    {season}    ·    Exported {export_time(self.pack)}")
 
     def refresh_quotes(self):
         if self.items and not self.busy and not self.root.grab_current():
@@ -170,13 +216,12 @@ class Companion:
     def choose_pack(self):
         if self.busy:
             return
-        path = filedialog.askopenfilename(title="Open the exported Buddy companion pack",
-                                          filetypes=[("Buddy companion pack", "*.json"), ("All files", "*.*")])
-        if path:
+        path = filedialog.askopenfilename(title="Open Mayotarkov character export", parent=self.root,
+                                          filetypes=[("Mayotarkov character export", "*.json"), ("All files", "*.*")])
+        if path and self.refresh_pack(path):
             self.config["pack_path"] = path
             self.save_preferences()
-            if self.refresh_pack():
-                self.status.set("Journal linked. Select a stash area or place your cursor over an item and press the price hotkey.")
+            self.status.set("")
 
     def delayed_price(self):
         if not self.busy:
@@ -195,7 +240,7 @@ class Companion:
         try:
             if action == "price" and point is None:
                 point = native.cursor()
-            # If Buddy already is minimized there is no transition to wait for.
+            # If the companion already is minimized there is no transition to wait for.
             delay = 0 if self.root.state() == "iconic" and not overlay_was_visible else 180
             self.root.iconify()
             self.root.after(delay, lambda: self.start_capture(action, point))
@@ -286,9 +331,10 @@ class Companion:
     def recognize(self, image, point=None, screen_point=None):
         items = self.items
         cell = int(self.config["cell_size"])
-        cache = USER_DIR / "item-templates"
-        stamp = (tuple((row["id"],row.get("width"),row.get("height"),row.get("stackMaxSize"))
-                       for row in items.values()), cache.stat().st_mtime_ns if cache.is_dir() else 0)
+        caches = [folder / "item-templates" for folder in (LEGACY_DIR, USER_DIR)]
+        stamp = (tuple((row["id"],row.get("width"),row.get("height"),row.get("stackMaxSize"),tuple(row.get("types") or ()))
+                       for row in items.values()), tuple((cache / "manifest.json").stat().st_mtime_ns
+                                                         if (cache / "manifest.json").is_file() else 0 for cache in caches))
         if screen_point is not None:
             self.toast("Cursor price", "Reading the visible item…", screen_point)
         else:
@@ -298,7 +344,7 @@ class Companion:
             try:
                 from recognition import RecognitionEngine
                 if stamp != self.engine_stamp:
-                    self.engine = RecognitionEngine(list(items.values()), cache)
+                    self.engine = RecognitionEngine(list(items.values()), caches)
                     self.engine_stamp = stamp
                 result = (self.engine.inspect(image, point, cell_size=cell) if screen_point is not None
                           else self.engine.scan(image, cell_size=cell))
@@ -376,9 +422,9 @@ class Companion:
                 if len(rows) == 1:
                     lines.append((market_gate(self.pack) or reserve_summary(first)) + f" · Access at export {export_time(self.pack)}")
                 self.toast(f"Price candidates · {mode} · {scale}", "\n\n".join(lines), point)
-                self.status.set(f"Last price lookup: {first['name']} · {confidence(rows[0])}. {details} Use Review last price to check the item.")
+                self.status.set(f"Last price lookup: {first['name']} · {confidence(rows[0])}. {details} Open Last price to check the item.")
             else:
-                self.toast(f"No confident price match · {scale}", help_text + " Open Review last price in Buddy to look it up.", point)
+                self.toast(f"No confident price match · {scale}", help_text + " Open Last price in Mayotarkov to look it up.", point)
                 self.status.set(f"No price match. {help_text} {details}")
         else:
             self.rows = rows
@@ -386,9 +432,9 @@ class Companion:
             self.draw_rows()
             self.root.deiconify()
             if rows:
-                self.status.set(f"{len(self.groups)} distinct items across {len(rows)} detected slots. {details} Other slots may be unrecognized.")
+                self.status.set("Last capture   " + details)
             else:
-                self.status.set(f"No item identified. {help_text} {details} Look up item shows the captured selection.")
+                self.status.set(f"No item identified. {help_text} {details} Item lookup shows the captured selection.")
 
     def clear_rows(self):
         self.rows.clear()
@@ -400,10 +446,19 @@ class Companion:
     def draw_rows(self, selected=None):
         self.table.delete(*self.table.get_children())
         self.groups = stash_groups(self.rows)
+        if self.groups:
+            self.empty.place_forget()
+            self.scan_count.set(f"{len(self.groups)} items · {len(self.rows)} stacks")
+        else:
+            self.scan_count.set("")
+            self.empty.configure(text=("No matches in this selection. Try Item lookup." if self.unmatched_stash is not None
+                                       else "Scan your visible stash to see grouped items." if self.items
+                                       else "Open your character export to scan a stash."))
+            self.empty.place(relx=.47, rely=.5, anchor="center")
         self.decisions = stash_decisions(self.items, self.groups, self.include_future.get(), archived=bool(market_gate(self.pack)))
-        for item_id, group in self.groups.items():
-            decision = self.decisions[item_id]
-            self.table.insert("", "end", iid=item_id, values=(self.items[item_id]["name"], group_quantity(group), decision["label"]))
+        for index, (item_id, group) in enumerate(self.groups.items()):
+            self.table.insert("", "end", iid=item_id, tags=("alternate",) if index % 2 else (),
+                              values=(self.items[item_id]["name"], group_quantity(group), self.decisions[item_id]["label"]))
         if self.groups:
             key = selected if selected in self.groups else next(iter(self.groups))
             self.table.selection_set(key)
@@ -423,28 +478,38 @@ class Companion:
     def show_detail(self):
         item_id = self.selected()
         group = self.groups.get(item_id)
-        lines = []
-        if group:
-            item = self.items[item_id]
-            copies = [f"{n} {POOL_LABELS[pool]}" for pool,n in group["holdings"].items() if n]
-            if group["unknownCounts"]:
-                copies.append(f"{group['unknownCounts']} with unread quantity")
-            count = len(group["indices"])
-            lines.append(f"{count} captured stack{'s' if count != 1 else ''} · " + " · ".join(copies))
-            gate = market_gate(self.pack)
-            trader, _, flea = sales(item,self.pack)
-            if gate:
-                lines.append(gate + " · Sale offers unavailable")
-            else:
-                lines.append(f"Trader {trader}  |  Flea net {flea_label(flea)} · {flea.get('quality') or 'Unverified quote'}")
-                if flea.get("reason"):
-                    lines.append(flea["reason"])
-            caution = ((item.get("advice") or {}).get("sale") or {}).get("caution")
-            if caution:
-                lines.append(caution)
+        self.allocation_button.configure(state="normal" if group else "disabled")
+        self.review_button.configure(state="normal" if group else "disabled")
         self.detail.configure(state="normal")
         self.detail.delete("1.0", "end")
-        self.detail.insert("end", "\n".join(lines))
+        def field(label, value, tag=None):
+            self.detail.insert("end", label + "\n", "label")
+            self.detail.insert("end", value + "\n", tag or ())
+        if group:
+            item = self.items[item_id]
+            self.selected_name.set(item["name"])
+            decision = self.decisions[item_id]
+            copies = [f"{n} {POOL_LABELS[pool]}" for pool,n in group["holdings"].items() if n]
+            if group["unknownCounts"]:
+                copies.append(f"{group['unknownCounts']} unread")
+            field("Captured", " · ".join(copies) or "Unread quantity")
+            if decision["label"] != "—":
+                field("Allocation", decision["label"], "value")
+                for key, row in decision["categories"].items():
+                    if row["keep"]["total"]:
+                        self.detail.insert("end", f"{CATEGORIES.get(key, 'Journal')}   {row['keep']['total']}\n")
+                if decision.get("held"):
+                    self.detail.insert("end", f"Conditional uses   {decision['held']}\n")
+            gate = market_gate(self.pack)
+            if gate:
+                field("Market",gate)
+            else:
+                trader, _, flea = sales(item,self.pack)
+                field("Value per item", f"Trader   {trader}\nFlea net   {flea_label(flea)}")
+                self.detail.insert("end",flea.get("quality") or "Quote date unverified", "label")
+        else:
+            self.selected_name.set("Item details")
+            self.detail.insert("end", "Select a scanned item for its allocation and prices.", "label")
         self.detail.configure(state="disabled")
 
     def open_allocation(self):
@@ -454,33 +519,76 @@ class Companion:
         item, group = self.items[item_id], self.groups[item_id]
         future = self.include_future.get()
         decision = self.decisions[item_id]
+        gate = market_gate(self.pack)
         pop = tk.Toplevel(self.root)
         pop.title(item["name"] + " · Allocation")
         pop.transient(self.root)
         pop.grab_set()
-        body = ttk.Frame(pop, padding=12)
+        body = ttk.Frame(pop, padding=14)
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text=item["name"], font=("Segoe UI", 14, "bold")).pack(anchor="w")
-        label = f"Qty {group_quantity(group)}"
+        ttk.Label(body, text=item["name"], font=(theme.BODY[0],16,"bold"), wraplength=560).pack(anchor="w")
+        summary = f"Qty {group_quantity(group)}"
         if decision["label"] != "—":
-            label += " · " + decision["label"]
-        ttk.Label(body,text=label).pack(anchor="w", pady=(2, 8))
-        content = ttk.Frame(body)
-        content.pack(fill="both", expand=True)
-        text = tk.Text(content, height=17, width=65, wrap="word", borderwidth=0, padx=4)
-        bar = ttk.Scrollbar(content, orient="vertical", command=text.yview)
-        bar.pack(side="right", fill="y")
-        text.configure(yscrollcommand=bar.set)
-        text.pack(fill="both", expand=True)
-        text.tag_configure("heading", font=("Segoe UI", 10, "bold"), spacing1=8, spacing3=2)
-        for heading, lines in allocation_sections(item, group, decision, future, market_gate(self.pack)):
-            text.insert("end",heading + "\n", "heading")
-            for line in lines:
-                text.insert("end",line + "\n")
-        text.configure(state="disabled")
+            summary += "     ·     " + decision["label"]
+        ttk.Label(body,text=summary, foreground=theme.ACCENT).pack(anchor="w", pady=(2, 8))
+        tabs = ttk.Notebook(body)
+        tabs.pack(fill="both",expand=True)
+        def page(title):
+            pane = ttk.Frame(tabs,style="Panel.TFrame",padding=5)
+            tabs.add(pane,text=title)
+            text = tk.Text(pane,height=16,width=65,wrap="word",padx=8,pady=4,highlightthickness=0)
+            scroll = ttk.Scrollbar(pane,orient="vertical",command=text.yview)
+            scroll.pack(side="right",fill="y")
+            text.configure(yscrollcommand=scroll.set)
+            text.pack(side="left",fill="both",expand=True)
+            text.tag_configure("heading",foreground=theme.ACCENT,font=(theme.BODY[0],10,"bold"),spacing1=7,spacing3=2)
+            text.tag_configure("detail",foreground=theme.MUTED,spacing3=3)
+            return text
+        overview = page("Overview")
+        sections = allocation_sections(item, group, decision, future, gate)
+        by_category = {label:key for key,label in CATEGORIES.items()}
+        by_category["Journal requirements"] = "legacy"
+        uses = source_rows(item, future)
+        for heading, lines in sections:
+            key = by_category.get(heading)
+            rows = [row for row in uses if row.get("category") == key] if key else []
+            overview.insert("end", heading + "\n", "heading")
+            summary_lines = lines[:-len(rows)] if rows else lines
+            if heading == "Task sales":
+                summary_lines = [f"{len(lines)} sale objective{'s' if len(lines) != 1 else ''}"]
+            for line in summary_lines:
+                overview.insert("end",line + "\n")
+            if rows:
+                detail = page("Sources" if key == "legacy" else heading)
+                for origin, label in (("required", "Found in raid"), ("unrestricted", "Any origin"), ("unknown", "Verify origin")):
+                    matching = [r for r in rows if r.get("fiR") == origin or origin == "unknown" and r.get("fiR") not in ("required", "unrestricted")]
+                    if matching:
+                        detail.insert("end",label + "\n", "heading")
+                    for row in matching:
+                        detail.insert("end", source_title(row) + "\n")
+                        notes = source_notes(row, decision, show_origin=False)
+                        if notes:
+                            detail.insert("end"," · ".join(notes) + "\n", "detail")
+                detail.configure(state="disabled")
+            elif heading == "Task sales":
+                detail = page(heading)
+                for line in lines:
+                    detail.insert("end",line + "\n", "detail")
+                detail.configure(state="disabled")
+        if not gate:
+            trader, _, flea = sales(item, self.pack)
+            overview.insert("end","Value per item\n", "heading")
+            overview.insert("end",f"Trader {trader} · Flea net {flea_label(flea)}\n")
+            if flea.get("gross") is not None:
+                overview.insert("end", f"Flea gross {money(flea['gross'])} · Fee {money(flea.get('fee'))}\n", "detail")
+            for line in [flea.get("reason"), flea.get("quality"), ((item.get("advice") or {}).get("sale") or {}).get("caution")]:
+                if line:
+                    overview.insert("end",line + "\n", "detail")
+        overview.configure(state="disabled")
         close = ttk.Button(body, text="Close", command=pop.destroy)
         close.pack(anchor="e", pady=(8,0))
-        close.focus_set()
+        tabs.enable_traversal()
+        tabs.focus_set()
         pop.bind("<Escape>", lambda _: pop.destroy())
 
     def review(self):
@@ -615,7 +723,7 @@ class Companion:
                 pop.destroy()
                 self.draw_rows(row["itemId"])
             ttk.Button(actions, text="Remove this stack", command=remove_stack).pack(side="left")
-        ttk.Button(actions, text="Confirm item", command=save).pack(side="right")
+        ttk.Button(actions, text="Confirm item", style="Primary.TButton", command=save).pack(side="right")
         results.bind("<Double-1>", lambda _: save())
         pop.bind("<Escape>", lambda _: pop.destroy())
         field.focus_set()
@@ -636,6 +744,8 @@ class Companion:
             fields[key].pack(fill="x",pady=(0,5))
         ttk.Label(box,text="Slot width is detected for each stash or hover scan. The fallback applies when the grid cannot be measured.", wraplength=330).pack(anchor="w")
         select_price = tk.BooleanVar(value=self.config["select_price"])
+        reuse = tk.BooleanVar(value=self.reuse.get())
+        ttk.Checkbutton(box, text="Reuse the last area with the stash hotkey", variable=reuse).pack(anchor="w",pady=4)
         ttk.Checkbutton(box, text="Draw a price area instead of using the cursor", variable=select_price).pack(anchor="w",pady=4)
         ttk.Button(box, text="Download more item templates…", command=lambda: self.prepare(pop)).pack(anchor="w",pady=8)
         def save():
@@ -647,6 +757,7 @@ class Companion:
             except ValueError as err:
                 messagebox.showwarning("Settings", str(err), parent=pop)
                 return
+            self.reuse.set(reuse.get())
             self.config["select_price"] = select_price.get()
             self.config["cell_size"] = size
             self.save_preferences()
@@ -656,7 +767,7 @@ class Companion:
     def prepare(self, parent):
         if self.busy or not self.refresh_pack():
             return
-        if not messagebox.askyesno("Download item templates", "Download item artwork for this catalogue to the local Buddy cache? Larger collections take time and disk space.", parent=parent):
+        if not messagebox.askyesno("Download item templates", "Download item artwork for this catalogue to the local Mayotarkov cache? Larger collections take time and disk space.", parent=parent):
             return
         self.busy = True
         parent.destroy()
@@ -684,7 +795,7 @@ class Companion:
         pane = tk.Frame(pop, background="#22261e", padx=12, pady=10)
         pane.pack(fill="both", expand=True)
         for value, color, size in [(title,"#f1bc72",12),(text,"#f0efdd",10)]:
-            tk.Label(pane, text=value, background="#22261e", foreground=color, font=("Segoe UI",size), justify="left",
+            tk.Label(pane, text=value, background="#22261e", foreground=color, font=(theme.BODY[0],size), justify="left",
                      wraplength=365, anchor="w").pack(anchor="w", pady=1)
         pop.update_idletasks()
         w,h = pop.winfo_reqwidth(),pop.winfo_reqheight()

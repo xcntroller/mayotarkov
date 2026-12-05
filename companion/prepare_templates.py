@@ -1,4 +1,4 @@
-"""Download public Tarkov.dev inventory artwork for the item IDs in a Buddy reference pack."""
+"""Download public Tarkov.dev inventory artwork for the item IDs in a Mayotarkov character export."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -33,7 +33,7 @@ def requires_label(*policies):
 
 
 def retrieve(url):
-    with urlopen(Request(url, headers={"User-Agent": "TarkovBuddy/1.0 (local inventory templates)"}), timeout=35) as response:
+    with urlopen(Request(url, headers={"User-Agent": "Mayotarkov/1.0 (local inventory templates)"}), timeout=35) as response:
         return response.read()
 
 
@@ -41,7 +41,7 @@ def prepare(output, pack=None):
     document = json.loads(Path(pack).read_text(encoding="utf-8-sig")) if pack else None
     mode = document.get("profile", {}).get("mode", "regular") if document is not None else "regular"
     if not isinstance(mode, str) or mode not in FEEDS:
-        raise ValueError("Unknown character mode in the Buddy export.")
+        raise ValueError("Unknown character mode in the Mayotarkov export.")
     feed = FEEDS[mode]
     raw = json.loads(retrieve(feed))["data"]["items"]
     exported = {row["id"]: row for row in document["items"]} if document is not None else {}
@@ -91,7 +91,7 @@ def prepare(output, pack=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pack", type=Path, help="Local Buddy reference pack JSON (default: starter item list)")
+    parser.add_argument("--pack", type=Path, help="Local Mayotarkov character export JSON (default: starter item list)")
     parser.add_argument("--output", type=Path, default=Path(__file__).with_name("item-templates"))
     args = parser.parse_args()
     prepare(args.output, args.pack)

@@ -46,7 +46,7 @@ class StashReview(unittest.TestCase):
             def place(window, rect, passive=False):
                 window.geometry(f"{rect[2]-rect[0]}x{rect[3]-rect[1]}+0+0")
                 window.update()
-            with (patch.object(buddy,"USER_DIR",path),patch.object(buddy.native,"Hotkeys"),
+            with (patch.object(buddy,"USER_DIR",path),patch.object(buddy,"LEGACY_DIR",path/"prior"),patch.object(buddy.native,"Hotkeys"),
                   patch.object(buddy.native,"cursor",return_value=(-700,0)),patch.object(buddy.native,"place_window",place)):
                 app = buddy.Companion(root)
                 app.config.update(pack_path=str(packfile),cell_size=63)
@@ -101,7 +101,9 @@ class StashReview(unittest.TestCase):
                 allocation = root.grab_current()
                 area = next(el for el in descendants(allocation) if isinstance(el,tk.Text))
                 self.assertIn("2 allocated of 2 required",area.get("1.0","end"))
-                self.assertIn("older journal",area.get("1.0","end"))
+                self.assertNotIn("older journal",area.get("1.0","end"))
+                self.assertTrue(app.notice.winfo_ismapped())
+                self.assertIn("reservation totals only",app.detail_notice.get())
                 allocation.destroy()
                 # A refreshed export at the same path retains reviewed inventory;
                 # a separate file for the same name/mode is a different user's stash.
@@ -125,6 +127,55 @@ class StashReview(unittest.TestCase):
                 root.update()
                 self.assertIsNone(app.selector)
                 self.assertEqual(app.config["region"],saved)
+
+    def test_refresh_retains_review_and_switches_from_summary_to_source_details(self):
+        base = {"id":"a","name":"Bolts", "advice":{"reserve":{"total":1,"any":1},"all":{"total":1,"any":1}}}
+        pack = {"schemaVersion":1,"profile":{"name":"Operator","mode":"pve"},"items":[base]}
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            prior, current = directory/"TarkovBuddy", directory/"Mayotarkov"
+            prior.mkdir()
+            export = directory/"before-name-change.json"
+            export.write_text(json.dumps(pack))
+            (prior/"settings.json").write_text(json.dumps({"pack_path":str(export),"cell_size":84}))
+            root = tk.Tk()
+            self.addCleanup(close_test_window,root)
+            with patch.object(buddy,"USER_DIR",current),patch.object(buddy,"LEGACY_DIR",prior),patch.object(buddy.native,"Hotkeys"):
+                app = buddy.Companion(root)
+                root.update()
+                self.assertEqual(app.config['cell_size'],84)
+                self.assertEqual(app.detail_level,'summary')
+                self.assertTrue(app.notice.winfo_ismapped())
+                app.rows=[{"itemId":"a","quantity":2,"foundInRaid":True,"confirmed":True}]
+                app.draw_rows()
+                export.write_text('{')
+                self.assertFalse(app.refresh_pack())
+                self.assertEqual(app.rows[0]['quantity'],2)
+                with patch.object(buddy.filedialog,"askopenfilename",return_value=str(directory/'missing.json')):
+                    app.choose_pack()
+                self.assertEqual(app.config['pack_path'],str(export))
+                self.assertEqual(app.profile.get().split()[0],'Operator')
+                pack['capabilities']={"reservationPlan":1}
+                groups={"quests":{"total":2,"foundInRaid":2}}
+                base['advice']['reservationPlan']={"now":groups,"all":groups,"uses":[
+                    {"category":"quests","label":"Supplier","count":2,"fiR":"required","objective":"Hand over the items"}]}
+                export.write_text(json.dumps(pack))
+                self.assertTrue(app.refresh_pack())
+                root.update()
+                self.assertFalse(app.notice.winfo_ismapped())
+                self.assertTrue(app.rows[0]['confirmed'])
+                app.open_allocation()
+                pop=root.grab_current()
+                tabs=next(w for w in descendants(pop) if isinstance(w,ttk.Notebook))
+                self.assertEqual([tabs.tab(t,'text') for t in tabs.tabs()],["Overview","Tasks"])
+                tabs.select(1)
+                text=next(w for w in descendants(tabs.nametowidget(tabs.select())) if isinstance(w,tk.Text)).get('1.0','end')
+                for expected in ["Found in raid","Supplier · ×2","Hand over the items"]:
+                    self.assertIn(expected,text)
+                pop.destroy()
+                app.save_preferences()
+                self.assertEqual(json.loads((current/'settings.json').read_text())['pack_path'],str(export))
+                self.assertTrue((prior/'settings.json').exists())
 
     def test_hotkey_to_hover_keeps_press_location_and_review_preserves_stash(self):
         image = fixture()
@@ -150,7 +201,7 @@ class StashReview(unittest.TestCase):
             def grab(rect):
                 self.assertEqual(rect,(-435,-55,0,455))
                 return image.resize((rect[2]-rect[0],rect[3]-rect[1]))
-            with (patch.object(buddy,"USER_DIR",path),patch.object(buddy.native,"Hotkeys"),
+            with (patch.object(buddy,"USER_DIR",path),patch.object(buddy,"LEGACY_DIR",path/"prior"),patch.object(buddy.native,"Hotkeys"),
                   patch.object(buddy.native,"cursor",side_effect=AssertionError("Hotkey must use the recorded pointer")),
                   patch.object(buddy.native,"desktop_bounds",return_value=(-2560,-200,1920,1240)),
                   patch.object(buddy.native,"monitor_bounds",return_value=monitor),

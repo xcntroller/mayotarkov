@@ -35,6 +35,8 @@ import { manualQuestTimes, recordManualQuestTimes, normalizeQuestLogReceipts, pr
 import { renderLogSync, bindLogSync } from './log-sync-view.js';
 import { routes, esc, icon, formatMoney, clockTimes } from './ui.js';
 
+const releaseVersion = document.querySelector('meta[name="application-version"]')?.content;
+const buildId = document.querySelector('meta[name="application-build"]')?.content;
 const shell = document.querySelector('#shell');
 const dialog = document.querySelector('#dialog');
 const profilePrefix = 'tarkov-buddy.profile.v1';
@@ -523,7 +525,7 @@ function renderShell() {
     <nav id="tool-nav" aria-label="Companion tools"><div class="nav-inner">${navigation.map(([id,label]) => `<a data-nav="${id}" href="#${id}">${label}</a>`).join('')}</div></nav>
   </header>
   <main id="content" class="page" tabindex="-1"></main>
-  <footer class="site-footer"><span>Mayotarkov</span><button data-overlay="source">Sources &amp; data</button></footer>`;
+  <footer class="site-footer"><span>Mayotarkov${releaseVersion && releaseVersion !== 'development' ? ` <small class="release-version">v${esc(releaseVersion)}</small>` : ''}</span><button data-overlay="source">Sources &amp; data</button></footer>`;
   shell.setAttribute('aria-busy','false');
   content = document.querySelector('#content');
   drawClock();
@@ -818,7 +820,7 @@ function fillSource() {
   if (mode === 'seasonal') feeds.push(['season','Season rules']);
   const refreshing = syncGeneration === generation;
   dialog.innerHTML = `${closeButton()}<div class="dialog-pad"><h2>Sources &amp; data</h2>
-    <dl class="source-details"><div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>
+    <dl class="source-details">${buildId ? `<div><dt>Release build</dt><dd>v${esc(releaseVersion)} · <code>${esc(buildId)}</code></dd></div>` : ''}<div><dt>Game mode</dt><dd>${MODES[mode]}</dd></div>
       ${source.season ? `<div><dt>Season</dt><dd>${esc(source.season.name)}</dd></div>` : ''}
       <div><dt>Data in use</dt><dd>${esc(labels[source.status] || source.status)}</dd></div>
       <div><dt>Last retrieval</dt><dd>${esc(time)}</dd></div>

@@ -2347,3 +2347,44 @@ test('Stonks records and revokes an account shop reward across characters and re
   searchBarrel(restored);
   assert.equal(Boolean(restored.window.document.querySelector(row)),false);
 });
+
+test('Season 2 draft survives reload and is explicitly applied to a fresh UNTAR character', async t => {
+  const snapshot = JSON.parse(gunzipSync(await readFile(new URL(snapshotPath('seasonal'),publicData))));
+  const kord = snapshot.source.season;
+  const untar = {id:'test-untar-control',name:'UNTAR Control',start:kord.end,end:kord.end+10000000};
+  let season = kord;
+  t.mock.method(Date,'now',() => season.start + 1);
+  const load = browser(t,url => url === '/data/' + snapshotPath('seasonal')
+    ? new Response(JSON.stringify({...snapshot,source:{...snapshot.source,season}})) : fetchFixture(url));
+  const card = '[data-season-modifier="safecracker"]';
+  let page = await load('modifiers');
+  const lookup = selector => page.window.document.querySelector(selector);
+  assert.equal(lookup('[data-nav="modifiers"]'),null);
+  assert.equal(page.window.location.hash,'#dashboard');
+  selectMode(page,'seasonal');
+  await waitForState(()=>lookup('[data-nav="modifiers"]'),'Seasonal navigation');
+  page.get('[data-nav="modifiers"]').click();
+  await waitForState(()=>lookup(card),'UNTAR preview');
+  page.get(card).click();
+  const read = id => JSON.parse(page.window.localStorage.getItem(profileKey+'.seasonal.'+id));
+  await waitForState(()=>read(kord.id)?.untarPlan?.includes('safecracker'),'draft saved');
+  assert.equal(read(kord.id).seasonModifiers,undefined);
+  page=await load('modifiers',undefined,page.window.localStorage);
+  assert.equal(page.get(card).checked,true);
+  season=untar;
+  page=await load('modifiers',undefined,page.window.localStorage);
+  assert.equal(page.get(card).checked,false);
+  page.get('[data-import-modifiers]').click();
+  await waitForState(()=>read(untar.id)?.seasonModifiers?.includes('safecracker'),'UNTAR choices saved');
+  const filter=page.get('[data-modifier-filter]');
+  filter.value='selected';
+  filter.dispatchEvent(new page.window.Event('change',{bubbles:true}));
+  assert.equal(lookup('[data-modifier-row="introvert"]').hidden,true);
+  assert.equal(lookup('[data-modifier-row="safecracker"]').hidden,false);
+  page.get(card).click();
+  await waitForState(()=>read(untar.id)?.seasonModifiers?.length===0,'changed independent picks');
+  assert.deepEqual(read(kord.id).untarPlan,['safecracker']);
+  selectMode(page,'pve');
+  await waitForState(()=>page.window.location.hash==='#dashboard','permanent mode leaves seasonal view');
+  assert.equal(lookup('[data-nav="modifiers"]'),null);
+});

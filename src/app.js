@@ -210,7 +210,7 @@ function context(journal = state) {
     hideoutParams: params, hideoutEntry: routeEntry, neededItemsParams: params, neededItemsEntry: routeEntry, setNeededItemsParams, logWatching:logSync.watching,
     questTab, eventEntry: routeEntry, eventParams: params, requestedTaskKind: questTab === 'storyline' ? 'story' : 'side', setTaskKind, setSelectedQuest, openQuest: visitQuest,
     questIndexEntry, questIndexFocus, questFromIndex: window.history.state?.questIndexMode === mode,
-    openMap: (map, scope) => navigateHash(questLink('map', {map, mode, scope})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: params, mapEntry: routeEntry, setMapParams,
+    openMap: (map, scope, objectives) => navigateHash(questLink('map', {map, mode, scope, ...(objectives?.length && {raid:objectives.join(',')})})), showQuestMap, readOnly: isSeasonReadOnly(), mapParams: params, mapEntry: routeEntry, setMapParams,
     get hideoutProgress() { return hideout ??= hideoutProgress(data,journal,this.traderProgress); },
     get traderProgress() { return traders ??= traderProgress(data,journal); },
     get availability() {
@@ -283,7 +283,7 @@ function setNeededItemsParams(filters) {
   const target = '#needed-items' + (query ? '?' + query : '');
   if (location.hash !== target) window.history.replaceState(window.history.state,'',target);
 }
-function setMapParams({map,quest,scope,floor,faction,spawn},{push = false} = {}) {
+function setMapParams({map,quest,scope,floor,faction,spawn,raid},{push = false} = {}) {
   if (questTab !== 'map') return;
   const params = new URLSearchParams({mode});
   if (map) params.set('map',map);
@@ -291,6 +291,7 @@ function setMapParams({map,quest,scope,floor,faction,spawn},{push = false} = {})
   if (quest) params.set('quest',quest);
   if (floor) params.set('floor',floor);
   if (spawn) params.set('spawn',spawn);
+  if (raid?.length) params.set('raid',raid.join(','));
   if (['all','pmc','scav'].includes(faction)) params.set('faction',faction);
   const target = questLink('map',params);
   if (location.hash === target) return;
@@ -376,6 +377,7 @@ async function switchMode(target, remember = true) {
     if (questTab === 'map' && linkedMode() !== mode) {
       const params = new URLSearchParams(location.hash.split('?')[1] || '');
       params.set('mode',mode);
+      if (remember) params.delete('raid');
       window.history.replaceState(window.history.state,'',questLink('map',params));
     }
     if (remember) {

@@ -53,6 +53,8 @@ export function mapRouteModel(ctx,model,state) {
   const {map} = model;
   const mode = ctx.mode || ctx.data.source?.mode || 'regular';
   const spawns = spawnPoints(map,mode);
+  const sweep = model.raidSelection ? new Set(model.groups.flatMap(group =>
+    [...group.byObjective.keys()].map(id => pair(group.quest.id,id)))) : null;
   const spawn = spawns.find(row => row.id === state.spawnId);
   const options = new Map(), saved = new Map();
   const plan = ctx.state.raidPlan;
@@ -65,13 +67,14 @@ export function mapRouteModel(ctx,model,state) {
   function record(point,index) {
     const key = pair(point.questId,point.objectiveId), availability = ctx.availability?.get(point.questId);
     const status = availability?.status;
+    if (sweep && !sweep.has(key)) return;
     const quest = quests.get(point.questId), group = groups.get(point.questId);
     if (!quest || (!saved.has(key) && !group && status !== 'active' && !manual.has(key))) return;
     if (!['active','available'].includes(status) || availability.eventStatus && availability.eventStatus !== 'active'
       || ctx.state.completedQuests?.includes(quest.id)) return;
     const objective = quest.objectives?.find(o => o.id === point.objectiveId);
     if (!objective || objective.type === 'section' || ctx.state.completedObjectives?.[quest.id]?.includes(objective.id)) return;
-    if (point.kind === 'quest-map' && !objective.maps?.includes(map.name) && !objective.raid?.anyMap && !saved.has(key)) return;
+    if (point.kind === 'quest-map' && !objective.maps?.includes(map.name) && !objective.raid?.anyMap && !saved.has(key) && !sweep?.has(key)) return;
     let step;
     if (quest.kind === 'story') {
       if (!story.has(quest.id)) story.set(quest.id,storyStepAvailability(quest,ctx.state,ctx.availability?.get(quest.id)));
@@ -79,7 +82,7 @@ export function mapRouteModel(ctx,model,state) {
       if (!step?.available) return;
     }
     const inRaid = index >= 0 || step?.available || ['visit','shoot','extract','mark','plantItem','plantQuestItem','findQuestItem','findItem','useItem'].includes(objective.type);
-    if (!inRaid && !saved.has(key)) return;
+    if (!inRaid && !saved.has(key) && !sweep?.has(key)) return;
     if (status === 'active' && (!objective.optional || step?.requiredOnPath)) pending.add(key);
     const entry = entries.get(key) || {key,quest,objective,status,points:[]};
     entries.set(key,entry);
@@ -93,6 +96,10 @@ export function mapRouteModel(ctx,model,state) {
     if (o.type === 'extract' && o.raid?.exitName && o.maps?.includes(map.name) && !entries.has(pair(q.id,o.id))) {
       record({questId:q.id,objectiveId:o.id},-1);
     }
+  }
+  for (const key of sweep || []) {
+    const [questId,objectiveId] = key.split('/');
+    if (!entries.has(key)) record({questId,objectiveId},-1);
   }
   for (const {key,quest,objective,status,points} of entries.values()) {
     const description = objective.description || 'Objective';
@@ -113,13 +120,13 @@ export function mapRouteModel(ctx,model,state) {
     return null;
   }
   const objectives = state.manualStops ? state.manualStops.map(row => options.get(row.id) || defaultStop(row.key)).filter(Boolean)
-    : [...(saved.size ? saved.keys() : pending)].map(defaultStop).filter(Boolean);
+    : [...(sweep || (saved.size ? saved.keys() : pending))].map(defaultStop).filter(Boolean);
   const modifiers = activeSeasonModifiers(ctx);
   const scavAccess = modifiers?.has('friends-extract') ? state.confirmed : null;
   const constrained = withRouteRequirements(objectives,entries,ctx.state.completedObjectives || {},map,scavAccess);
   const result = spawn ? raidRoute(map,{mode,seasonModifiers:modifiers,spawnId:spawn.id,objectives:constrained,confirmedExitIds:[...state.confirmed],
     unavailableExitIds:[...state.unavailable],preferredExitId:state.preferred || null}) : null;
-  return {spawns,spawn,options,objectives,result,hasSaved:saved.size > 0,hasActive:pending.size > 0};
+  return {spawns,spawn,options,objectives,result,fromSweep:Boolean(sweep),hasSaved:!sweep && saved.size > 0,hasActive:pending.size > 0};
 }
 
 const onFloor = (point,map,floor) => point.floorIds?.length ? point.floorIds.includes(floor) : floor === (map.baseFloor || 'base');
@@ -177,10 +184,10 @@ export function routePanel(ctx,model,route,state,open,floorName,faction) {
     ${result ? `<section class="qm-route-stops"><h3>Waypoint order</h3><ol>${stops}</ol><p>Order uses map distance. ${Number.isFinite(result.primary?.distance) ? ctx.esc(result.primary.distance.toLocaleString()) + ' m straight-line estimate. ' : ''}Check entrances, floors and obstacles in raid.</p></section>` : ''}
     ${offers.length ? '<p>Accept before entry · ' + offers.map(q => ctx.esc(q)).join(', ') + '</p>' : ''}
     ${route.hasSaved && !state.manualStops && !route.objectives.length ? '<p>Your saved raid plan has no unfinished playable stops on this map.</p>' : ''}
-    ${!state.manualStops && route.objectives.length ? '<small class="qm-route-origin">Stops from ' + (route.hasSaved ? 'your saved raid plan' : 'active quests on this map') + '</small>' : ''}
+    ${!state.manualStops && route.objectives.length ? '<small class="qm-route-origin">Stops from ' + (route.fromSweep ? 'your Sweep selection' : route.hasSaved ? 'your saved raid plan' : 'active quests on this map') + '</small>' : ''}
     <details class="qm-route-inputs" ${state.editing ? 'open' : ''}><summary>Objective stops · ${route.objectives.length}</summary>${add}
     ${selected ? '<ul>' + selected + '</ul>' : '<p>Add an objective to include it between your spawn and exit.</p>'}
-    ${state.manualStops && (route.hasSaved || route.hasActive) ? '<button type="button" data-qm-route-reset-stops>' + (route.hasSaved ? 'Use saved raid plan' : 'Use active objectives') + '</button>' : ''}</details>
+    ${state.manualStops && (route.fromSweep || route.hasSaved || route.hasActive) ? '<button type="button" data-qm-route-reset-stops>' + (route.fromSweep ? 'Use Sweep selection' : route.hasSaved ? 'Use saved raid plan' : 'Use active objectives') + '</button>' : ''}</details>
     ${unplaced.length ? `<section><h3>Stops outside the route</h3><ul>${unplaced.map(o => '<li><strong>' + ctx.esc(o.name) + '</strong> ' + ctx.esc(o.reason || 'No single surveyed position selected.') + '</li>').join('')}</ul></section>` : ''}
     ${result ? `<section><h3>Destination</h3>${result.primary ? exitCard(ctx,result.primary,true) : '<p>Confirm an exit from your in-game extraction list to set the destination.</p>'}</section>` : ''}
     ${deferred.length ? '<section><h3>Exit objectives outside this route</h3><ul>' + deferred.map(o => '<li>' + ctx.esc(o.name) + ' · ' + ctx.esc(o.reason || 'Requires a different destination or raid.') + '</li>').join('') + '</ul></section>' : ''}

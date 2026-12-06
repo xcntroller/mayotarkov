@@ -224,3 +224,22 @@ test('two actual Streets quest exits list the matching objective and explain the
     assert.ok(!section.textContent.includes(matched));
   }
 });
+
+test('a Sweep handoff filters objective pins and route choices and can be cleared',async t => {
+  const map=atlas.maps.find(row=>row.slug==='ground-zero');
+  const quest=data.quests.find(row=>row.slug==='shooting-cans');
+  const [picked,omitted]=quest.objectives;
+  const app=await setup(t,map,[quest]);
+  app.ctx.mapParams.set('raid',quest.id+'/'+picked.id);
+  app.ctx.mapEntry++;
+  app.render();
+  assert.ok(app.get(`[data-qm-objective="${picked.id}"]`));
+  assert.equal(app.get(`[data-qm-objective="${omitted.id}"]`),null);
+  app.get('[data-qm-panel=route]').click();
+  assert.match(app.get('.qm-route-origin').textContent,/Sweep selection/);
+  assert.match(app.get('.qm-route-inputs').textContent,/Utyos/);
+  assert.doesNotMatch(app.get('.qm-route-inputs').textContent,/AGS grenade launcher/);
+  app.get('[data-qm-clear-raid]').click();
+  assert.equal(app.url().raid,null);
+  assert.ok(app.get(`[data-qm-objective="${omitted.id}"]`));
+});

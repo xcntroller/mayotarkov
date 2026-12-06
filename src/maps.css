@@ -1,5 +1,6 @@
 .qm-page,.qm-atlas,.qm-canvas-wrap,.qm-inspector{min-width:0}
 .qm-atlas{overflow:hidden;background:var(--panel)}
+.qm-raid-selection { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem 1rem; margin:.5rem 0; color:var(--accent); font-size:.9rem; }
 .qm-toolbar,.qm-segment,.qm-layout,.qm-select,.qm-legend,.qm-legend>span,.qm-inspector header,.qm-inspector header>div,.qm-place-title,.qm-quest summary,.qm-objective,.qm-locations,.qm-open-quest{display:flex;align-items:center}
 .qm-toolbar{flex-wrap:wrap;gap:.8rem;padding:1rem 1.1rem;border-bottom:1px solid var(--line)}
 .qm-select{position:relative;min-width:0;gap:.55rem;color:var(--muted);font-size:.875rem}

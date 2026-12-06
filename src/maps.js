@@ -19,7 +19,7 @@ const boundViews = new WeakMap();
 let currentEntry;
 let viewMode;
 const questScopes = new Map([['available','Available'], ['active','Active'], ['playable','Active + available'], ['tracked','Tracked'], ['all','All quests']]);
-const view = {mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, faction:'pmc', extractId:'', extractsOpen:null, zoom: 1, dx: 0, dy: 0};
+const view = {raid:null, mapId: '', scope: 'available', quest: '', floor: 'base', point: -1, faction:'pmc', extractId:'', extractsOpen:null, zoom: 1, dx: 0, dy: 0};
 const panels = {filters:false, directory:false, route:false, guide:false, otherFloors:true};
 let routeState = emptyMapRoute();
 const keyView = {keyBudget:null,keySearch:'',keysOpen:false, allKeyMaps:false, keyOrder:'loot', keyRow:'', keyLimit:6};
@@ -190,7 +190,7 @@ function compatibleWithFloor(map, point, floorId) {
 function resetCamera() { Object.assign(view, {zoom: 1, dx: 0, dy: 0}); }
 function setMap(map,keepRoute = false) {
   if (!keepRoute) routeState = emptyMapRoute();
-  Object.assign(view, {mapId: map.id, quest: '', floor: map.baseFloor || 'base', point: -1, extractId:'', extractsOpen:null});
+  Object.assign(view, {raid:null, mapId: map.id, quest: '', floor: map.baseFloor || 'base', point: -1, extractId:'', extractsOpen:null});
   Object.assign(keyView,{keyRow:'',keyLimit:6});
   resetCamera();
 }
@@ -213,10 +213,21 @@ function selectQuest(map, questId, allowed, preserveFloor = false) {
   view.extractId = '';
   view.point = -1;
   if (!questId) return;
-  let index = map.locations.findIndex(p => matchesQuest(p,questId,allowed) && validPoint(p) && compatibleWithFloor(map, p, view.floor));
-  if (index < 0 && !preserveFloor) index = map.locations.findIndex(p => matchesQuest(p,questId,allowed) && validPoint(p));
+  const eligible = p => matchesQuest(p,questId,allowed) && validPoint(p) && (!view.raid || view.raid.has(raidKey(p.questId,p.objectiveId)));
+  let index = map.locations.findIndex(p => eligible(p) && compatibleWithFloor(map,p,view.floor));
+  if (index < 0 && !preserveFloor) index = map.locations.findIndex(eligible);
   if (index >= 0) setPoint(map, index);
 }
+const raidKey = (quest,objective) => quest + '/' + objective;
+const raidTokens = raid => raid ? [...raid].map(([key,review]) => review ? '!' + key : key) : null;
+
+function raidSelection(value) {
+  if (!value || value.length > 32_000) return null;
+  const keys = new Map(value.split(',').filter(token => /^!?[A-Za-z0-9._:-]{1,128}\/[A-Za-z0-9._:-]{1,128}$/.test(token))
+    .map(token => token.startsWith('!') ? [token.slice(1),true] : [token,false]));
+  return keys.size ? keys : null;
+}
+
 function chooseMap(ctx) {
   const maps = mapsFor(ctx);
   const mode = ctx.mode || 'regular';
@@ -244,8 +255,12 @@ function chooseMap(ctx) {
     const previous = switching && maps.find(m => m.id === view.mapId);
     const map = requested || questMap || previous || starterMap;
     const spawnId = params?.get('spawn') || '';
-    const keepRoute = !switching && view.mapId === map.id && routeState.spawnId === spawnId;
+    const incomingRaid = requested ? params?.get('raid') || null : null;
+    const keepRoute = !switching && view.mapId === map.id && routeState.spawnId === spawnId
+      && incomingRaid === (raidTokens(view.raid)?.join(',') || null);
     setMap(map,keepRoute);
+    view.raid = raidSelection(incomingRaid);
+    if (view.raid) view.scope = 'playable';
     routeState.spawnId = spawnId;
     panels.route = Boolean(spawnId);
     const faction = params?.get('faction');
@@ -261,7 +276,7 @@ function chooseMap(ctx) {
 }
 function syncUrl(ctx, map, push = false) {
   ctx.setMapParams?.({map: map.slug, quest: view.quest, scope: view.scope, floor: view.floor === (map.baseFloor || 'base') && !view.quest ? '' : view.floor,
-    faction:view.faction,...(routeState.spawnId ? {spawn:routeState.spawnId} : {})},{push});
+    faction:view.faction,raid:raidTokens(view.raid),...(routeState.spawnId ? {spawn:routeState.spawnId} : {})},{push});
 }
 
 function mapRecords(ctx) {
@@ -287,7 +302,8 @@ function mapRecords(ctx) {
     const quest = quests.get(row.questId);
     const objective = quest?.objectives?.find(o => o.id === row.objectiveId);
     const story = eligibleStory.get(row.questId);
-    if (!objective || story && !story.get(objective.id)?.available) return;
+    if (!objective || objective.type === 'section' || story && !story.get(objective.id)?.available) return;
+    if (view.raid && (!view.raid.has(raidKey(quest.id,objective.id)) || objectiveDone(ctx.state,quest.id,objective,quest.kind))) return;
     if (!questGroups.has(quest.id)) questGroups.set(quest.id, {quest, byObjective: new Map()});
     const group = questGroups.get(quest.id).byObjective;
     if (!group.has(objective.id)) group.set(objective.id, {objective, points: [], requiredOnPath:story?.get(objective.id)?.requiredOnPath});
@@ -295,6 +311,13 @@ function mapRecords(ctx) {
   }
   map.locations.forEach(record);
   (map.unpositioned || []).forEach(row => record(row, -1));
+  for (const key of view.raid?.keys() || []) {
+    const [questId,objectiveId] = key.split('/');
+    if (questGroups.get(questId)?.byObjective.has(objectiveId)) continue;
+    const quest = quests.get(questId);
+    const objective = quest?.objectives?.find(row => row.id === objectiveId);
+    if (objective && (objective.raid?.anyMap || objectiveMapNames(quest,objective).includes(map.name))) record({questId,objectiveId},-1);
+  }
   const groups = [...questGroups.values()].sort((a, b) =>
     Number(tracked.has(b.quest.id)) - Number(tracked.has(a.quest.id)) || a.quest.name.localeCompare(b.quest.name));
   if (view.quest && !questGroups.has(view.quest)) {
@@ -349,7 +372,7 @@ function mapRecords(ctx) {
         slot:slot++, slots:destinations.size + Number(extractOffsets.has(anchor))});
     }
   }
-  return {map, quests, items, groups, visible, clustered, keyedPoints, floorHints, offFloorCount, extracts, extract, extractMarkers, extractOffsets};
+  return {map, quests, items, groups, visible, raidSelection:view.raid, clustered, keyedPoints, floorHints, offFloorCount, extracts, extract, extractMarkers, extractOffsets};
 }
 
 function option(ctx, value, label, active) {
@@ -373,6 +396,8 @@ function toolbar(ctx, model) {
       <button type="button" class="qm-tool" data-qm-panel="route" aria-expanded="${panels.route}" aria-controls="qm-route">${ctx.icon('route',16)} Raid route</button>
       <button type="button" class="qm-tool" data-qm-panel="directory" aria-expanded="${panels.directory}" aria-controls="qm-directory">${ctx.icon('clipboard-list',16)} Objectives &amp; exits</button>
     </div></div>
+    ${view.raid ? `<div class="qm-raid-selection"><span>Sweep selection · ${model.groups.reduce((n,group) => n + group.byObjective.size,0)} objectives</span>
+      <button type="button" class="btn" data-qm-clear-raid>Show all playable objectives</button></div>` : ''}
     <div id="qm-filters" class="qm-filter-panel"${panels.filters ? '' : ' hidden'}>
     <label class="qm-select qm-quest-select"><span>Quest</span><select data-qm-select="quest">${option(ctx, '', 'All matching quests', view.quest)}${quests}</select>${ctx.icon('chevron-down', 15)}</label>
     <label class="qm-select"><span>Extracts for</span><select data-qm-select="faction">${[['all','All operators'],['pmc','PMC'],['scav','Scav']].map(([value,label]) => option(ctx,value,label,view.faction)).join('')}</select>${ctx.icon('chevron-down',15)}</label>
@@ -503,6 +528,7 @@ function objectiveEntry(ctx, model, quest, {objective, points, requiredOnPath}) 
   return `<li class="qm-objective-row${selected ? ' is-selected' : ''}${done ? ' is-done' : ''}" data-qm-objective="${ctx.esc(objective.id)}">
     <div class="qm-objective"><span class="qm-objective-mark" role="img" aria-label="${done ? 'Completed' : 'Incomplete'}">${ctx.icon(done ? 'circle-check' : points.length ? 'target' : 'circle-help',15)}</span><strong>${ctx.esc(description + quantity)}</strong></div>
     ${done || objective.optional || counter ? `<span class="qm-objective-state">${[counter, done && 'Completed', requiredOnPath ? 'Required on the selected path' : objective.optional && 'Optional'].filter(Boolean).join(' · ')}</span>` : ''}
+    ${view.raid?.get(raidKey(quest.id,objective.id)) ? '<small class="qm-objective-state">Verify conditions in game</small>' : ''}
     ${objectiveKeys(ctx,model.items,quest,objective,model.map)}
     ${locations ? `<div class="qm-locations">${locations}</div>` : ''}</li>`;
 }
@@ -1093,7 +1119,15 @@ export function bindMaps(ctx, container) {
       return;
     }
     if (d.qmCamera) { adjustCamera(surface, activeMap(), d.qmCamera); return; }
+    if ('qmClearRaid' in d) {
+      view.raid = null; view.quest = ''; view.point = -1;
+      routeState.manualStops = null;
+      draw('[data-qm-panel="filters"]',{push:true});
+      return;
+    }
     if (d.qmScope) {
+      if (view.raid) routeState.manualStops = null;
+      view.raid = null;
       view.scope = d.qmScope;
       view.quest = ''; view.point = -1;
       draw(`[data-qm-scope="${d.qmScope}"]`);

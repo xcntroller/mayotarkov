@@ -634,20 +634,35 @@ function questAttribution(quest) {
   return quest.supplement === 'lightkeeper' ? 'Lightkeeper access · TarkovTracker' : 'Side task · tarkov.dev';
 }
 
-function journal(plan,state) {
+const objectiveKind = objective => ({
+  visit:'Visit', shoot:'In-raid action', kill:'In-raid action', extract:'Extract',
+  mark:'Mark', findQuestItem:'Collect', findItem:'Collect', find:'Collect',
+  plantQuestItem:'Stash', plantItem:'Stash', plant:'Stash', useItem:'Use item', use:'Use item'
+})[objective.raidAction || objective.type] || 'In raid';
+
+function raidPick(row,checked,review = false) {
+  return `<label class="sw-raid-pick"><input type="checkbox" data-sweep-pick="${esc(objectiveKey(row))}"${review ? ' data-sweep-verify' : ''} ${checked ? 'checked' : ''}>
+    <span><small class="sw-objective-kind">${objectiveKind(row.o)}</small><span>${esc(row.o.description)}</span></span></label>`;
+}
+
+function journal(plan,state,picks) {
   const groups = new Map();
   for (const row of plan.rows) {
     if (!groups.has(row.q.id)) groups.set(row.q.id, []);
     groups.get(row.q.id).push(row);
   }
   const phase = o => o.type === 'extract' || o.raidAction === 'extract' ? 2 : o.type === 'plantQuestItem' ? 1 : 0;
-  const sorted = [...groups.values()].sort((a,b) => Number(a[0].status === 'active') - Number(b[0].status === 'active') || collate(a[0].q.name,b[0].q.name));
-  return `<section class="sw-list"><h3>Raid objectives</h3>${sorted.map(rows => {
+  const sorted = [...groups.values()].sort((a,b) => Number(b[0].status === 'active') - Number(a[0].status === 'active') || collate(a[0].q.name,b[0].q.name));
+  return `<section class="sw-list"><div class="sw-raid-selection">
+      <h3>Raid objectives</h3><span data-sweep-picked-count role="status"></span>
+      <button type="button" class="btn primary" data-sweep-map-selection>Show selection on quest map</button></div>
+      <p class="sw-map-selection-hint">Choose objectives for the map below. You can also add objectives from “Objectives to verify.”</p>${sorted.map(rows => {
     const {q,status} = rows[0];
     const label = status === 'active' ? 'Active' : q.kind === 'story' ? 'Start this chapter before the raid' : `Accept from ${q.trader || 'the trader'} before the raid`;
     const survival = survivalRequired(q) ? ' · Survive and extract to preserve progress' : '';
     return `<article class="sw-quest"><header><h4>${questButton(q)}${goalTags(q)}</h4><span class="sw-state${status === 'active' ? ' sw-active' : ''}">${esc(label + survival)}</span></header>
-      <ul>${rows.sort((a,b) => phase(a.o) - phase(b.o)).map(({o,pickups,goal}) => {
+      <ul>${rows.sort((a,b) => phase(a.o) - phase(b.o)).map(row => {
+        const {o,pickups,goal} = row;
         const raid = o.raid || {};
         const details = nonempty(raid.conditions);
         const zones = unique((raid.zones || []).filter(z => z.map === plan.map).map(z => z.name).filter(Boolean));
@@ -659,7 +674,7 @@ function journal(plan,state) {
         const progress = objectiveProgress(state,q,o);
         if (progress?.current) details.unshift(`${number.format(progress.remaining)} remaining · ${number.format(progress.current)}/${number.format(progress.target)}`);
         else if (o.count > 1) details.unshift(`Objective target ×${o.count}`);
-        return `<li><span>${esc(o.description)}</span>${goal ? '<small class="sw-goal-marker">Pinned goal</small>' : ''}${details.length ? `<small>${esc(unique(details).join(' · '))}</small>` : ''}</li>`;
+        return `<li>${raidPick(row,picks.get(objectiveKey(row)) ?? true)}${goal ? '<small class="sw-goal-marker">Pinned goal</small>' : ''}${details.length ? `<small>${esc(unique(details).join(' · '))}</small>` : ''}</li>`;
       }).join('')}</ul><p class="sw-attribution">${esc(questAttribution(q))}</p></article>`;
   }).join('')}</section>`;
 }
@@ -756,12 +771,16 @@ function keyringDetails(model) {
       <small>${esc(map)} · ${esc(missing.join(' + '))}</small></li>`).join('')}</ul></details>`;
 }
 
-function otherConditions(model,plan) {
-  const review = model.held.filter(row => !row.conflict && (!plan || row.maps.includes(plan.map)));
+function otherConditions(model,plan,picks,map,heldMaps) {
+  const review = [...new Map(model.held.filter(row => !row.conflict && row.maps.includes(map)).map(row => [objectiveKey(row),row])).values()];
   if (!review.length && !model.unmapped) return '';
-  return `<details class="sw-review"><summary>Objectives to verify</summary>
+  return `<details class="sw-review" data-sweep-held${!plan && map ? ' open' : ''}><summary>Objectives to verify</summary>
+    ${!plan && map ? `<label class="sw-held-map">Map <select data-sweep-held-map>
+      ${heldMaps.map(name => `<option value="${esc(name)}"${name === map ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+      <div class="sw-raid-selection"><span data-sweep-picked-count role="status"></span>
+      <button type="button" class="btn primary" data-sweep-map-selection>Show selection on quest map</button></div>` : ''}
     ${model.unmapped ? `<p>${quantity(model.unmapped,'eligible objective')} without a verified playable map for this character. These objectives are outside the ranking.</p>` : ''}
-    ${review.length ? `<ul>${review.map(({q,o,reason}) => `<li>${questButton(q)}<span>${esc(o.description)}</span><small>${esc(reason)}</small></li>`).join('')}</ul>` : ''}</details>`;
+    ${review.length ? `<ul>${review.map(row => `<li>${questButton(row.q)}${raidPick(row,picks.get(objectiveKey(row)) ?? false,true)}<small>${esc(row.reason)}</small></li>`).join('')}</ul>` : ''}</details>`;
 }
 
 function viewFor(ctx) {
@@ -781,7 +800,13 @@ export function renderSweep(ctx) {
   const plan = model.alternatives.get(view.map)?.find(p => p.routeId === view.routeId) || base;
   const items = new Map((ctx.data.items || []).map(item => [item.id,item]));
   const alternativeMaps = model.plans.filter(p => p.map !== plan?.map);
-  if (plan) prepViews.set(ctx,{plan,items});
+  const heldMaps = plan ? [] : unique(model.held.filter(row => !row.conflict).flatMap(row => row.maps)).sort(collate);
+  const selectionMap = plan?.map || (heldMaps.includes(view.heldMap) ? view.heldMap : heldMaps[0]);
+  const pickScope = JSON.stringify([selectionMap,plan ? plan.routeId || '' : 'held']);
+  if (!view.raidPicks) view.raidPicks = new Map();
+  if (!view.raidPicks.has(pickScope)) view.raidPicks.set(pickScope,new Map());
+  const picks = view.raidPicks.get(pickScope);
+  if (selectionMap) prepViews.set(ctx,{plan,items,picks,selectionMap});
   return `<section class="sw-page" aria-labelledby="sw-title"><header class="sw-heading"><div><h2 id="sw-title">Optimal Next Sweep</h2>
     <p>Required objectives you can advance in one PMC raid.</p></div>
     <div class="sw-scopes"><label class="sw-scope"><input type="checkbox" data-sweep-available${view.includeAvailable ? ' checked' : ''}>Include quests to accept</label>
@@ -795,10 +820,10 @@ export function renderSweep(ctx) {
       ${ctx.state.raidPlan ? '<a href="#dashboard" class="sw-link">View saved raid plan</a>' : ''}<p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.${plan.goalCount ? ' ' + quantity(plan.goalCount,'goal objective') + '.' : ''}</p>
       ${routePicker(model,plan)}${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
       ${failureNotice(model,plan,items)}
-      ${journal(plan,ctx.state)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
+      ${journal(plan,ctx.state,picks)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
       <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. Each plan uses published locations, overlapping raid times, compatible equipment and an extraction that fits its objectives. The default protects active quests. Select another plan to see its objectives and any recorded failure condition.</p><p>Use my keyring excludes objectives behind a documented door if you own none of its keys. Manage owned keys in your <a href="#quests/keyring">keyring</a>. Check map entry and inventory before deploying. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
       `<div class="sw-empty"><h3>${model.alternatives.size ? 'No raid plan protects every active quest' : model.linkedRuns.length ? 'No single-map raid objectives' : model.keyBlocked.length ? 'No raid objectives with your keyring' : 'No verified raid objectives'}</h3><p>${model.alternatives.size ? 'Choose a plan below to review its objectives and the quest at risk.' : model.keyBlocked.length ? 'Review the missing objective keys below, or turn off Use my keyring to plan with a squadmate’s keys.' : view.includeAvailable ? 'Record your active quests and completed steps, or review the quest requirements.' : 'Include quests to accept or record an active quest with a published raid location.'}</p><a class="sw-link" href="#quests">Open quest log</a></div>${routePicker(model)}`}
-    ${keyringDetails(model)}${linkedRaids(model)}${otherConditions(model, plan)}</section>`;
+    ${keyringDetails(model)}${linkedRaids(model)}${otherConditions(model,plan,picks,selectionMap,heldMaps)}</section>`;
 }
 
 export function bindSweep(ctx, container) {
@@ -811,6 +836,34 @@ export function bindSweep(ctx, container) {
     container.querySelector('[data-sweep-map]')?.focus();
   });
   if (prepared && page) {
+    const {picks,selectionMap} = prepared;
+    const mapButton = page.querySelector('[data-sweep-map-selection]');
+    const count = page.querySelector('[data-sweep-picked-count]');
+    const selected = () => [...new Map([...page.querySelectorAll('[data-sweep-pick]:checked')].map(input => {
+      const key = input.dataset.sweepPick;
+      return [key,input.hasAttribute('data-sweep-verify') ? '!' + key : key];
+    })).values()];
+    function paintSelection() {
+      const total = selected().length;
+      mapButton.disabled = total === 0;
+      count.textContent = quantity(total,'objective') + ' selected';
+    }
+    page.addEventListener('change',event => {
+      const key = event.target.dataset.sweepPick;
+      if (!key) return;
+      picks.set(key,event.target.checked);
+      for (const input of page.querySelectorAll('[data-sweep-pick]')) if (input.dataset.sweepPick === key) input.checked = event.target.checked;
+      paintSelection();
+    });
+    mapButton.addEventListener('click',() => ctx.openMap(selectionMap,'playable',selected()));
+    page.querySelector('[data-sweep-held-map]')?.addEventListener('change',event => {
+      view.heldMap = event.currentTarget.value;
+      ctx.rerender();
+      container.querySelector('[data-sweep-held-map]')?.focus();
+    });
+    paintSelection();
+  }
+  if (prepared?.plan && page) {
     bindSweepChecklist(page);
     const {plan} = prepared;
     const signature = JSON.stringify([plan.map,plan.rows.map(r => [r.q.id,r.o.id]).sort(),plan.choices]);
@@ -837,7 +890,7 @@ export function bindSweep(ctx, container) {
       // Reconsider rankings when an older cache has objective IDs but lacks
       // map assignments. This also runs when the initial ranking was empty.
       if (needsAtlas && ctx.rerender) { ctx.rerender(); return; }
-      if (!access || !prepared) return;
+      if (!access || !prepared?.plan) return;
       const map = atlas.maps.find(m => m.name === prepared.plan.map);
       access.innerHTML = accessSupplies(prepared.plan,prepared.items,map);
       access.toggleAttribute('data-map-verified',Boolean(map));
@@ -867,7 +920,7 @@ export function bindSweep(ctx, container) {
     container.querySelector('[data-sweep-route][aria-pressed="true"]')?.focus();
   });
   container.querySelector('[data-save-raid-plan]')?.addEventListener('click',() => {
-    if (prepared && !ctx.readOnly) ctx.saveRaidPlan?.(prepared.plan);
+    if (prepared?.plan && !ctx.readOnly) ctx.saveRaidPlan?.(prepared.plan);
   });
   container.querySelector('[data-sweep-map]')?.addEventListener('click', () => {
     const {plan} = prepared;

@@ -32,6 +32,14 @@
 .sw-quest ul { padding-inline-start:1.1rem; margin:.8rem 0; }
 .sw-quest li { margin:.55rem 0; }
 .sw-quest li small,.sw-review small,.sw-review span { display:block; }
+.sw-raid-selection { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .85rem; }
+.sw-raid-selection .btn { margin-inline-start:auto; }
+.sw-raid-selection [role=status],.sw-map-selection-hint { color:var(--muted); font-size:.88rem; }
+.sw-raid-pick { display:grid; grid-template-columns:1rem minmax(0,1fr); align-items:start; gap:.65rem; cursor:pointer; }
+.sw-raid-pick input { accent-color:var(--accent); margin:.28rem 0 0; }
+.sw-raid-pick .sw-objective-kind { display:block; font-size:.76rem; font-weight:700; color:var(--accent); }
+.sw-quest ul { list-style:none; padding-inline-start:0; }
+.sw-quest li > small,.sw-review li:has(.sw-raid-pick) > small { margin-inline-start:1.65rem; }
 .sw-attribution { margin:0; }
 .sw-aside { padding-left:clamp(1rem,3vw,2rem); border-left:1px solid var(--line); }
 .sw-aside ul,.sw-review ul { list-style:none; margin:1rem 0; padding:0; }

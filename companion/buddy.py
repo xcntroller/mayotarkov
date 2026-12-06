@@ -15,7 +15,7 @@ import desktop_style as theme
 from log_sync_window import LogSync
 from journal_link import JournalLink
 from companion_core import (CATEGORIES, POOL_LABELS, allocation_sections, confidence, cursor_region, drag_region, export_detail_level, export_time, flea_label,
-                            group_quantity, load_pack, loot_order, loot_priority, loot_value_label, market_gate, matches, money, price_candidate_line, read_settings,
+                            group_quantity, load_pack, loot_order, loot_priority, loot_value_label, market_gate, matches, money, price_candidate_line, price_popup_rect, read_settings,
                             reserve_summary, sales, scan_feedback, scan_scale, source_notes, source_rows, source_title, stash_groups, valid_region, write_settings)
 
 from stash_choices import stash_decisions
@@ -321,7 +321,10 @@ class Companion:
             else:
                 self.select_region(native.screen_image(), desktop)
         except Exception as err:
-            self.problem(err)
+            if action == "price" and point is not None and not self.config["select_price"]:
+                self.price_problem(point,err)
+            else:
+                self.problem(err)
 
     def select_region(self, image, desktop, price=False):
         if image.size != (desktop[2]-desktop[0], desktop[3]-desktop[1]):
@@ -433,7 +436,7 @@ class Companion:
                             draw.ellipse((x-size,y-size,x+size,y+size), outline=color)
                 self.events.put(("result", (rows, screen_point, self.engine.template_count, diagnostic, preview)))
             except Exception as err:
-                self.events.put(("error", str(err)))
+                self.events.put(("price-error", (screen_point,str(err))) if screen_point is not None else ("error", str(err)))
         threading.Thread(target=worker, daemon=True).start()
 
     def poll(self):
@@ -447,6 +450,8 @@ class Companion:
                     self.finish_result(*value)
                 elif event == "error":
                     self.problem(value)
+                elif event == "price-error":
+                    self.price_problem(*value)
                 elif event == "hotkey_error":
                     self.status.set(value)
                 elif event == "hotkeys":
@@ -464,10 +469,6 @@ class Companion:
 
     def finish_result(self, rows, point, template_count, diagnostic, preview):
         self.busy = False
-        profile = self.pack["profile"]
-        mode = profile.get("seasonName") or profile.get("mode", "")
-        if market_gate(self.pack):
-            mode += " · " + market_gate(self.pack)
         details, help_text = scan_feedback(diagnostic, self.config["cell_size"], template_count, len(self.items))
         if point is not None:
             self.hide_hud()
@@ -476,12 +477,22 @@ class Companion:
             self.price_review.configure(state="normal")
             scale = scan_scale(diagnostic, self.config["cell_size"])
             if rows:
-                lines = [price_candidate_line(self.items[row["itemId"]], row, self.pack, include_future=self.include_future.get()) for row in rows[:3]]
                 first = self.items[rows[0]["itemId"]]
                 if len(rows) == 1:
-                    lines.append((market_gate(self.pack) or reserve_summary(first, self.include_future.get())) + f" · Access at export {export_time(self.pack)}")
-                self.toast(f"Price candidates · {mode} · {scale}", "\n\n".join(lines), point)
-                self.status.set(f"Last price lookup: {first['name']} · {confidence(rows[0])}. {details} Open Last price to check the item.")
+                    title, _, quote = price_candidate_line(first,rows[0],self.pack,include_future=self.include_future.get()).partition("\n")
+                    advice = market_gate(self.pack) or reserve_summary(first,self.include_future.get())
+                    self.toast(title,quote + "\n" + advice,point)
+                    self.status.set(f"Last price lookup: {first['name']} · {confidence(rows[0])}. {details}")
+                else:
+                    choices = []
+                    for row in rows[:3]:
+                        item = self.items[row["itemId"]]
+                        trader, _, flea = sales(item,self.pack)
+                        quality = flea.get("quality") or "Quote date unverified"
+                        choices.append(f"{item['name']} · {confidence(row)}\nTrader {trader}  |  Flea net {flea_label(flea)} · {quality}")
+                    gate = market_gate(self.pack)
+                    self.toast(f"{len(rows)} possible matches","\n\n".join(choices) + "\n" + (gate + " · " if gate else "") + "Open Last price for details.",point)
+                    self.status.set(f"Last price lookup: {len(rows)} possible matches. {details} Open Last price to choose the item.")
             elif variant:
                 self.toast(f"Choose variant · {variant['name']}", "These versions share this inventory label. Open Last price to choose the one you inspected.", point)
                 self.status.set(f"Last price lookup: choose the {variant['name']} variant in Last price.")
@@ -764,21 +775,26 @@ class Companion:
             pop.preview = ImageTk.PhotoImage(thumb)
             ttk.Label(box, image=pop.preview).pack(anchor="w")
         ttk.Label(box, text="Item name or short name").pack(anchor="w")
-        text = tk.StringVar(value=entry.get("name", ""))
+        text = tk.StringVar(value="" if price else entry.get("name", ""))
         field = ttk.Entry(box, textvariable=text, width=58)
         field.pack(fill="x")
         results = tk.Listbox(box, height=8, exportselection=False)
         results.pack(fill="both", expand=True, pady=4)
         found = []
         def search(*_):
-            if variant and not text.get().strip():
+            query = text.get().strip()
+            recognized = {r["itemId"]:r for r in self.last_price["rows"]} if price else {}
+            if variant and not query:
                 found[:] = [self.items[key] for key in variant["options"] if key in self.items]
+            elif price and not query:
+                found[:] = [self.items[key] for key in recognized if key in self.items]
             else:
-                found[:] = matches(self.items, text.get())
+                found[:] = matches(self.items, query)
             results.delete(0, "end")
             for item in found:
-                results.insert("end", item["name"])
-            if found and not variant:
+                candidate = recognized.get(item["id"])
+                results.insert("end", item["name"] + (f" · {confidence(candidate)}" if candidate else ""))
+            if found and not variant and (not price or len(found) == 1):
                 current = next((i for i,v in enumerate(found) if v["id"] == entry.get("id")), 0)
                 results.selection_set(current)
             if price:
@@ -918,20 +934,30 @@ class Companion:
         pop.attributes("-topmost", True)
         pane = tk.Frame(pop, background="#22261e", padx=12, pady=10)
         pane.pack(fill="both", expand=True)
+        workarea = native.monitor_workarea(point)
+        wrap = max(60,min(365,workarea[2]-workarea[0]-28))
         for value, color, size in [(title,"#f1bc72",12),(text,"#f0efdd",10)]:
             tk.Label(pane, text=value, background="#22261e", foreground=color, font=(theme.BODY[0],size), justify="left",
-                     wraplength=365, anchor="w").pack(anchor="w", pady=1)
+                     wraplength=wrap, anchor="w").pack(anchor="w", pady=1)
         pop.update_idletasks()
         w,h = pop.winfo_reqwidth(),pop.winfo_reqheight()
-        left,top,right,bottom = native.monitor_workarea(point)
-        x,y = max(left,min(point[0]+22,right-w)),max(top,min(point[1]+28,bottom-h))
-        native.place_window(pop,(x,y,x+w,y+h),passive=True)
+        native.place_window(pop,price_popup_rect(point,workarea,(w,h)),passive=True)
         self.root.after(8500, lambda: self.hide_hud() if self.hud is pop else None)
 
     def hide_hud(self):
         if self.hud:
             self.hud.destroy()
             self.hud = None
+
+    def price_problem(self, point, error):
+        self.hide_hud()
+        self.busy = False
+        message = "Could not read the item under the cursor. " + str(error)
+        self.status.set(message)
+        try:
+            self.toast("Cursor price unavailable",message,point)
+        except (OSError,tk.TclError):
+            self.hide_hud()
 
     def problem(self, error):
         self.close_selector()

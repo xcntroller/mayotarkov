@@ -645,6 +645,12 @@ function raidPick(row,checked,review = false) {
     <span><small class="sw-objective-kind">${objectiveKind(row.o)}</small><span>${esc(row.o.description)}</span></span></label>`;
 }
 
+function raidSelectionControls(heading = '') {
+  return `<div class="sw-raid-selection">${heading}<span data-sweep-picked-count role="status"></span>
+    <button type="button" class="sw-link" data-sweep-clear>Clear selection</button>
+    <button type="button" class="btn primary" data-sweep-map-selection>Show selection on quest map</button></div>`;
+}
+
 function journal(plan,state,picks) {
   const groups = new Map();
   for (const row of plan.rows) {
@@ -653,9 +659,7 @@ function journal(plan,state,picks) {
   }
   const phase = o => o.type === 'extract' || o.raidAction === 'extract' ? 2 : o.type === 'plantQuestItem' ? 1 : 0;
   const sorted = [...groups.values()].sort((a,b) => Number(b[0].status === 'active') - Number(a[0].status === 'active') || collate(a[0].q.name,b[0].q.name));
-  return `<section class="sw-list"><div class="sw-raid-selection">
-      <h3>Raid objectives</h3><span data-sweep-picked-count role="status"></span>
-      <button type="button" class="btn primary" data-sweep-map-selection>Show selection on quest map</button></div>
+  return `<section class="sw-list">${raidSelectionControls('<h3>Raid objectives</h3>')}
       <p class="sw-map-selection-hint">Choose objectives for the map below. You can also add objectives from “Objectives to verify.”</p>${sorted.map(rows => {
     const {q,status} = rows[0];
     const label = status === 'active' ? 'Active' : q.kind === 'story' ? 'Start this chapter before the raid' : `Accept from ${q.trader || 'the trader'} before the raid`;
@@ -777,8 +781,7 @@ function otherConditions(model,plan,picks,map,heldMaps) {
   return `<details class="sw-review" data-sweep-held${!plan && map ? ' open' : ''}><summary>Objectives to verify</summary>
     ${!plan && map ? `<label class="sw-held-map">Map <select data-sweep-held-map>
       ${heldMaps.map(name => `<option value="${esc(name)}"${name === map ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
-      <div class="sw-raid-selection"><span data-sweep-picked-count role="status"></span>
-      <button type="button" class="btn primary" data-sweep-map-selection>Show selection on quest map</button></div>` : ''}
+      ${raidSelectionControls()}` : ''}
     ${model.unmapped ? `<p>${quantity(model.unmapped,'eligible objective')} without a verified playable map for this character. These objectives are outside the ranking.</p>` : ''}
     ${review.length ? `<ul>${review.map(row => `<li>${questButton(row.q)}${raidPick(row,picks.get(objectiveKey(row)) ?? false,true)}<small>${esc(row.reason)}</small></li>`).join('')}</ul>` : ''}</details>`;
 }
@@ -839,13 +842,14 @@ export function bindSweep(ctx, container) {
     const {picks,selectionMap} = prepared;
     const mapButton = page.querySelector('[data-sweep-map-selection]');
     const count = page.querySelector('[data-sweep-picked-count]');
+    const clear = page.querySelector('[data-sweep-clear]');
     const selected = () => [...new Map([...page.querySelectorAll('[data-sweep-pick]:checked')].map(input => {
       const key = input.dataset.sweepPick;
       return [key,input.hasAttribute('data-sweep-verify') ? '!' + key : key];
     })).values()];
     function paintSelection() {
       const total = selected().length;
-      mapButton.disabled = total === 0;
+      mapButton.disabled = clear.disabled = total === 0;
       count.textContent = quantity(total,'objective') + ' selected';
     }
     page.addEventListener('change',event => {
@@ -854,6 +858,15 @@ export function bindSweep(ctx, container) {
       picks.set(key,event.target.checked);
       for (const input of page.querySelectorAll('[data-sweep-pick]')) if (input.dataset.sweepPick === key) input.checked = event.target.checked;
       paintSelection();
+    });
+    clear.addEventListener('click',() => {
+      const inputs = page.querySelectorAll('[data-sweep-pick]');
+      for (const input of inputs) {
+        picks.set(input.dataset.sweepPick,false);
+        input.checked = false;
+      }
+      paintSelection();
+      inputs[0]?.focus({preventScroll:true});
     });
     mapButton.addEventListener('click',() => ctx.openMap(selectionMap,'playable',selected()));
     page.querySelector('[data-sweep-held-map]')?.addEventListener('change',event => {

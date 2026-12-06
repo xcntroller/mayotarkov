@@ -33,6 +33,7 @@
 .sw-quest li { margin:.55rem 0; }
 .sw-quest li small,.sw-review small,.sw-review span { display:block; }
 .sw-raid-selection { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .85rem; }
+.sw-raid-selection [data-sweep-clear]:disabled { opacity:.55; cursor:default; }
 .sw-raid-selection .btn { margin-inline-start:auto; }
 .sw-raid-selection [role=status],.sw-map-selection-hint { color:var(--muted); font-size:.88rem; }
 .sw-raid-pick { display:grid; grid-template-columns:1rem minmax(0,1fr); align-items:start; gap:.65rem; cursor:pointer; }

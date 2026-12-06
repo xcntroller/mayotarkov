@@ -168,4 +168,7 @@ test('mapped held objectives can be sent to the map when no verified plan exists
   assert.equal(button.disabled,false);
   button.click();
   assert.deepEqual(opened,['Woods','playable',['!quest/step']]);
+  root.querySelector('[data-sweep-clear]').click();
+  assert.equal(button.disabled,true);
+  assert.equal(root.querySelector('[data-sweep-verify]').checked,false);
 });

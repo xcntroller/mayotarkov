@@ -601,7 +601,7 @@ function requiredLoadout(plan,items) {
   }
   return output;
 }
-function preparation(plan, items, state) {
+function preparation(plan, items, state, expanded) {
   const gear = sweepSupplies(plan,state,items);
   const choices = plan.choices || {};
   const exclusions = plan.rows.filter(row => row.forbidden.size);
@@ -621,11 +621,10 @@ function preparation(plan, items, state) {
   ].join('');
   return `<dl class="sw-facts">${facts.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     ${renderSweepClock(plan.map,spans)}
-    <div class="sw-prep"><h4>Raid preparation</h4>${groups ? `<div class="sw-prep-grid">${groups}</div>` : ''}
+    <details class="sw-prep sw-prep-disclosure"${expanded ? ' open' : ''}><summary id="sw-prep-summary">Raid preparation</summary>${groups ? `<div class="sw-prep-grid">${groups}</div>` : ''}
     <div data-sweep-access>${accessSupplies(plan,items)}</div>
     ${!groups ? '<p class="sw-no-prep">No objective supplies or access keys are listed for this sweep.</p>' : ''}
-    ${exclusions.length ? `<details class="sw-exclusions"><summary>Equipment exclusions</summary><ul>${exclusions.map(row => '<li>' + questButton(row.q) + ' · ' + esc(row.o.description) + '<br>' + [...row.forbidden].map(id => itemLink(items,id)).join(' · ') + '</li>').join('')}</ul></details>` : ''}</div>`;
-
+    ${exclusions.length ? `<details class="sw-exclusions"><summary>Equipment exclusions</summary><ul>${exclusions.map(row => '<li>' + questButton(row.q) + ' · ' + esc(row.o.description) + '<br>' + [...row.forbidden].map(id => itemLink(items,id)).join(' · ') + '</li>').join('')}</ul></details>` : ''}</details>`;
 }
 
 function questAttribution(quest) {
@@ -811,17 +810,29 @@ export function renderSweep(ctx) {
   const picks = view.raidPicks.get(pickScope);
   if (selectionMap) prepViews.set(ctx,{plan,items,picks,selectionMap});
   return `<section class="sw-page" aria-labelledby="sw-title"><header class="sw-heading"><div><h2 id="sw-title">Optimal Next Sweep</h2>
-    <p>Required objectives you can advance in one PMC raid.</p></div>
+    <p>Find a map where your PMC can advance several quests in one raid.</p></div>
     <div class="sw-scopes"><label class="sw-scope"><input type="checkbox" data-sweep-available${view.includeAvailable ? ' checked' : ''}>Include quests to accept</label>
     <label class="sw-scope"><input type="checkbox" data-sweep-keyring${view.useKeyring ? ' checked' : ''}>Use my keyring</label></div></header>
     ${renderSquadSweep(ctx,model.plans)}
     ${model.goal ? `<p class="sw-goal">Pinned goal · <a href="${esc(goalKey)}">${esc(model.goal.title)}</a> · ${model.plans[0]?.goalCount ? 'Eligible goal steps take priority.' : 'No eligible goal steps in this sweep.'}</p>` : ''}
     ${plan ? `<div class="sw-layout"><div><section class="sw-plan" aria-labelledby="sw-map"><span class="sw-caption">${plan === model.plans[0] ? 'Recommended map' : 'Alternative map'}</span>
-      <div class="sw-plan-head"><h3 id="sw-map">${esc(plan.map)}</h3><button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Open map</button><button type="button" class="btn" data-copy-raid-checklist>Copy raid checklist</button>${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}</div>
+      <div class="sw-plan-head"><h3 id="sw-map" tabindex="-1">${esc(plan.map)}</h3>
+        ${alternativeMaps.length ? '<button type="button" class="sw-link" data-sweep-compare>Compare maps</button>' : ''}</div>
+      <dl class="sw-plan-metrics">
+        <div><dt>Quests</dt><dd>${new Set(plan.rows.map(r => r.q.id)).size}</dd></div>
+        <div><dt>Active objectives</dt><dd>${plan.active}</dd></div>
+        <div><dt>Objectives in quests to accept</dt><dd>${plan.rows.length-plan.active}</dd></div>
+        ${plan.goalCount ? `<div><dt>Pinned goal objectives</dt><dd>${plan.goalCount}</dd></div>` : ''}
+      </dl>
+      <div class="sw-plan-actions" aria-label="Raid plan actions" role="group">
+        <button type="button" class="btn" data-sweep-map="${esc(plan.map)}">${ctx.icon('map',16)}Browse full map</button>
+        ${ctx.saveRaidPlan ? `<button type="button" class="btn" data-save-raid-plan>${ctx.state.raidPlan ? 'Replace raid plan' : 'Save raid plan'}</button>` : ''}
+        <button type="button" class="btn" data-copy-raid-checklist>Copy raid checklist</button>
+        ${ctx.state.raidPlan ? '<a href="#dashboard" class="sw-link">View saved raid plan</a>' : ''}
+      </div>
       <span class="sw-copy-status" role="status" data-sweep-copy-status></span>
       <label class="sw-copy-manual" data-sweep-manual-copy hidden>Raid checklist<textarea readonly rows="5"></textarea></label>
-      ${ctx.state.raidPlan ? '<a href="#dashboard" class="sw-link">View saved raid plan</a>' : ''}<p>${quantity(plan.rows.length,'objective')} across ${quantity(new Set(plan.rows.map(r => r.q.id)).size,'quest')}. ${plan.active} active · ${plan.rows.length-plan.active} to accept.${plan.goalCount ? ' ' + quantity(plan.goalCount,'goal objective') + '.' : ''}</p>
-      ${routePicker(model,plan)}${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state)}</section>
+      ${routePicker(model,plan)}${accessNote(ctx,plan.map)}${preparation(plan,items,ctx.state,view.prepOpen)}</section>
       ${failureNotice(model,plan,items)}
       ${journal(plan,ctx.state,picks)}</div><aside class="sw-aside"><h3>Other maps</h3>${alternativeMaps.length ? `<ul>${alternativeMaps.map(p => `<li><button type="button" data-sweep-alternative="${esc(p.map)}"><span>${esc(p.map)}</span><small>${quantity(p.rows.length,'objective')}${p.goalCount ? ' · ' + p.goalCount + ' for goal' : ''}</small></button></li>`).join('')}</ul>` : '<p>No other map has a verified objective for this selection.</p>'}
       <details class="sw-method"><summary>How the sweep is ranked</summary><p>${model.goal ? 'Compatible objectives for your pinned goal rank first. ' : ''}Each unfinished required objective counts once. Equal counts favor active objectives, then tracked quests. Each plan uses published locations, overlapping raid times, compatible equipment and an extraction that fits its objectives. The default protects active quests. Select another plan to see its objectives and any recorded failure condition.</p><p>Use my keyring excludes objectives behind a documented door if you own none of its keys. Manage owned keys in your <a href="#quests/keyring">keyring</a>. Check map entry and inventory before deploying. Targets, loot and extracts depend on raid conditions. Counts measure opportunities for progress, including objectives that can take multiple raids.</p></details></aside></div>` :
@@ -894,6 +905,15 @@ export function bindSweep(ctx, container) {
     const button = event.target.closest('[data-sweep-item]');
     if (button) ctx.openItem(button.dataset.sweepItem);
   });
+  const prep = page?.querySelector('.sw-prep-disclosure');
+  prep?.addEventListener('toggle',() => {
+    if (prep.isConnected) view.prepOpen = prep.open;
+  });
+  page?.querySelector('[data-sweep-compare]')?.addEventListener('click',() => {
+    const heading = page.querySelector('.sw-aside h3');
+    heading.tabIndex = -1;
+    heading.focus();
+  });
   const access = page?.querySelector('[data-sweep-access]');
   if (page) {
     const mode = ctx.mode || ctx.data.source?.mode || 'regular', season = ctx.data.source?.season?.id;
@@ -920,7 +940,7 @@ export function bindSweep(ctx, container) {
   for (const button of container.querySelectorAll('[data-sweep-alternative]')) button.addEventListener('click', () => {
     view.map = button.dataset.sweepAlternative; view.routeId = '';
     ctx.rerender();
-    container.querySelector('[data-sweep-map]')?.focus();
+    container.querySelector('#sw-map')?.focus();
   });
   container.querySelector('[data-sweep-protect]')?.addEventListener('click',() => {
     view.map = ''; view.routeId = '';

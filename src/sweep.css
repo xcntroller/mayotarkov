@@ -59,7 +59,6 @@
   .sw-quest header { align-items:flex-start; flex-direction:column; }
 }
 .sw-prep { margin:1.15rem 0 1.25rem; }
-.sw-prep > h4 { margin:0 0 .8rem; font-size:1.3rem; }
 .sw-prep-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.8rem; }
 .sw-prep-group { padding:.85rem .95rem; min-width:0; border:1px solid var(--line); background:color-mix(in srgb,var(--bg) 62%,var(--panel)); }
 .sw-prep-group h4 { color:var(--accent); font-size:.94rem; }
@@ -144,3 +143,12 @@
 .sw-squad-preparation [data-squad-prep-body]>button { display:inline-flex; width:auto; border:1px solid var(--line); padding:.5rem .8rem; }
 .sw-squad-preparation [data-squad-prep-status] { margin-left:.75rem; }
 .sw-squad-preparation textarea { display:block; width:100%; box-sizing:border-box; color:var(--text); background:var(--bg); border:1px solid var(--line); padding:.5rem; font:inherit; }
+
+.sw-plan-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap:.55rem; margin:.6rem 0 1rem; }
+.sw-plan-metrics > div { min-width:0; border-top:1px solid var(--line); padding-top:.45rem; }
+.sw-plan-metrics dt { color:var(--muted); font-size:.84rem; }
+.sw-plan-metrics dd { margin:0; font:700 1.25rem var(--mono); color:var(--text); }
+.sw-plan-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .65rem; }
+.sw-prep-disclosure { margin:.85rem 0 0; border-top:1px solid var(--line); }
+.sw-prep-disclosure > summary { padding:.65rem 0; font-weight:700; color:var(--accent); }
+.sw-prep-disclosure > summary::marker { color:var(--muted); }

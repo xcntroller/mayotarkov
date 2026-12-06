@@ -105,9 +105,8 @@ function exitOption(map,exit,spawn,r,confirmed,modifiers) {
 // A selected collection or prerequisite may have no single known position.
 // Keep the independent part of the itinerary when a dependency is unplaced or cyclic.
 function orderableObjectives(selected) {
-  const ids = new Set(selected.map(stop => stop.id));
   const dependencies = new Map(selected.map(stop => [stop.id,
-    Array.isArray(stop.afterIds) ? [...new Set(stop.afterIds.filter(id => ids.has(id)))] : []]));
+    Array.isArray(stop.afterIds) ? [...new Set(stop.afterIds)] : []]));
   const placed = [], unplaced = selected.filter(stop => !finitePoint(stop));
   const ready = new Set(), pending = new Set(selected.filter(finitePoint));
   while (pending.size) {
@@ -215,8 +214,13 @@ function exitObjectivesFor(option,objectives,exitsById) {
 export function raidRoute(map,{mode,spawnId,objectives=[],confirmedExitIds=[],unavailableExitIds=[],preferredExitId=null,seasonModifiers=null}={}) {
   const spawn = spawnPoints(map,mode).find(p => p.id === spawnId) || null;
   const unique = [...new Map(objectives.filter(o => o?.id && (!o.mapId || o.mapId === map?.id)).map(o => [o.id,o])).values()];
-  const namedExits = unique.filter(o => Array.isArray(o.requiredExitIds));
   const {placed,unplaced,dependencies,orderWarning} = orderableObjectives(unique.filter(o => !Array.isArray(o.requiredExitIds)));
+  const ready = new Set(placed.map(stop => stop.id));
+  const namedExits = unique.filter(o => Array.isArray(o.requiredExitIds)).map(stop => {
+    const unresolved = (stop.afterIds || []).filter(id => !ready.has(id));
+    const names = unresolved.map(id => unique.find(o => o.id === id)?.name || id);
+    return names.length ? {...stop,requiredExitIds:[],reason:'Complete before extracting · ' + names.join(', ')} : stop;
+  });
   const exitsById = new Map((map?.extracts || []).map(exit => [exit.id,exit]));
   const result = {spawn,primary:null,alternatives:[],stops:[],unplaced,orderWarning,kind:'waypoints',
     ...exitObjectivesFor(null,namedExits,exitsById)};

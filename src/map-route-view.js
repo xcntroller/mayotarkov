@@ -1,3 +1,4 @@
+import { withRouteRequirements } from './map-route-requirements.js';
 import { activeSeasonModifiers } from './season-modifiers.js';
 import { storyStepAvailability } from './story-steps.js';
 import { raidRoute, spawnPoints } from './raid-route.js';
@@ -8,38 +9,6 @@ export function emptyMapRoute(spawnId = '') {
 }
 
 const pair = (q,o) => q + '/' + o;
-
-// A quest-item stash consumes a specific journal item. Its matching pickup
-// may have taken place on another map or may still lack an exact position.
-function withRouteRequirements(stops,entries,completed,map,scavAccess) {
-  const selected = new Map();
-  for (const stop of stops) {
-    if (validPoint(stop) && !selected.has(stop.key)) selected.set(stop.key,stop);
-  }
-  return stops.map(stop => {
-    const {quest,objective} = entries.get(stop.key);
-    if (objective.type === 'extract' && objective.raid?.exitName?.trim()) {
-      // The publisher's internal exit key is scoped to the current map variant.
-      const key = objective.raid.exitName.trim();
-      const matched = (map.extracts || []).filter(e => (e.faction !== 'scav' || scavAccess?.has(e.id)) && e.nameKey?.trim() === key);
-      const transit = objective.raid.exitStatuses?.includes('Transition');
-      const reason = transit ? 'This objective requires a transit between raids.' : 'The named exit is missing from this map’s published extraction list.';
-      return {...stop,requiredExitIds:matched.map(e => e.id),...(!matched.length ? {reason} : {})};
-    }
-    if (objective.type !== 'plantQuestItem') return stop;
-    const pickups = quest.objectives.filter(o => o.type === 'findQuestItem' && o.questItemId && o.questItemId === objective.questItemId);
-    if (pickups.some(o => completed[quest.id]?.includes(o.id))) return stop;
-    const first = pickups.map(o => selected.get(pair(quest.id,o.id))).find(Boolean);
-    if (first) return {...stop,afterIds:[first.id]};
-    let reason = 'Confirm you have the matching quest item. Its pickup is unpublished.';
-    if (pickups.length) {
-      const pickup = pickups[0], location = pickup.maps?.length && !pickup.maps.includes(map.name) ? ' on ' + pickup.maps.join(' or ') : '';
-      reason = 'Collect first' + location + ' · ' + pickup.description;
-      if (!location) reason += ' Include a surveyed pickup location or record the pickup in your journal.';
-    }
-    return {...stop,x:null,y:null,reason};
-  });
-}
 
 export function routeExtractRows(map,faction,state,mode,seasonModifiers = null) {
   const rows = extractRows(map,faction);
@@ -90,18 +59,19 @@ export function mapRouteModel(ctx,model,state) {
   map.locations.forEach(record);
   (map.unpositioned || []).forEach(row => record(row,-1));
   for (const q of quests.values()) for (const o of q.objectives || []) {
-    if (o.type === 'extract' && o.raid?.exitName && o.maps?.includes(map.name) && !entries.has(pair(q.id,o.id))) {
+    if ((o.type === 'extract' || o.raidAction === 'extract') && (o.maps?.includes(map.name) || o.raid?.anyMap) && !entries.has(pair(q.id,o.id))) {
       record({questId:q.id,objectiveId:o.id},-1);
     }
   }
   for (const {key,quest,objective,status,points} of entries.values()) {
     const description = objective.description || 'Objective';
     const choices = [];
-    const namedExit = objective.type === 'extract' && objective.raid?.exitName?.trim();
-    for (const point of points.length && !namedExit ? points : [{index:-1,floorIds:[]}]) {
+    const extraction = objective.type === 'extract' || objective.raidAction === 'extract';
+    const namedExit = extraction && objective.raid?.exitName?.trim();
+    for (const point of points.length && !extraction ? points : [{index:-1,floorIds:[]}]) {
       const id = key + '/' + point.index;
       const name = quest.name + ' · ' + description;
-      const option = {...point,id,key,name,quest:quest.name,description,status,namedExit:namedExit ? objective.raid.exitLabel || namedExit : null,points:points.length,ordinal:choices.length+1};
+      const option = {...point,id,key,name,quest:quest.name,description,status,namedExit:extraction ? objective.raid?.exitLabel || namedExit || 'At extraction' : null,points:points.length,ordinal:choices.length+1};
       options.set(id,option); choices.push(option);
     }
     byObjective.set(key,choices);
@@ -116,7 +86,7 @@ export function mapRouteModel(ctx,model,state) {
     : [...(saved.size ? saved.keys() : pending)].map(defaultStop).filter(Boolean);
   const modifiers = activeSeasonModifiers(ctx);
   const scavAccess = modifiers?.has('friends-extract') ? state.confirmed : null;
-  const constrained = withRouteRequirements(objectives,entries,ctx.state.completedObjectives || {},map,scavAccess);
+  const constrained = withRouteRequirements(objectives,entries,ctx.state,map,scavAccess);
   const result = spawn ? raidRoute(map,{mode,seasonModifiers:modifiers,spawnId:spawn.id,objectives:constrained,confirmedExitIds:[...state.confirmed],
     unavailableExitIds:[...state.unavailable],preferredExitId:state.preferred || null}) : null;
   return {spawns,spawn,options,objectives,result,hasSaved:saved.size > 0,hasActive:pending.size > 0};

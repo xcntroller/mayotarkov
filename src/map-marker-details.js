@@ -186,7 +186,10 @@ export function bindMarkerDetails(surface,describe) {
   });
   stage.addEventListener('pointerout',event => {
     if (dismissed?.contains(event.target) && !dismissed.contains(event.relatedTarget)) dismissed = null;
-    if (!pinned && active?.contains(event.target) && !active.contains(event.relatedTarget) && !panel.contains(event.relatedTarget)) leave();
+    if (!pinned && active?.contains(event.target) && !active.contains(event.relatedTarget)) {
+      if (!body.querySelector('.qm-guide-link')) hide();
+      else if (!panel.contains(event.relatedTarget)) leave();
+    }
   });
   panel.addEventListener('pointerenter',cancelLeave);
   panel.addEventListener('pointerleave',event => { if (!pinned && !active?.contains(event.relatedTarget)) leave(); });

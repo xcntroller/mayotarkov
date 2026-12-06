@@ -32,6 +32,24 @@ async function setup(t,map=streets,quests=data.quests,state={}) {
   return {root,ctx,get,browser,change,render,url:()=>url,all:selector=>[...root.querySelectorAll(selector)]};
 }
 
+test('Background Check marker exposes its Wiki and a pinned pickup guide',async t => {
+  const map=atlas.maps.find(row=>row.slug==='customs');
+  const quest=data.quests.find(row=>row.slug==='background-check');
+  const app=await setup(t,map,[quest]);
+  const marker=app.all('[data-qm-pin]').find(node=>node.getAttribute('aria-label').includes('bronze pocket watch'));
+  assert.ok(marker);
+  marker.dispatchEvent(new app.browser.PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
+  const link=app.get('.qm-marker-preview .qm-guide-link');
+  assert.equal(link.getAttribute('href'),quest.wikiUrl);
+  const panel=app.get('.qm-marker-preview');
+  marker.dispatchEvent(new app.browser.PointerEvent('pointerout',{bubbles:true,relatedTarget:link}));
+  assert.equal(panel.hidden,false);
+  marker.click();
+  assert.equal(app.get('.qm-marker-preview').dataset.pinned,'true');
+  assert.match(app.get('.qm-marker-preview .qm-location-guide').textContent,/Machinery key/);
+  assert.match(app.get('.qm-marker-preview .qm-guide-map img').getAttribute('src'),/Customs\.svg$/);
+});
+
 test('Streets deconflicts actual locations by screen space, exposes every group member and expands on zoom',async t => {
   const app = await setup(t);
   const all=() => app.all('.qm-sheet button.qm-pin'), visible=() => all().filter(n=>!n.hidden);

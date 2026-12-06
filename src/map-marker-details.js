@@ -1,3 +1,4 @@
+import { objectiveGuide } from './map-objective-guide.js';
 import { objectiveCounter } from './objective-counter.js';
 import { objectiveDone } from './objective-progress.js';
 import { extractIntel, objectiveDoorLocks } from './map-intel.js';
@@ -40,7 +41,7 @@ export function objectiveConditions(ctx,model,quest,objective) {
   return lines.length ? '<ul class="qm-facts qm-raid-facts">' + [...new Set(lines)].map(line => '<li>' + ctx.esc(line) + '</li>').join('') + '</ul>' : '';
 }
 
-function objectiveBody(ctx,model,quest,objective,floor,requiredOnPath,showQuestLink) {
+function objectiveBody(ctx,model,quest,objective,point,floor,requiredOnPath,showQuestLink) {
   const done = objectiveDone(ctx.state,quest.id,objective,quest.kind);
   const optional = requiredOnPath ? 'Required on selected path' : objective.optional ? 'Optional' : '';
   const count = objectiveCounter(ctx,quest,objective);
@@ -53,7 +54,7 @@ function objectiveBody(ctx,model,quest,objective,floor,requiredOnPath,showQuestL
   const broader = access ? '' : questKeys(ctx,model.items,quest,model.map,group?.byObjective.values() || []);
   return `<article class="qm-marker-objective"><strong>${ctx.esc(quest.name)}</strong>
     <p>${ctx.esc(objective.description || 'Objective')}</p>${meta.length ? '<small>' + meta.join(' · ') + '</small>' : ''}
-    ${access}${broader}${objectiveConditions(ctx,model,quest,objective)}
+    ${objectiveGuide(ctx,model.map,quest,objective,point)}${access}${broader}${objectiveConditions(ctx,model,quest,objective)}
     ${showQuestLink ? `<button type="button" class="qm-quest-link qm-reader-quest" data-qm-open="${ctx.esc(quest.id)}">Open quest ${ctx.icon('arrow-right',12)}</button>` : ''}</article>`;
 }
 
@@ -90,7 +91,7 @@ export function markerDetails(ctx,model,node,floorLabel,view) {
     }
     if (unique.has(entry) || (stacked && idx !== view.point)) continue;
     unique.add(entry);
-    bodies.push(objectiveBody(ctx,model,quest,entry.objective,floor,entry.requiredOnPath,!linkedQuests.has(quest.id)));
+    bodies.push(objectiveBody(ctx,model,quest,entry.objective,point,floor,entry.requiredOnPath,!linkedQuests.has(quest.id)));
     linkedQuests.add(quest.id);
   }
   const chooser = choices.length ? `<div class="qm-stack-picker"><h4>Choose a location</h4><ul>${choices.join('')}</ul></div>` : '';
@@ -126,8 +127,16 @@ export function bindMarkerDetails(surface,describe) {
     doc.addEventListener('pointerdown',clickAway,true);
     doc.addEventListener('click',clickAway,true);
   }
-  let active, pinned = false, dismissed, lastPointer, dismissPoint, stackId;
+  let active, pinned = false, dismissed, lastPointer, dismissPoint, stackId, leaveTimer;
+  const cancelLeave = () => stage.ownerDocument.defaultView.clearTimeout(leaveTimer);
+  function leave() {
+    cancelLeave();
+    leaveTimer = stage.ownerDocument.defaultView.setTimeout(() => {
+      if (!pinned && !panel.contains(doc.activeElement)) hide();
+    },200);
+  }
   function hide() {
+    cancelLeave();
     active?.removeAttribute('aria-describedby');
     active = null;
     pinned = false;
@@ -148,6 +157,7 @@ export function bindMarkerDetails(surface,describe) {
   }
   function show(node, pin = false) {
     if (!node || (pinned && !pin)) return;
+    cancelLeave();
     if (node !== active) {
       hide();
       body.innerHTML = describe(node);
@@ -176,9 +186,15 @@ export function bindMarkerDetails(surface,describe) {
   });
   stage.addEventListener('pointerout',event => {
     if (dismissed?.contains(event.target) && !dismissed.contains(event.relatedTarget)) dismissed = null;
-    if (!pinned && active?.contains(event.target) && !active.contains(event.relatedTarget)) hide();
+    if (!pinned && active?.contains(event.target) && !active.contains(event.relatedTarget)) {
+      if (!body.querySelector('.qm-guide-link')) hide();
+      else if (!panel.contains(event.relatedTarget)) leave();
+    }
   });
+  panel.addEventListener('pointerenter',cancelLeave);
+  panel.addEventListener('pointerleave',event => { if (!pinned && !active?.contains(event.relatedTarget)) leave(); });
   stage.addEventListener('focusin',event => {
+    if (panel.contains(event.target)) cancelLeave();
     const node = event.target.closest(markerSelector);
     if (node && node !== dismissed && node !== active) {
       hide();
@@ -187,7 +203,7 @@ export function bindMarkerDetails(surface,describe) {
   });
   stage.addEventListener('focusout',event => {
     if (dismissed === event.target && !panel.contains(event.relatedTarget)) dismissed = null;
-    if (!pinned && active && !active.contains(event.relatedTarget)) hide();
+    if (!pinned && active && !active.contains(event.relatedTarget) && !panel.contains(event.relatedTarget)) hide();
   });
   function dismiss(restoreFocus = false) {
     const marker = active, returnFocus = restoreFocus && panel.contains(doc.activeElement);

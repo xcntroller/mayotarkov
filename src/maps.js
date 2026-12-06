@@ -4,6 +4,7 @@ import { bindKeyLootJournal } from './key-loot-journal-ui.js';
 import { arrangeObjectiveStacks, arrangeSpawnGroups } from './map-stacks.js';
 import { objectiveRequiresKey } from './map-intel.js';
 import { bindMarkerDetails, markerDetails, objectiveConditions } from './map-marker-details.js';
+import { objectiveGuide } from './map-objective-guide.js';
 import { objectiveCounter } from './objective-counter.js';
 import { storyStepAvailability } from './story-steps.js';
 import { objectiveMapNames } from './objective-maps.js';
@@ -484,6 +485,7 @@ function selection(ctx, model) {
     <p>${ctx.esc(obj.description)}</p><div class="qm-position-meta">${objectiveCounter(ctx, quest, obj)}<span>${ctx.icon('layers',13)}${ctx.esc(floorLabel(model.map, picked))}</span>${Number.isFinite(picked.elevation) ? `<span>Elevation ${Math.round(picked.elevation)} m</span>` : ''}${done ? `<span class="qm-done">${ctx.icon('circle-check',13)}Completed</span>` : ''}</div>
     ${quest.kind === 'story' && floors(model.map).length > 1 ? `<small>Shown on the ${ctx.esc(activeFloor(model.map).name)} plan.</small>` : ''}
     ${objectiveConditions(ctx,model,quest,obj)}${objectiveKeys(ctx,model.items,quest,obj,model.map)}${questKeys(ctx,model.items,quest,model.map,model.groups.find(g => g.quest.id === quest.id).byObjective.values())}
+    ${objectiveGuide(ctx,model.map,quest,obj,picked)}
     <button type="button" class="btn qm-open-quest" data-qm-open="${ctx.esc(quest.id)}">${ctx.icon('clipboard-list',15)} Open quest</button>
     ${indices.length > 1 ? `<button type="button" class="qm-next-point" data-qm-cycle>Next objective here (${indices.indexOf(view.point) + 1}/${indices.length})</button>` : ''}</section>`;
 }

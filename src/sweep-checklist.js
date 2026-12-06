@@ -38,8 +38,8 @@ function checklist(page) {
     const state = text(quest.querySelector('.sw-state'));
     lines.push('',text(quest.querySelector('h4 [data-sweep-quest]')) + (state && state !== 'Active' ? ' — ' + state : ''));
     for (const row of all(quest,':scope > ul > li')) {
-      const details = text(row.querySelector('small:not(.sw-goal-marker)'));
-      lines.push('• ' + [text(row.querySelector('span')),details].filter(Boolean).join(' — '));
+      const details = text(row.querySelector(':scope > small:not(.sw-goal-marker)'));
+      lines.push('• ' + [text(row.querySelector('.sw-raid-pick span span') || row.querySelector('span')),details].filter(Boolean).join(' — '));
     }
   }
   const exclusions = page.querySelector('.sw-exclusions');

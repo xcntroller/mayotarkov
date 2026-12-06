@@ -151,3 +151,24 @@ test('native mod bundles require both attachments and a discarded objective cann
     assert.deepEqual(rowNames(plan),['Survey']);
   } finally { await win.happyDOM.close(); }
 });
+
+test('mapped held objectives can be sent to the map when no verified plan exists',t => {
+  const q = {id:'quest',name:'Held quest',objectives:[{id:'step',type:'visit',description:'Locate a place',maps:['Woods'],raid:{unverified:true}}]};
+  const ctx = session({quests:[q],items:[],source:{mode:'pve'}},[q]);
+  const win = new Window(), root = win.document.body;
+  t.after(() => win.happyDOM.close());
+  t.mock.method(globalThis,'fetch',async () => { throw Error('offline'); });
+  let opened;
+  ctx.openMap = (...args) => { opened = args; };
+  root.innerHTML = renderSweep(ctx);
+  bindSweep(ctx,root);
+  const button = root.querySelector('[data-sweep-map-selection]');
+  assert.equal(button.disabled,true);
+  root.querySelector('[data-sweep-held] [data-sweep-verify]').click();
+  assert.equal(button.disabled,false);
+  button.click();
+  assert.deepEqual(opened,['Woods','playable',['!quest/step']]);
+  root.querySelector('[data-sweep-clear]').click();
+  assert.equal(button.disabled,true);
+  assert.equal(root.querySelector('[data-sweep-verify]').checked,false);
+});

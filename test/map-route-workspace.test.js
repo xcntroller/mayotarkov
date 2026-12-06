@@ -47,7 +47,10 @@ test('Background Check marker exposes its Wiki and a pinned pickup guide',async 
   marker.click();
   assert.equal(app.get('.qm-marker-preview').dataset.pinned,'true');
   assert.match(app.get('.qm-marker-preview .qm-location-guide').textContent,/Machinery key/);
-  assert.match(app.get('.qm-marker-preview .qm-guide-map img').getAttribute('src'),/Customs\.svg$/);
+  assert.ok(app.get('.qm-marker-preview .qm-guide-link'));
+  assert.equal(app.get('.qm-marker-preview .qm-guide-map'),null);
+  app.get('[data-qm-info]').click();
+  assert.match(app.get('.qm-picked .qm-guide-map img').getAttribute('src'),/Customs\.svg$/);
 });
 
 test('Streets deconflicts actual locations by screen space, exposes every group member and expands on zoom',async t => {

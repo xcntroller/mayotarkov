@@ -41,7 +41,7 @@ export function objectiveConditions(ctx,model,quest,objective) {
   return lines.length ? '<ul class="qm-facts qm-raid-facts">' + [...new Set(lines)].map(line => '<li>' + ctx.esc(line) + '</li>').join('') + '</ul>' : '';
 }
 
-function objectiveBody(ctx,model,quest,objective,point,floor,requiredOnPath,showQuestLink) {
+function objectiveBody(ctx,model,quest,objective,floor,requiredOnPath,showQuestLink) {
   const done = objectiveDone(ctx.state,quest.id,objective,quest.kind);
   const optional = requiredOnPath ? 'Required on selected path' : objective.optional ? 'Optional' : '';
   const count = objectiveCounter(ctx,quest,objective);
@@ -54,7 +54,7 @@ function objectiveBody(ctx,model,quest,objective,point,floor,requiredOnPath,show
   const broader = access ? '' : questKeys(ctx,model.items,quest,model.map,group?.byObjective.values() || []);
   return `<article class="qm-marker-objective"><strong>${ctx.esc(quest.name)}</strong>
     <p>${ctx.esc(objective.description || 'Objective')}</p>${meta.length ? '<small>' + meta.join(' · ') + '</small>' : ''}
-    ${objectiveGuide(ctx,model.map,quest,objective,point)}${access}${broader}${objectiveConditions(ctx,model,quest,objective)}
+    ${objectiveGuide(ctx,model.map,quest,objective)}${access}${broader}${objectiveConditions(ctx,model,quest,objective)}
     ${showQuestLink ? `<button type="button" class="qm-quest-link qm-reader-quest" data-qm-open="${ctx.esc(quest.id)}">Open quest ${ctx.icon('arrow-right',12)}</button>` : ''}</article>`;
 }
 
@@ -91,7 +91,7 @@ export function markerDetails(ctx,model,node,floorLabel,view) {
     }
     if (unique.has(entry) || (stacked && idx !== view.point)) continue;
     unique.add(entry);
-    bodies.push(objectiveBody(ctx,model,quest,entry.objective,point,floor,entry.requiredOnPath,!linkedQuests.has(quest.id)));
+    bodies.push(objectiveBody(ctx,model,quest,entry.objective,floor,entry.requiredOnPath,!linkedQuests.has(quest.id)));
     linkedQuests.add(quest.id);
   }
   const chooser = choices.length ? `<div class="qm-stack-picker"><h4>Choose a location</h4><ul>${choices.join('')}</ul></div>` : '';

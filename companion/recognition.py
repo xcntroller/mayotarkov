@@ -801,6 +801,7 @@ class RecognitionEngine:
         for word in _tsv(binary,self.tesseract,"11"):
             if word["level"] == "5" and word["text"].strip() and float(word["conf"]) >= 30:
                 lines[(word["block_num"],word["par_num"],word["line_num"])].append(word)
+        candidates = []
         for words in lines.values():
             words.sort(key=lambda word:int(word["left"]))
             left = int(words[0]["left"])/3
@@ -812,9 +813,12 @@ class RecognitionEngine:
             beside = 0 <= left-x <= leading and 0 <= first-y <= leading
             if on_line or beside:
                 box = [int(left)+offset[0],int(first)+offset[1],int(right+1)+offset[0],int(last+1)+offset[1]]
-                hits = self._titles([[w["text"] for w in words]],box,"hover-title",.95)
-                if hits:
-                    return hits
+                gap = max(left-x,0,x-right) + max(first-y,0,y-last)
+                candidates.append((not on_line,gap,box,[w["text"] for w in words]))
+        for _,_,box,words in sorted(candidates,key=lambda candidate:candidate[:2]):
+            hits = self._titles([words],box,"hover-title",.95)
+            if hits:
+                return hits
         return []
 
     def inspect(self, image, point=None, *, cell_size=64, region=None):

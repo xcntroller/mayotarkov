@@ -15,7 +15,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 from capture_windows import Hotkeys
 from companion_core import (allocate_holdings, stash_groups, stash_decision, group_quantity, allocation_sections, export_detail_level, cursor_region, drag_region, flea_label, load_pack, matches, parse_hotkey,
-                            price_candidate_line, reserve_summary, sales, scan_feedback, valid_region, read_settings)
+                            price_candidate_line, price_popup_rect, reserve_summary, sales, scan_feedback, valid_region, read_settings)
 
 
 class DesktopRules(unittest.TestCase):
@@ -57,6 +57,8 @@ class DesktopRules(unittest.TestCase):
             path.write_text('{"cell_size":20}')
             self.assertEqual(read_settings(path)["cell_size"],20)
         self.assertEqual(cursor_region((-1900,-160),desktop,64),(-1920,-180,-1580,32))
+        self.assertEqual(price_popup_rect((-10,90),(-1920,-180,0,100),(340,110)),(-372,-48,-32,62))
+        self.assertEqual(price_popup_rect((10,20),(0,0,1920,1080),(340,110)),(32,48,372,158))
 
     def test_scan_feedback_distinguishes_capture_failures_from_unmatched_art(self):
         base = {"size":(840,504),"blank":False}

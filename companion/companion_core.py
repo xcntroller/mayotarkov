@@ -121,6 +121,20 @@ def cursor_region(point, desktop, cell):
             min(desktop[2], x+5*cell), min(desktop[3], y+3*cell))
 
 
+def price_popup_rect(point, workarea, size, gap=(22, 28)):
+    left, top, right, bottom = workarea
+    width, height = min(size[0], right-left), min(size[1], bottom-top)
+    x, y = point
+    dx, dy = gap
+    # Prefer the space after the pointer, then the opposite side. Clamping
+    # keeps the popup on the same display even when the pointer is over a taskbar.
+    px = x+dx if x+dx+width <= right else x-dx-width
+    py = y+dy if y+dy+height <= bottom else y-dy-height
+    px = max(left, min(px, right-width))
+    py = max(top, min(py, bottom-height))
+    return px, py, px+width, py+height
+
+
 def matches(items, query, maximum=80):
     query = query.strip().casefold()
     if not query:
@@ -359,6 +373,10 @@ def price_candidate_line(item, candidate, pack, now=None, include_future=True):
                       f" · {per_unit['source']} · {per_unit['age']} old" if per_unit else loot_value_label(None))
     else:
         value_text = loot_value_label(value)
+    if candidate.get("method") == "grid":
+        origin = {True:"Found in raid",False:"Ordinary",None:"Origin unread"}[row["foundInRaid"]]
+        quantity = f"{row['quantity']:,} captured" if not group["unknownCounts"] else "Quantity unread"
+        detail += f"\n{quantity} · {origin}"
     detail += "\nLoot priority: " + priority["label"] + " · " + value_text
     caution = ((item.get("advice") or {}).get("sale") or {}).get("caution")
     return detail + ("\n" + caution if caution else "")
